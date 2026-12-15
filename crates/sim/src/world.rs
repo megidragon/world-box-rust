@@ -17,6 +17,7 @@ use crate::health::{self, Disease};
 use crate::laws::Laws;
 use crate::names;
 use crate::path::Pathfinder;
+use crate::politics::Alliance;
 use crate::rng::Rng;
 use crate::religion::{self, Religion};
 use crate::sea::{self, Boat};
@@ -82,6 +83,7 @@ pub struct World {
     pub cultures: Vec<Culture>,
     pub religions: Vec<Religion>,
     pub diseases: Vec<Disease>,
+    pub alliances: Vec<Alliance>,
 }
 
 impl World {
@@ -124,6 +126,7 @@ impl World {
             cultures: Vec::new(),
             religions: Vec::new(),
             diseases: Vec::new(),
+            alliances: Vec::new(),
         }
     }
 

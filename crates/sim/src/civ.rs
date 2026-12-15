@@ -9,6 +9,7 @@ use crate::grid::{Grid, ring_point};
 use crate::laws::Law;
 use crate::names;
 use crate::rng::hash2;
+use crate::politics;
 use crate::religion::{self, Tenet};
 use crate::sea;
 use crate::society::{self, Custom};
@@ -145,6 +146,9 @@ pub struct Kingdom {
     /// Ruling house, and since when it rules.
     pub dynasty: Option<u32>,
     pub dynasty_since: u64,
+    /// Realm it pays tribute to, and since when.
+    pub overlord: Option<u32>,
+    pub vassal_since: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -152,6 +156,8 @@ pub struct War {
     pub a: u32,
     pub b: u32,
     pub since: u64,
+    /// Cities taken during this war by `a` and by `b`.
+    pub gains: [u32; 2],
 }
 
 pub fn update(w: &mut World) {
@@ -975,6 +981,8 @@ fn create_kingdom(w: &mut World, species: SpeciesId, city: &str) -> u32 {
         last_fleet: 0,
         dynasty: None,
         dynasty_since: now,
+        overlord: None,
+        vassal_since: 0,
     }));
     kid
 }
@@ -1091,6 +1099,7 @@ fn kingdom_think(w: &mut World, kid: u32) {
     diplomacy(w, kid);
     choose_target(w, kid);
     sea::plan_invasion(w, kid);
+    politics::kingdom_think(w, kid);
 }
 
 /// Large realms risk losing provinces, especially conquered foreign ones.
@@ -1212,6 +1221,7 @@ pub fn epithet(traits: u64) -> Option<&'static str> {
 fn dissolve_kingdom(w: &mut World, kid: u32) {
     let Some(k) = w.kingdoms.get_mut(kid as usize).and_then(|k| k.take()) else { return };
     w.wars.retain(|x| x.a != kid && x.b != kid);
+    w.alliances.retain(|x| x.a != kid && x.b != kid);
     for u in w.units.iter_mut() {
         if u.kingdom == Some(kid) {
             u.kingdom = None;
@@ -1226,7 +1236,7 @@ fn capital_pos(w: &World, kid: u32) -> Option<(i32, i32)> {
     w.city(c).map(|c| (c.cx, c.cy))
 }
 
-fn closest_cities(w: &World, a: u32, b: u32) -> f32 {
+pub fn closest_cities(w: &World, a: u32, b: u32) -> f32 {
     let mut best = f32::MAX;
     for ca in w.cities.iter().flatten().filter(|c| c.kingdom == a) {
         for cb in w.cities.iter().flatten().filter(|c| c.kingdom == b) {
@@ -1259,18 +1269,33 @@ fn diplomacy(w: &mut World, kid: u32) {
         temper *= 0.6;
         patience = (patience - 1).max(1);
     }
+    let vassal = w.kingdom(kid).is_some_and(|k| k.overlord.is_some());
     let others: Vec<(u32, SpeciesId, u32)> =
         w.kingdoms.iter().flatten().filter(|o| o.id != kid).map(|o| (o.id, o.species, o.army)).collect();
     for (oid, osp, oarmy) in others {
         let d = closest_cities(w, kid, oid);
         if w.at_war(kid, oid) {
-            let since = w.wars.iter().find(|x| (x.a == kid && x.b == oid) || (x.a == oid && x.b == kid)).map_or(now, |x| x.since);
+            let war = w.wars.iter().find(|x| (x.a == kid && x.b == oid) || (x.a == oid && x.b == kid)).cloned();
+            let since = war.as_ref().map_or(now, |x| x.since);
             let years = (now - since) / TICKS_PER_YEAR;
             let tired = years >= patience && w.rng.chance(0.08 + years as f32 * 0.01);
             let stalemate = my_army == 0 && oarmy == 0 && years >= 1;
             if tired || stalemate || d > 90.0 {
-                make_peace(w, kid, oid);
+                // a clear victor may take the loser as its vassal
+                let (mine, theirs) = war.map_or((0, 0), |x| if x.a == kid { (x.gains[0], x.gains[1]) } else { (x.gains[1], x.gains[0]) });
+                let weak = w.kingdom(oid).is_some_and(|o| o.overlord.is_none() && o.pop * 2 < my_pop);
+                if mine >= 1 && mine > theirs && weak && !vassal && w.laws.get(Law::Alliances) {
+                    politics::vassalize(w, kid, oid);
+                } else {
+                    make_peace(w, kid, oid);
+                }
             }
+            continue;
+        }
+        let bound = politics::allied(w, kid, oid)
+            || w.kingdom(oid).is_some_and(|o| o.overlord == Some(kid))
+            || w.kingdom(kid).is_some_and(|k| k.overlord == Some(oid));
+        if vassal || bound {
             continue;
         }
         if d > 55.0 || w.wars_of(kid) >= 2 {
@@ -1302,6 +1327,7 @@ fn diplomacy(w: &mut World, kid: u32) {
             p *= 0.7;
         }
         p *= religion::war_factor(w, kid, oid);
+        p *= (1.0 - politics::opinion(w, kid, oid)).clamp(0.2, 2.0);
         p *= temper;
         if w.laws.get(Law::Wars) && w.rng.chance(p * era::def(w.era.era).war) {
             declare_war(w, kid, oid);
@@ -1314,10 +1340,11 @@ pub fn declare_war(w: &mut World, a: u32, b: u32) {
     if w.at_war(a, b) || w.kingdom(a).is_none() || w.kingdom(b).is_none() {
         return;
     }
-    w.wars.push(War { a, b, since: w.tick });
+    w.wars.push(War { a, b, since: w.tick, gains: [0, 0] });
     let (na, nb) = (w.kingdom(a).unwrap().name.clone(), w.kingdom(b).unwrap().name.clone());
     let (x, y) = capital_pos(w, b).unwrap_or((0, 0));
     w.log(LogKind::War, format!("¡Guerra! {na} ataca a {nb}"), x, y);
+    politics::call_to_arms(w, a, b);
 }
 
 pub fn make_peace(w: &mut World, a: u32, b: u32) {
@@ -1398,6 +1425,15 @@ pub fn siege_pressure(w: &mut World, cid: u32, attacker: u32) {
 }
 
 fn capture_city(w: &mut World, cid: u32, new_k: u32) {
+    if let Some(k) = w.city(cid).map(|c| c.kingdom) {
+        for war in w.wars.iter_mut() {
+            if war.a == new_k && war.b == k {
+                war.gains[0] += 1;
+            } else if war.b == new_k && war.a == k {
+                war.gains[1] += 1;
+            }
+        }
+    }
     let (old_k, name, cx, cy) = {
         let c = w.city_mut(cid).unwrap();
         let old = c.kingdom;

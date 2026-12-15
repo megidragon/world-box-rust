@@ -9,6 +9,7 @@ use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
 use orbis_sim::defense::{ARMOURS, WALLS, WEAPONS};
 use orbis_sim::sea::{self, Mission, Voyage};
+use orbis_sim::politics;
 use orbis_sim::religion::{self, Tenet};
 use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
@@ -776,6 +777,16 @@ impl Game {
                     }
                     lines.push(Line::Pair("Ciudades", k.cities.to_string(), col(ui::TEXT)));
                     lines.push(Line::Pair("Ejército", k.army.to_string(), col(ui::TEXT)));
+                    if let Some(lord) = k.overlord.and_then(|l| w.kingdom(l)) {
+                        lines.push(Line::Pair("Vasallo de", lord.name.clone(), crate::palette::kingdom(lord.color)));
+                    }
+                    let vassals = politics::vassals_of(w, k.id).count();
+                    if vassals > 0 {
+                        lines.push(Line::Pair("Vasallos", vassals.to_string(), col(ui::TEXT)));
+                    }
+                    for ally in politics::allies_of(w, k.id).filter_map(|a| w.kingdom(a)) {
+                        lines.push(Line::Text(format!("Aliado de {}", ally.name), col(ui::GREEN)));
+                    }
                     for war in w.wars.iter().filter(|x| x.a == k.id || x.b == k.id) {
                         let other = if war.a == k.id { war.b } else { war.a };
                         if let Some(o) = w.kingdom(other) {

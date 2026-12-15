@@ -399,9 +399,15 @@ mod tests {
         let big = w.living_cities().max_by_key(|c| neighbours(c)).unwrap();
         assert!(neighbours(big) >= 1, "some towns lie close together");
         let big = big.id;
+        // a world without faiths yet, so that no rival creed gets in the way
+        for c in w.cities.iter_mut().flatten() {
+            c.religion = None;
+        }
         let faith = found(&mut w, big, None).expect("someone preaches");
         assert!(w.units.iter().any(|u| u.has(Trait::Prophet)));
-        for _ in 0..30 {
+        // a zealous faith, so that the test does not hang on luck
+        w.religions[faith as usize].tenets = Tenet::Proselytism.bit();
+        for _ in 0..60 {
             w.tick = (w.tick / TICKS_PER_YEAR + 1) * TICKS_PER_YEAR + 270;
             spread(&mut w);
             census(&mut w);

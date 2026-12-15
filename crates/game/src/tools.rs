@@ -11,6 +11,8 @@ pub enum Action {
     Power(Power),
     War,
     Peace,
+    Ally,
+    Plot,
 }
 
 #[derive(Clone, Copy)]
@@ -148,6 +150,18 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Icon::Sprite(i.war),
                 ),
                 tool("Tratado de paz", "Haz clic en una ciudad: su reino firma la paz con todos sus enemigos.", Action::Peace, Icon::Sprite(i.peace)),
+                tool(
+                    "Alianza",
+                    "Haz clic en una ciudad: su reino sella una alianza con el vecino más cercano con el que no esté en guerra.",
+                    Action::Ally,
+                    Icon::Sprite(i.ally),
+                ),
+                tool(
+                    "Complot",
+                    "Haz clic en una ciudad: un noble de su reino conspira para arrebatar el trono. Puede salir bien o mal.",
+                    Action::Plot,
+                    Icon::Sprite(i.plot),
+                ),
             ],
         },
     ]

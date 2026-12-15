@@ -5,6 +5,7 @@ use std::time::Instant;
 use macroquad::prelude::*;
 use orbis_sim::civ;
 use orbis_sim::events::LogKind;
+use orbis_sim::politics;
 use orbis_sim::powers::{self, Power};
 use orbis_sim::species;
 use orbis_sim::terrain::Terrain;
@@ -205,6 +206,8 @@ fn action_by_name(n: &str) -> Option<Action> {
     let p = match n {
         "war" => return Some(Action::War),
         "peace" => return Some(Action::Peace),
+        "ally" => return Some(Action::Ally),
+        "plot" => return Some(Action::Plot),
         "raise" => Power::Raise,
         "lower" => Power::Lower,
         "ocean" => Power::Paint(Terrain::Deep),
@@ -846,6 +849,40 @@ impl Game {
             }
             Action::War => self.sow_discord(x, y),
             Action::Peace => self.broker_peace(x, y),
+            Action::Ally => self.seal_alliance(x, y),
+            Action::Plot => self.hatch_plot(x, y),
+        }
+    }
+
+    fn seal_alliance(&mut self, x: i32, y: i32) {
+        let Some((k, home)) = self.world.city_at(x, y).and_then(|c| self.world.city(c)).map(|c| (c.kingdom, (c.cx, c.cy))) else {
+            self.toast("Haz clic sobre el territorio de una ciudad".into());
+            return;
+        };
+        let w = &self.world;
+        let other = w
+            .living_cities()
+            .filter(|c| c.kingdom != k && !w.at_war(k, c.kingdom) && !politics::allied(w, k, c.kingdom))
+            .min_by_key(|c| (c.cx - home.0).pow(2) + (c.cy - home.1).pow(2))
+            .map(|c| c.kingdom);
+        match other {
+            Some(o) => {
+                politics::force_alliance(&mut self.world, k, o);
+            }
+            None => self.toast("Este reino no tiene vecinos en paz con los que aliarse".into()),
+        }
+    }
+
+    fn hatch_plot(&mut self, x: i32, y: i32) {
+        let Some(k) = self.world.city_at(x, y).and_then(|c| self.world.city(c)).map(|c| c.kingdom) else {
+            self.toast("Haz clic sobre el territorio de una ciudad".into());
+            return;
+        };
+        let before = self.world.log_seq;
+        politics::incite_plot(&mut self.world, k);
+        self.world.remove_dead();
+        if self.world.log_seq == before {
+            self.toast("En esta corte nadie se atreve a conspirar".into());
         }
     }
 

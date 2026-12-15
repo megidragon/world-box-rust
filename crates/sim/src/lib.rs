@@ -16,6 +16,7 @@ pub mod laws;
 pub mod names;
 pub mod noise;
 pub mod path;
+pub mod politics;
 pub mod powers;
 pub mod religion;
 pub mod rng;

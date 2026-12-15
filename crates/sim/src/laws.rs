@@ -31,9 +31,11 @@ pub enum Law {
     Diseases,
     Locusts,
     Monsters,
+    Alliances,
+    Plots,
 }
 
-pub const LAW_COUNT: usize = 26;
+pub const LAW_COUNT: usize = 28;
 
 pub struct LawInfo {
     pub law: Law,
@@ -117,6 +119,14 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
     ),
     law(Law::Locusts, "Desastres", "Plagas de langosta", "Enjambres que devoran cosechas y pastos a su paso.", true),
     law(Law::Monsters, "Desastres", "Monstruos", "Gólems que despiertan en las montañas y sierpes que acechan en los mares.", true),
+    law(
+        Law::Alliances,
+        "Civilización",
+        "Alianzas y vasallaje",
+        "Los reinos afines se alían y acuden en ayuda del aliado; los vencidos pueden quedar como vasallos que pagan tributo.",
+        true,
+    ),
+    law(Law::Plots, "Civilización", "Complots", "Nobles ambiciosos conspiran para hacerse con el trono.", true),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -88,6 +88,19 @@ fuente e interfaz son propios.
   ciudades, declaran guerras a sus vecinos, asedian y conquistan ciudades y
   firman la paz. Los imperios demasiado grandes sufren rebeliones. Cuando hay
   un incendio en su territorio, los habitantes acuden a apagarlo.
+- **Diplomacia e intrigas**:
+  - *Opinión*: cada reino juzga a los demás por especie, cultura, fe,
+    enemigos comunes, guerras recientes, el carácter de sus soberanos y las
+    fricciones de frontera.
+  - *Alianzas*: los reinos afines se alían, y si atacan a uno, sus aliados
+    entran en la guerra.
+  - *Vasallaje*: una guerra ganada con conquistas frente a un rival débil
+    acaba en vasallaje. El vasallo paga tributo en comida y madera, no hace la
+    guerra por su cuenta, sigue a su señor a las suyas y, cuando se hace
+    fuerte, se alza para recobrar la independencia.
+  - *Complots*: los nobles ambiciosos de otras casas conspiran contra los
+    soberanos débiles, cobardes o malditos. Si triunfan, se ciñen la corona; si
+    fracasan, son ajusticiados.
 - **Defensas y armas**:
   - *Torres de vigía*: las aldeas levantan torres (más cuanto más crecen) que
     disparan flechas a los soldados enemigos y a las fieras que atacan.
@@ -117,8 +130,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan y sierpes
   marinas que aparecen. Son más o menos frecuentes según la era (con 10 años
   de gracia al principio).
-- **Leyes del mundo**: 26 interruptores para permitir o prohibir
-  asentamientos, colonias, navegación, religiones, guerras, rebeliones, natalidad, envejecimiento,
+- **Leyes del mundo**: 28 interruptores para permitir o prohibir
+  asentamientos, colonias, navegación, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, cada tipo de desastre, el ciclo de eras,
   las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -135,7 +148,8 @@ fuente e interfaz son propios.
   - *Vida*: bendición, maldición, mutación (reescribe un gen, que heredarán
     las crías), peste (desata una enfermedad nueva) y sanación.
   - *Catástrofes*: fuego, rayo, meteorito y terremoto.
-  - *Reinos*: sembrar discordia o imponer la paz.
+  - *Reinos*: sembrar discordia, imponer la paz, sellar una alianza o
+    instigar un complot.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
   - *Inspector*: de criaturas (con linaje, casa, generación, rasgos, genes
@@ -221,6 +235,7 @@ crates/
 - `defense`: torres de vigía, murallas y armas de los guerreros.
 - `society`: casas, dinastías, culturas y sus costumbres.
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
+- `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
 - `health`: enfermedades, contagio, letalidad e inmunidad.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
   mar. Usan el mismo A* que los caminantes, pero sobre agua, y las masas de
@@ -265,6 +280,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 - Ciclo de día y noche y estaciones.
 - Más edificios (templos, mercados, graneros) y progreso por eras.
 - Más criaturas y monstruos (de bioma, voladores, no-muertos).
-- Diplomacia más rica: alianzas, vasallaje y tributos.
+- Comercio entre ciudades y rutas mercantes.
 - Minimapa, estadísticas e historial con gráficas.
 - Versión web (WASM), que macroquad ya soporta.
