@@ -14,6 +14,8 @@ pub enum LogKind {
     Disaster,
     Death,
     Era,
+    /// Lineages that arise or die out.
+    Life,
 }
 
 #[derive(Clone, Debug)]
@@ -27,6 +29,8 @@ pub enum Event {
     BuildingDone { x: f32, y: f32 },
     BuildingLost { x: f32, y: f32 },
     Eruption { x: f32, y: f32 },
+    /// A god power touched a creature: sparkles of `color`.
+    Magic { x: f32, y: f32, color: u32 },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

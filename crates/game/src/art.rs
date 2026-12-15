@@ -26,6 +26,9 @@ pub struct UnitArt {
     pub masks: [Option<Spr>; 2],
     pub child: [Spr; 2],
     pub child_masks: [Option<Spr>; 2],
+    /// Albino variants: same shapes, washed-out colours.
+    pub pale: [Spr; 2],
+    pub pale_child: [Spr; 2],
 }
 
 pub struct Icons {
@@ -43,6 +46,9 @@ pub struct Icons {
     pub lava: Spr,
     pub war: Spr,
     pub peace: Spr,
+    pub bless: Spr,
+    pub curse: Spr,
+    pub mutate: Spr,
 }
 
 pub struct Art {
@@ -255,6 +261,10 @@ const ICON_PAL: Pal = &[
     ('p', 0xe08aa0),
     ('P', 0xb05a70),
     ('s', 0xd0d8e0),
+    ('v', 0xb070e0),
+    ('V', 0x6a3a98),
+    ('q', 0x4ac0b0),
+    ('Q', 0x70e080),
 ];
 const I_RAISE: Rows = &[
     ".....AA.....",
@@ -453,6 +463,49 @@ const I_PEACE: Rows = &[
     "..hhh.......",
 ];
 
+const I_BLESS: Rows = &[
+    ".....Y......",
+    ".....Y......",
+    "..Y..W..Y...",
+    "...YWWWY....",
+    "....WlW.....",
+    "YYWWlllWWYY.",
+    "....WlW.....",
+    "...YWWWY....",
+    "..Y..W..Y...",
+    ".....Y......",
+    ".....Y......",
+    "............",
+];
+const I_CURSE: Rows = &[
+    "............",
+    "....vvvv....",
+    "...vvvvvv...",
+    "..vvvvvvvv..",
+    "..vkkvvkkv..",
+    "..vkkvvkkv..",
+    "..vvvvvvvv..",
+    "...vvkkvv...",
+    "...vvvvvv...",
+    "...vVvVvV...",
+    "....vvvv....",
+    "............",
+];
+const I_MUTATE: Rows = &[
+    "..q......Q..",
+    "..qAAAAAAQ..",
+    "...q....Q...",
+    "....q..Q....",
+    ".....qQ.....",
+    ".....Qq.....",
+    "....Q..q....",
+    "...Q....q...",
+    "..QAAAAAAq..",
+    "..Q......q..",
+    "..QAAAAAAq..",
+    "..Q......q..",
+];
+
 // ------------------------------------------------------------ atlas builder
 
 const ATLAS: u16 = 512;
@@ -496,7 +549,7 @@ impl Builder {
     /// Text-art sprite. `T` pixels get a neutral tunic colour (tinted later
     /// through the mask). Outlined sprites get a 1-pixel dark rim so they read
     /// well over any terrain.
-    fn ascii_ex(&mut self, rows: Rows, pal: Pal, outline: bool) -> Spr {
+    fn ascii_ex(&mut self, rows: Rows, pal: &[(char, u32)], outline: bool) -> Spr {
         let pad = outline as i32;
         let h = rows.len() as i32;
         let w = rows.iter().map(|r| r.len()).max().unwrap_or(0) as i32;
@@ -524,7 +577,7 @@ impl Builder {
         self.ascii_ex(rows, pal, false)
     }
 
-    fn outlined(&mut self, rows: Rows, pal: Pal) -> Spr {
+    fn outlined(&mut self, rows: Rows, pal: &[(char, u32)]) -> Spr {
         self.ascii_ex(rows, pal, true)
     }
 
@@ -546,13 +599,29 @@ impl Builder {
     }
 
     fn unit(&mut self, adult: [Rows; 2], child: [Rows; 2], pal: Pal) -> UnitArt {
+        let pale: Vec<(char, u32)> = pal.iter().map(|&(c, v)| (c, wash(v))).collect();
+        let frames = [self.outlined(adult[0], pal), self.outlined(adult[1], pal)];
+        let pale_frames = [self.outlined(adult[0], &pale), self.outlined(adult[1], &pale)];
+        // animals use the same rows for young and adults: no need to bake them twice
+        let same = adult == child;
         UnitArt {
-            frames: [self.outlined(adult[0], pal), self.outlined(adult[1], pal)],
+            frames,
             masks: [self.mask_ex(adult[0], true), self.mask_ex(adult[1], true)],
-            child: [self.outlined(child[0], pal), self.outlined(child[1], pal)],
+            child: if same { frames } else { [self.outlined(child[0], pal), self.outlined(child[1], pal)] },
             child_masks: [self.mask_ex(child[0], true), self.mask_ex(child[1], true)],
+            pale: pale_frames,
+            pale_child: if same { pale_frames } else { [self.outlined(child[0], &pale), self.outlined(child[1], &pale)] },
         }
     }
+}
+
+/// Washes a colour out towards a pinkish white, for albino creatures.
+fn wash(c: u32) -> u32 {
+    let mix = |sh: u32, to: f32| {
+        let v = ((c >> sh) & 0xff) as f32;
+        ((v + (to - v) * 0.62).round() as u32).min(255) << sh
+    };
+    mix(16, 246.0) | mix(8, 236.0) | mix(0, 230.0)
 }
 
 /// Characters baked into the atlas for the interface font.
@@ -622,6 +691,9 @@ impl Art {
             lava: b.ascii(I_LAVA, ICON_PAL),
             war: b.ascii(I_WAR, ICON_PAL),
             peace: b.ascii(I_PEACE, ICON_PAL),
+            bless: b.ascii(I_BLESS, ICON_PAL),
+            curse: b.ascii(I_CURSE, ICON_PAL),
+            mutate: b.ascii(I_MUTATE, ICON_PAL),
         };
 
         let mut glyphs = HashMap::new();

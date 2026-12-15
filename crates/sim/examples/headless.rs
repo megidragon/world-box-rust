@@ -5,6 +5,7 @@
 use std::time::Instant;
 
 use orbis_sim::species::{self, Kind};
+use orbis_sim::traits::{self, Trait};
 use orbis_sim::{GenParams, TICKS_PER_YEAR, World};
 
 fn main() {
@@ -57,6 +58,59 @@ fn main() {
     }
     let sapients = w.units.iter().filter(|u| species::def(u.species).kind == Kind::Sapient).count();
     println!("done in {:?}; {sapients} sapients alive", t0.elapsed());
+    if std::env::var("GENES").is_ok() {
+        print_genetics(&w);
+    }
+}
+
+/// Lineage tree and how common each trait is in every species.
+fn print_genetics(w: &World) {
+    println!("lineages:");
+    for l in &w.lineages {
+        if l.peak == 0 {
+            continue;
+        }
+        let state = match l.extinct {
+            Some(t) => format!("extinct y{}", t / TICKS_PER_YEAR),
+            None => format!("alive {}", l.alive),
+        };
+        let sig: Vec<&str> = traits::iter(l.signature).map(|t| t.info().name).collect();
+        println!(
+            "  {}{} [{}] born y{} peak {} {state} {:?}",
+            "  ".repeat(l.depth(&w.lineages)),
+            l.name,
+            l.id,
+            l.founded / TICKS_PER_YEAR,
+            l.peak,
+            sig
+        );
+    }
+    for s in 0..species::COUNT {
+        let members: Vec<_> = w.units.iter().filter(|u| u.species as usize == s).collect();
+        if members.is_empty() {
+            continue;
+        }
+        let mean_gen = members.iter().map(|u| u.generation as f32).sum::<f32>() / members.len() as f32;
+        let shares: Vec<String> = Trait::ALL
+            .iter()
+            .filter_map(|t| {
+                let n = members.iter().filter(|u| u.has(*t)).count();
+                (n > 0).then(|| format!("{} {:.0}%", t.info().name, n as f32 * 100.0 / members.len() as f32))
+            })
+            .collect();
+        println!("  {} ({}, gen {mean_gen:.1}): {}", species::SPECIES[s].plural, members.len(), shares.join(", "));
+    }
+    // TRAIT=Albino lists where some creatures with that trait are
+    if let Ok(name) = std::env::var("TRAIT") {
+        let found: Vec<String> = w
+            .units
+            .iter()
+            .filter(|u| traits::iter(u.traits).any(|t| t.info().name.eq_ignore_ascii_case(&name)))
+            .take(12)
+            .map(|u| format!("{} ({},{})", species::def(u.species).name, u.tile().0, u.tile().1))
+            .collect();
+        println!("  {name}: {}", found.join(", "));
+    }
 }
 
 fn print_cities(w: &World) {

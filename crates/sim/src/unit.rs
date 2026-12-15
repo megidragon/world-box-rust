@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::species::{self, SpeciesId};
+use crate::traits::{self, Mods, Trait};
 use crate::world::TICKS_PER_YEAR;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
@@ -134,6 +135,16 @@ pub struct Unit {
     pub last_hit: u64,
     pub attacker: Option<UnitId>,
     pub dead: bool,
+    /// Two copies of every hereditary gene, one from each parent.
+    pub genes: [u32; 2],
+    /// Traits the creature shows: hereditary, character and acquired.
+    pub traits: u64,
+    pub lineage: u32,
+    /// Generations since the first creatures of the world.
+    pub generation: u16,
+    /// Stat multipliers of `traits`, cached.
+    #[serde(skip)]
+    pub mods: Mods,
 }
 
 impl Unit {
@@ -169,7 +180,64 @@ impl Unit {
             last_hit: 0,
             attacker: None,
             dead: false,
+            genes: [0; 2],
+            traits: 0,
+            lineage: species as u32,
+            generation: 0,
+            mods: Mods::ONE,
         }
+    }
+
+    #[inline]
+    pub fn has(&self, t: Trait) -> bool {
+        self.traits & t.bit() != 0
+    }
+
+    /// Replaces the creature's traits, rescaling its health and lifespan to
+    /// the new multipliers (a wounded creature stays as wounded).
+    pub fn set_traits(&mut self, traits: u64) {
+        let old = self.mods;
+        self.traits = traits;
+        self.mods = traits::mods_of(traits);
+        let max_hp = ((species::def(self.species).hp as f32 * self.mods.hp).round() as i32).max(1);
+        if self.hp > 0 {
+            self.hp = ((self.hp as f32 * max_hp as f32 / self.max_hp.max(1) as f32).round() as i32).clamp(1, max_hp);
+        }
+        self.max_hp = max_hp;
+        self.lifespan = (self.lifespan as f32 * self.mods.life / old.life) as u32;
+    }
+
+    /// Gives the creature a trait (dropping its opposite). False if it had it.
+    pub fn add_trait(&mut self, t: Trait) -> bool {
+        if self.has(t) {
+            return false;
+        }
+        let drop = t.info().opposite.map_or(0, |o| o.bit());
+        self.set_traits((self.traits | t.bit()) & !drop);
+        true
+    }
+
+    /// Recomputes the cached multipliers (after loading a saved world).
+    pub fn refresh_mods(&mut self) {
+        self.mods = traits::mods_of(self.traits);
+    }
+
+    /// Ticks between meals.
+    #[inline]
+    pub fn eat_every(&self) -> u16 {
+        ((species::def(self.species).eat_every as f32 / self.mods.hunger) as u16).max(20)
+    }
+
+    /// Melee damage before the dice roll.
+    #[inline]
+    pub fn damage(&self) -> i32 {
+        (species::def(self.species).damage as f32 * self.mods.damage).round() as i32
+    }
+
+    /// How far it sees, in tiles.
+    #[inline]
+    pub fn sight(&self) -> f32 {
+        species::def(self.species).sight as f32 * self.mods.sight
     }
 
     #[inline]
@@ -179,7 +247,8 @@ impl Unit {
 
     #[inline]
     pub fn is_adult(&self) -> bool {
-        self.age >= species::def(self.species).adult_age as u32 * TICKS_PER_YEAR as u32
+        let years = species::def(self.species).adult_age as f32 * self.mods.maturity;
+        self.age as f32 >= years * TICKS_PER_YEAR as f32
     }
 
     #[inline]

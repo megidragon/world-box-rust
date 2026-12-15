@@ -10,8 +10,10 @@ use crate::names;
 use crate::rng::hash2;
 use crate::species::{self, STONEBORN, SpeciesId};
 use crate::terrain::*;
+use crate::traits::Trait;
 use crate::unit::*;
 use crate::world::{TICKS_PER_YEAR, World};
+use crate::genetics::Heritage;
 
 pub const KINGDOM_COLORS: usize = 16;
 const CITY_THINK: u64 = 60;
@@ -384,26 +386,33 @@ fn assign_jobs(w: &mut World, cid: u32) {
             }
         }
     }
+    let warrior = Job::Warrior as usize;
     for &idx in &members {
         let Some(u) = w.units.get_idx_mut(idx) else { continue };
         if u.city != Some(cid) || !u.is_adult() {
             continue;
         }
+        // temperament: the peaceful and the cowardly avoid arms, the warlike seek them
+        let shy = u.has(Trait::Peaceful) || u.has(Trait::Coward);
+        let eager = u.has(Trait::Warlike);
         let j = u.job as usize;
-        if u.job != Job::None && have[j] <= want[j] {
+        if u.job != Job::None && have[j] <= want[j] && !(shy && j == warrior) {
             continue;
         }
         let mut best = None;
         let mut best_gap = 0i32;
         for (k, (&wk, &hk)) in want.iter().zip(have.iter()).enumerate().skip(1) {
             let gap = wk as i32 - hk as i32;
-            if gap > best_gap {
+            if gap > best_gap && !(shy && k == warrior) {
                 best_gap = gap;
                 best = Some(k);
             }
         }
+        if eager && j != warrior && want[warrior] > have[warrior] {
+            best = Some(warrior);
+        }
         if best.is_none() && u.job == Job::None {
-            best = (1..JOB_COUNT).max_by_key(|&k| want[k]);
+            best = (1..JOB_COUNT).filter(|&k| !(shy && k == warrior)).max_by_key(|&k| want[k]);
         }
         if let Some(k) = best {
             have[j] -= 1;
@@ -598,13 +607,18 @@ fn births(w: &mut World, cid: u32) {
     let ok = c.pop < c.housing && c.food >= 3 + c.pop as i32 / 4 && c.adults >= 2 && c.adults * 5 >= c.pop * 2 && !c.buildings.is_empty();
     let (species, kingdom, cx, cy) = (c.species, c.kingdom, c.cx, c.cy);
     let homes = c.buildings.clone();
-    let odds = species::def(species).breed * era::def(w.era.era).births;
-    if !ok || !w.laws.get(Law::Births) || !w.rng.chance(odds) {
+    if !ok || !w.laws.get(Law::Births) {
         return;
     }
-    let b = homes[w.rng.below(homes.len() as u32) as usize];
-    let (x, y) = w.building(b).filter(|b| b.done()).map(|b| b.door()).unwrap_or((cx, cy + 2));
-    if let Some(id) = w.spawn_unit(species, x, y, 0.0) {
+    let Some((a, b)) = pick_parents(w, cid, species) else { return };
+    let fertility = ((a.fertility() + b.fertility()) / 2.0).clamp(0.3, 1.6);
+    let odds = species::def(species).breed * era::def(w.era.era).births * fertility;
+    if !w.rng.chance(odds) {
+        return;
+    }
+    let home = homes[w.rng.below(homes.len() as u32) as usize];
+    let (x, y) = w.building(home).filter(|b| b.done()).map(|b| b.door()).unwrap_or((cx, cy + 2));
+    if let Some(id) = w.spawn_child(species, x, y, &a, Some(&b)) {
         let u = w.units.get_mut(id).unwrap();
         u.city = Some(cid);
         u.kingdom = Some(kingdom);
@@ -616,12 +630,49 @@ fn births(w: &mut World, cid: u32) {
     }
 }
 
+/// Two adults of the city to become parents; fertile ones are likelier.
+fn pick_parents(w: &mut World, cid: u32, species: SpeciesId) -> Option<(Heritage, Heritage)> {
+    let members = w.census.city_members.get(cid as usize)?;
+    let adults: Vec<(Heritage, f32)> = members
+        .iter()
+        .filter_map(|&idx| w.units.get_idx(idx))
+        .filter(|u| u.city == Some(cid) && u.species == species && u.is_adult())
+        .map(|u| (u.heritage(), u.mods.fertility))
+        .collect();
+    if adults.len() < 2 {
+        return None;
+    }
+    let mut pick = |skip: Option<usize>| -> usize {
+        let total: f32 = adults.iter().enumerate().filter(|(i, _)| Some(*i) != skip).map(|(_, a)| a.1).sum();
+        let mut r = w.rng.f32() * total;
+        for (i, a) in adults.iter().enumerate() {
+            if Some(i) == skip {
+                continue;
+            }
+            r -= a.1;
+            if r <= 0.0 {
+                return i;
+            }
+        }
+        if skip == Some(adults.len() - 1) { adults.len() - 2 } else { adults.len() - 1 }
+    };
+    let a = pick(None);
+    let b = pick(Some(a));
+    Some((adults[a].0, adults[b].0))
+}
+
+/// Traits of a realm's ruler (none while the throne is empty).
+pub fn ruler_traits(w: &World, kid: u32) -> u64 {
+    w.kingdom(kid).and_then(|k| k.king).and_then(|id| w.units.get(id)).map_or(0, |u| u.traits)
+}
+
 fn expansion(w: &mut World, cid: u32) {
     let Some(c) = w.city(cid) else { return };
     let kcities = w.kingdom(c.kingdom).map(|k| k.cities).unwrap_or(1);
     let eligible = c.pop >= 16 + 8 * kcities && c.food >= 12 && c.adults >= 10;
     let (cx, cy, species, name) = (c.cx, c.cy, c.species, c.name.clone());
-    if !eligible || !w.laws.get(Law::Colonies) || !w.rng.chance(0.06) {
+    let ambition = if ruler_traits(w, c.kingdom) & Trait::Ambitious.bit() != 0 { 1.8 } else { 1.0 };
+    if !eligible || !w.laws.get(Law::Colonies) || !w.rng.chance(0.06 * ambition) {
         return;
     }
     let region = w.grid.region[w.grid.idx(cx, cy)];
@@ -942,7 +993,8 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
     if cities.len() < 4 || !w.laws.get(Law::Rebellions) {
         return false;
     }
-    let unrest = era::def(w.era.era).rebellion;
+    let charm = if ruler_traits(w, kid) & Trait::Charismatic.bit() != 0 { 0.35 } else { 1.0 };
+    let unrest = era::def(w.era.era).rebellion * charm;
     let Some(k) = w.kingdom(kid) else { return false };
     let (capital, ksp) = (k.capital, k.species);
     for &cid in cities {
@@ -1011,10 +1063,31 @@ fn crown(w: &mut World, kid: u32) {
     let u = w.units.get_idx_mut(idx).unwrap();
     u.flags |= FLAG_KING;
     let (id, name, (x, y)) = (u.id, u.name.clone(), u.tile());
+    let epithet = epithet(u.traits).map_or(String::new(), |e| format!(" el {e}"));
     let k = w.kingdom_mut(kid).unwrap();
     k.king = Some(id);
-    let text = format!("{name} es coronado en {}", k.name);
+    let text = format!("{name}{epithet} es coronado en {}", k.name);
     w.log(LogKind::Info, text, x, y);
+}
+
+/// "el Belicoso", "el Gigante"...: the most telling trait of a ruler.
+pub fn epithet(traits: u64) -> Option<&'static str> {
+    const ORDER: [Trait; 13] = [
+        Trait::Blessed,
+        Trait::Cursed,
+        Trait::Warlike,
+        Trait::Peaceful,
+        Trait::Ambitious,
+        Trait::Charismatic,
+        Trait::Veteran,
+        Trait::Brave,
+        Trait::Coward,
+        Trait::Giant,
+        Trait::Albino,
+        Trait::Diligent,
+        Trait::Lazy,
+    ];
+    ORDER.iter().find(|t| traits & t.bit() != 0).map(|t| t.info().name)
 }
 
 fn dissolve_kingdom(w: &mut World, kid: u32) {
@@ -1050,6 +1123,14 @@ fn diplomacy(w: &mut World, kid: u32) {
     let Some(k) = w.kingdom(kid) else { return };
     let (my_species, my_army, my_pop) = (k.species, k.army, k.pop);
     let aggression = species::def(my_species).aggression;
+    let ruler = ruler_traits(w, kid);
+    let (temper, patience) = if ruler & Trait::Warlike.bit() != 0 {
+        (2.2, 6)
+    } else if ruler & Trait::Peaceful.bit() != 0 {
+        (0.25, 2)
+    } else {
+        (1.0, 4)
+    };
     let others: Vec<(u32, SpeciesId, u32)> =
         w.kingdoms.iter().flatten().filter(|o| o.id != kid).map(|o| (o.id, o.species, o.army)).collect();
     for (oid, osp, oarmy) in others {
@@ -1057,7 +1138,7 @@ fn diplomacy(w: &mut World, kid: u32) {
         if w.at_war(kid, oid) {
             let since = w.wars.iter().find(|x| (x.a == kid && x.b == oid) || (x.a == oid && x.b == kid)).map_or(now, |x| x.since);
             let years = (now - since) / TICKS_PER_YEAR;
-            let tired = years >= 4 && w.rng.chance(0.08 + years as f32 * 0.01);
+            let tired = years >= patience && w.rng.chance(0.08 + years as f32 * 0.01);
             let stalemate = my_army == 0 && oarmy == 0 && years >= 1;
             if tired || stalemate || d > 90.0 {
                 make_peace(w, kid, oid);
@@ -1089,6 +1170,7 @@ fn diplomacy(w: &mut World, kid: u32) {
         if my_pop < 10 {
             p *= 0.2;
         }
+        p *= temper;
         if w.laws.get(Law::Wars) && w.rng.chance(p * era::def(w.era.era).war) {
             declare_war(w, kid, oid);
         }

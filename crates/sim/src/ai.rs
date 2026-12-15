@@ -6,10 +6,12 @@
 use crate::civ;
 use crate::era;
 use crate::events::Event;
+use crate::genetics::Heritage;
 use crate::grid::{Grid, nearest_walkable, search_ring};
 use crate::laws::Law;
 use crate::path::{PathResult, line_path};
 use crate::species::{self, Kind, SpeciesDef};
+use crate::traits::Trait;
 use crate::terrain::{Flora, Surface, Terrain};
 use crate::unit::*;
 use crate::world::World;
@@ -18,6 +20,8 @@ use crate::world::World;
 const STARVING: u16 = 4;
 const MELEE: f32 = 1.2;
 const CLAIM_TICKS: u32 = 500;
+/// Victories that turn a fighter into a veteran.
+const VETERAN_KILLS: u16 = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Nav {
@@ -57,7 +61,7 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     }
     hazards(w, u);
     feed(w, u, def);
-    if u.hunger > def.eat_every.saturating_mul(STARVING) && w.tick % 12 == 0 {
+    if u.hunger > u.eat_every().saturating_mul(STARVING) && w.tick % 12 == 0 {
         u.hp -= 1;
     }
     if u.hp <= 0 {
@@ -89,10 +93,12 @@ fn hazards(w: &mut World, u: &mut Unit) {
         return;
     }
     let i = w.grid.idx(tx, ty);
+    let fireproof = u.has(Trait::Fireproof);
     if w.grid.surface[i] == Surface::Lava {
-        u.hp -= 25;
+        u.hp -= if fireproof { 12 } else { 25 };
     }
-    if w.grid.fire[i] > 0 {
+    // fireproof creatures walk through the flames unharmed
+    if w.grid.fire[i] > 0 && !fireproof {
         u.hp -= 1;
         if !matches!(u.task, Task::Flee { .. }) {
             flee_from(w, u, tx as f32 + 0.5, ty as f32 + 0.5, 30);
@@ -118,7 +124,7 @@ fn hazards(w: &mut World, u: &mut Unit) {
 }
 
 fn feed(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
-    if def.kind != Kind::Sapient || u.hunger < def.eat_every {
+    if def.kind != Kind::Sapient || u.hunger < u.eat_every() {
         return;
     }
     if let Some(c) = u.city.and_then(|c| w.city_mut(c)) {
@@ -140,12 +146,19 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             }
         }
     }
-    let Some((tid, tx, ty, d2)) = perceive(w, u, def) else { return };
+    let Some((tid, tx, ty, d2)) = perceive(w, u) else { return };
     let fight = match def.kind {
         Kind::Sapient => {
-            u.is_adult()
-                && u.hp * 3 > u.max_hp
-                && (u.job == Job::Warrior || u.is_king() || d2 < 6.0 || u.attacker == Some(tid))
+            let brave = u.has(Trait::Brave);
+            // the brave fight to the end; cowards only while unhurt, and only if it is their job
+            let healthy = if brave {
+                true
+            } else if u.has(Trait::Coward) {
+                u.hp * 3 > u.max_hp * 2 && (u.job == Job::Warrior || u.is_king())
+            } else {
+                u.hp * 3 > u.max_hp
+            };
+            u.is_adult() && healthy && (brave || u.job == Job::Warrior || u.is_king() || d2 < 6.0 || u.attacker == Some(tid))
         }
         Kind::Predator => true,
         Kind::Grazer => false,
@@ -157,8 +170,8 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     }
 }
 
-fn perceive(w: &World, u: &Unit, def: &SpeciesDef) -> Option<(UnitId, f32, f32, f32)> {
-    let r = def.sight as f32;
+fn perceive(w: &World, u: &Unit) -> Option<(UnitId, f32, f32, f32)> {
+    let r = u.sight();
     let mut best: Option<(UnitId, f32, f32, f32)> = None;
     w.spatial.for_each_near(u.x, u.y, r, |idx| {
         let Some(o) = w.units.get_idx(idx) else { return };
@@ -217,13 +230,13 @@ fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64) {
 
 fn decide(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     match def.kind {
-        Kind::Sapient => decide_sapient(w, u, def),
+        Kind::Sapient => decide_sapient(w, u),
         Kind::Grazer => decide_grazer(w, u, def),
         Kind::Predator => decide_predator(w, u, def),
     }
 }
 
-fn decide_sapient(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+fn decide_sapient(w: &mut World, u: &mut Unit) {
     if u.flags & FLAG_SETTLER != 0 {
         if let Some((x, y)) = u.settle {
             u.task = Task::Settle { x, y };
@@ -234,7 +247,7 @@ fn decide_sapient(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     let home = u.city.and_then(|c| w.city(c)).map(|c| (c.id, c.cx, c.cy, c.food));
     let Some((cid, hx, hy, food)) = home else {
         u.city = None;
-        nomad(w, u, def);
+        nomad(w, u);
         return;
     };
     if u.carry.is_some() {
@@ -246,7 +259,7 @@ fn decide_sapient(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         return;
     }
     // Starving with empty stores: look after yourself first.
-    if u.hunger > def.eat_every * 2 && food == 0 && (find_forage(w, u, None) || find_hunt(w, u, 10)) {
+    if u.hunger > u.eat_every() * 2 && food == 0 && (find_forage(w, u, None) || find_hunt(w, u, 10)) {
         return;
     }
     let busy = match u.job {
@@ -266,8 +279,8 @@ fn decide_sapient(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     }
 }
 
-fn nomad(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
-    if u.hunger > def.eat_every && (find_forage(w, u, None) || find_hunt(w, u, 10)) {
+fn nomad(w: &mut World, u: &mut Unit) {
+    if u.hunger > u.eat_every() && (find_forage(w, u, None) || find_hunt(w, u, 10)) {
         return;
     }
     if !u.is_adult() {
@@ -343,7 +356,7 @@ fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
 }
 
 fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
-    if u.hunger > def.eat_every {
+    if u.hunger > u.eat_every() {
         let now = w.tick as u32;
         let (ux, uy) = u.tile();
         let found = search_ring(&w.grid, &mut w.rng, ux, uy, 6, |g, i, _, _| {
@@ -355,7 +368,7 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             }
         }
     }
-    if u.is_adult() && u.hunger < def.eat_every && w.rng.chance(def.breed * era::def(w.era.era).births) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.5) {
@@ -366,9 +379,9 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
 }
 
 fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
-    if u.hunger > def.eat_every {
-        let desperate = u.hunger > def.eat_every * 2 && w.laws.get(Law::PredatorsHuntPeople);
-        let r = def.sight as f32;
+    if u.hunger > u.eat_every() {
+        let desperate = u.hunger > u.eat_every() * 2 && w.laws.get(Law::PredatorsHuntPeople);
+        let r = u.sight();
         let mut best: Option<(UnitId, f32)> = None;
         w.spatial.for_each_near(u.x, u.y, r, |idx| {
             let Some(o) = w.units.get_idx(idx) else { return };
@@ -393,7 +406,7 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         wander(w, u, 16);
         return;
     }
-    if u.is_adult() && u.hunger < def.eat_every && w.rng.chance(def.breed * era::def(w.era.era).births) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.4) {
@@ -412,9 +425,13 @@ fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
         return false;
     }
     let mut near = 0;
+    let mut mate: Option<(f32, Heritage)> = None;
     w.spatial.for_each_near(u.x, u.y, 6.0, |idx| {
-        if w.units.get_idx(idx).is_some_and(|o| o.species == u.species) {
-            near += 1;
+        let Some(o) = w.units.get_idx(idx).filter(|o| o.species == u.species) else { return };
+        near += 1;
+        let d2 = u.dist2(o.x, o.y);
+        if o.is_adult() && mate.as_ref().is_none_or(|m| d2 < m.0) {
+            mate = Some((d2, o.heritage()));
         }
     });
     let crowd = if def.kind == Kind::Grazer { 10 } else { 4 };
@@ -422,10 +439,11 @@ fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
         return false;
     }
     let (x, y) = u.tile();
-    if w.spawn_unit(u.species, x, y, 0.0).is_none() {
+    let me = u.heritage();
+    if w.spawn_child(u.species, x, y, &me, mate.as_ref().map(|m| &m.1)).is_none() {
         return false;
     }
-    u.hunger = u.hunger.saturating_add(def.eat_every / 2);
+    u.hunger = u.hunger.saturating_add(u.eat_every() / 2);
     w.push_event(Event::Born { x: u.x, y: u.y });
     u.task = Task::Wait { until: w.tick + 30 };
     true
@@ -682,7 +700,7 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
         t if t.is_water() => 0.5,
         _ => 1.0,
     };
-    let speed = def.speed * mul * if u.is_adult() { 1.0 } else { 0.8 };
+    let speed = def.speed * u.mods.speed * mul * if u.is_adult() { 1.0 } else { 0.8 };
     if d <= speed {
         u.x = tx;
         u.y = ty;
@@ -765,9 +783,17 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         u.facing_left = t.0 < spot.0;
     }
     if work == Work::Build {
+        let pace = u.mods.work;
+        let extra = if pace > 1.0 && w.rng.chance(pace - 1.0) {
+            1
+        } else if pace < 1.0 && w.rng.chance(1.0 - pace) {
+            -1
+        } else {
+            0
+        };
         let done_at = match w.buildings.get_mut(target as usize).and_then(|b| b.as_mut()) {
             Some(b) => {
-                b.progress += 1;
+                b.progress = (b.progress as i32 + 1 + extra).max(b.progress as i32) as _;
                 b.done().then(|| b.center())
             }
             None => {
@@ -782,7 +808,8 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         return;
     }
     let p = progress + 1;
-    if p >= work.duration() {
+    let needed = if work == Work::Graze { work.duration() } else { (work.duration() as f32 / u.mods.work).round() as u16 };
+    if p >= needed.max(1) {
         complete_work(w, u, def, work, t);
     } else {
         u.task = Task::Work { work, tx: t.0, ty: t.1, sx: spot.0, sy: spot.1, progress: p, target };
@@ -830,18 +857,18 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             let berries = w.grid.flora_stage[i];
             w.grid.flora_stage[i] = 0;
             w.grid.mark_dirty(tx, ty);
-            give_food(u, def, berries + 1);
+            give_food(u, berries + 1);
         }
         Work::Fish => {
             let n = 3 + w.rng.below(2) as u8;
-            give_food(u, def, n);
+            give_food(u, n);
         }
         Work::Farm => {
             let g = &mut w.grid;
             match g.flora[i] {
                 Flora::Crop if g.flora_stage[i] >= 3 => {
                     g.flora_stage[i] = 0;
-                    give_food(u, def, 10);
+                    give_food(u, 10);
                 }
                 Flora::Crop => g.flora_stage[i] += 1,
                 _ => {
@@ -880,8 +907,8 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
 }
 
 /// Eats part of a harvest when hungry and carries the rest home.
-fn give_food(u: &mut Unit, def: &SpeciesDef, mut amount: u8) {
-    if u.hunger > def.eat_every / 2 && amount > 0 {
+fn give_food(u: &mut Unit, mut amount: u8) {
+    if u.hunger > u.eat_every() / 2 && amount > 0 {
         u.hunger = 0;
         amount -= 1;
     }
@@ -944,7 +971,7 @@ fn fight(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
         return;
     };
     let d2 = u.dist2(ox, oy);
-    let sight = def.sight as f32 * 1.6;
+    let sight = u.sight() * 1.6;
     if d2 > sight * sight {
         u.task = Task::Idle;
         return;
@@ -970,7 +997,7 @@ fn fight(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
 
 fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
     u.cooldown = def.attack_cooldown;
-    let mut dmg = def.damage + w.rng.range(-1, 3);
+    let mut dmg = u.damage() + w.rng.range(-1, 3);
     if u.job == Job::Warrior {
         dmg += 2 + (u.kills.min(12) / 3) as i32;
     }
@@ -994,10 +1021,13 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
     }
     u.kills = u.kills.saturating_add(1);
     u.task = Task::Idle;
+    if u.kills >= VETERAN_KILLS && def.kind != Kind::Grazer {
+        u.add_trait(Trait::Veteran);
+    }
     let pd = species::def(prey);
     match def.kind {
         Kind::Predator => u.hunger = 0,
-        Kind::Sapient if pd.kind != Kind::Sapient => give_food(u, def, pd.food_value as u8),
+        Kind::Sapient if pd.kind != Kind::Sapient => give_food(u, pd.food_value as u8),
         _ => {}
     }
 }

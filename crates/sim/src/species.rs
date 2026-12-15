@@ -1,5 +1,7 @@
 //! Species catalogue: every creature in the world is one of these.
 
+use crate::traits::Trait;
+
 pub type SpeciesId = u8;
 
 pub const HUMAN: SpeciesId = 0;
@@ -64,6 +66,11 @@ pub struct SpeciesDef {
     pub house_stone: i32,
     /// Food obtained when hunted.
     pub food_value: i32,
+    /// The plural name is grammatically feminine ("las Ovejas").
+    pub fem: bool,
+    /// Hereditary traits more (or less) common in this species than in the
+    /// rest: multiplier of the gene's frequency among the first creatures.
+    pub genes: &'static [(Trait, f32)],
 }
 
 pub static SPECIES: [SpeciesDef; COUNT] = [
@@ -90,6 +97,8 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         house_wood: 10,
         house_stone: 0,
         food_value: 0,
+        fem: false,
+        genes: &[],
     },
     SpeciesDef {
         name: "Silvano",
@@ -114,6 +123,8 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         house_wood: 6,
         house_stone: 0,
         food_value: 0,
+        fem: false,
+        genes: &[(Trait::LongLived, 1.8), (Trait::KeenEyed, 2.0), (Trait::Frail, 1.3)],
     },
     SpeciesDef {
         name: "Pétreo",
@@ -138,6 +149,8 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         house_wood: 2,
         house_stone: 8,
         food_value: 0,
+        fem: false,
+        genes: &[(Trait::Robust, 2.0), (Trait::Sluggish, 1.6), (Trait::Fireproof, 1.5)],
     },
     SpeciesDef {
         name: "Saurio",
@@ -162,6 +175,8 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         house_wood: 8,
         house_stone: 0,
         food_value: 0,
+        fem: false,
+        genes: &[(Trait::Fecund, 1.6), (Trait::Fireproof, 2.0), (Trait::Voracious, 1.4), (Trait::ShortLived, 1.5)],
     },
     SpeciesDef {
         name: "Oveja",
@@ -186,6 +201,8 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         house_wood: 0,
         house_stone: 0,
         food_value: 5,
+        fem: true,
+        genes: &[(Trait::Sluggish, 1.5), (Trait::Melanic, 2.5)],
     },
     SpeciesDef {
         name: "Conejo",
@@ -210,6 +227,8 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         house_wood: 0,
         house_stone: 0,
         food_value: 2,
+        fem: false,
+        genes: &[(Trait::Swift, 2.0), (Trait::Fecund, 1.5), (Trait::Albino, 2.0)],
     },
     SpeciesDef {
         name: "Lobo",
@@ -234,6 +253,8 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         house_wood: 0,
         house_stone: 0,
         food_value: 3,
+        fem: false,
+        genes: &[(Trait::KeenEyed, 2.0), (Trait::Swift, 1.5), (Trait::Melanic, 3.0)],
     },
     SpeciesDef {
         name: "Oso",
@@ -258,6 +279,8 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         house_wood: 0,
         house_stone: 0,
         food_value: 8,
+        fem: false,
+        genes: &[(Trait::Giant, 2.0), (Trait::Robust, 1.5), (Trait::Albino, 1.5)],
     },
 ];
 

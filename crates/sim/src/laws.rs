@@ -24,9 +24,11 @@ pub enum Law {
     Wildfires,
     Eruptions,
     Eras,
+    Mutations,
+    Evolution,
 }
 
-pub const LAW_COUNT: usize = 19;
+pub const LAW_COUNT: usize = 21;
 
 pub struct LawInfo {
     pub law: Law,
@@ -77,6 +79,14 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Mundo",
         "Ciclo de eras",
         "Las eras se suceden cada pocas décadas y cambian el clima y el ánimo del mundo. Desactivado, la era actual no termina.",
+        true,
+    ),
+    law(Law::Mutations, "Criaturas", "Mutaciones", "Algunas crías nacen con un gen cambiado, que pueden heredar sus descendientes.", true),
+    law(
+        Law::Evolution,
+        "Criaturas",
+        "Nuevos linajes",
+        "Las poblaciones que se diferencian de su linaje forman uno nuevo. Desactivada, el árbol de linajes no crece.",
         true,
     ),
 ];

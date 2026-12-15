@@ -38,6 +38,7 @@ impl Tool {
             Action::Power(p) if p.is_brush() => 0.05,
             Action::Power(Power::Spawn(_)) => 0.15,
             Action::Power(Power::Lightning | Power::Rain) => 0.3,
+            Action::Power(Power::Bless | Power::Curse | Power::Mutate) => 0.25,
             _ => 0.0,
         }
     }
@@ -95,6 +96,29 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     tool(d.plural, d.description, Action::Power(Power::Spawn(s)), Icon::Species(s))
                 })
                 .collect(),
+        },
+        Category {
+            name: "Vida",
+            tools: vec![
+                tool(
+                    "Bendición",
+                    "Las criaturas tocadas sanan y quedan bendecidas: más salud, fuerza, fertilidad y años de vida. No se hereda.",
+                    Action::Power(Power::Bless),
+                    Icon::Sprite(i.bless),
+                ),
+                tool(
+                    "Maldición",
+                    "Las criaturas tocadas quedan malditas: enfermizas, poco fértiles y de vida corta. No se hereda.",
+                    Action::Power(Power::Curse),
+                    Icon::Sprite(i.curse),
+                ),
+                tool(
+                    "Mutación",
+                    "Reescribe un gen de cada criatura tocada: muestra un rasgo hereditario nuevo y sus crías lo heredarán.",
+                    Action::Power(Power::Mutate),
+                    Icon::Sprite(i.mutate),
+                ),
+            ],
         },
         Category {
             name: "Catástrofes",

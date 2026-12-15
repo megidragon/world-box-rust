@@ -6,7 +6,10 @@ use macroquad::prelude::*;
 use orbis_sim::MapShape;
 use orbis_sim::era::{self, ERAS};
 use orbis_sim::laws::{LAWS, Law, Laws};
-use orbis_sim::civ::{BuildingKind, TIER_NAMES};
+use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
+use orbis_sim::genetics::{self, Lineage};
+use orbis_sim::traits::{self, Tone, Trait};
+use orbis_sim::TICKS_PER_YEAR;
 use orbis_sim::events::LogKind;
 use orbis_sim::species::{self, Kind};
 use orbis_sim::terrain::Terrain;
@@ -94,7 +97,72 @@ fn kind_color(k: LogKind) -> u32 {
         LogKind::Death => 0x9a94a8,
         LogKind::Info => ui::BLUE,
         LogKind::Era => 0xc8a0f0,
+        LogKind::Life => LIFE,
     }
+}
+
+/// Colour of lineages and other matters of life.
+const LIFE: u32 = 0x6ad0b0;
+
+fn tone_color(t: Tone) -> u32 {
+    match t {
+        Tone::Good => ui::GREEN,
+        Tone::Bad => ui::RED,
+        Tone::Mixed => 0xe0b050,
+        Tone::Neutral => 0xb8b0c8,
+    }
+}
+
+const CHIP_H: f32 = 10.0;
+const CHIP_ROW: f32 = 11.0;
+
+/// Lays trait chips out in rows: (trait, x offset, row, width).
+fn chip_layout(art: &Art, ts: &[Trait], s: f32, max_w: f32) -> Vec<(Trait, f32, usize, f32)> {
+    let mut out = Vec::new();
+    let (mut x, mut row) = (0.0, 0);
+    for &t in ts {
+        let w = text::width(art, t.info().name, s) + 6.0 * s;
+        if x > 0.0 && x + w > max_w {
+            x = 0.0;
+            row += 1;
+        }
+        out.push((t, x, row, w));
+        x += w + 2.0 * s;
+    }
+    out
+}
+
+fn article(species: u8) -> &'static str {
+    if species::def(species).fem { "las" } else { "los" }
+}
+
+/// Lineages of a species, depth-first from its root: (id, depth).
+fn lineage_tree(all: &[Lineage], species: u8) -> Vec<(u32, usize)> {
+    fn walk(all: &[Lineage], id: u32, depth: usize, out: &mut Vec<(u32, usize)>) {
+        out.push((id, depth));
+        for child in all.iter().filter(|l| l.parent == Some(id)) {
+            walk(all, child.id, depth + 1, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(all, species as u32, 0, &mut out);
+    out
+}
+
+/// Where a lineage comes from and what sets it apart.
+fn describe_lineage(all: &[Lineage], l: &Lineage) -> String {
+    let mut out = match l.parent.and_then(|p| all.get(p as usize)) {
+        Some(p) => format!("Surgió en el año {} en {}, a partir de {} {}.", l.founded / TICKS_PER_YEAR, l.place, article(l.species), p.name),
+        None => "Linaje original de la especie.".to_string(),
+    };
+    let own: Vec<&str> = traits::iter(l.signature).map(|t| t.info().name).collect();
+    if !own.is_empty() {
+        out.push_str(&format!(" Rasgos propios: {}.", own.join(", ")));
+    }
+    if l.peak > 0 {
+        out.push_str(&format!(" Llegó a tener {} miembros.", l.peak));
+    }
+    out
 }
 
 fn terrain_swatch(t: Terrain) -> (u32, u32) {
@@ -160,6 +228,9 @@ impl Game {
         if self.show_saves {
             self.saves_dialog(&mut cx);
         }
+        if self.show_lineages {
+            self.lineages_dialog(&mut cx);
+        }
         if self.show_help {
             self.help(&mut cx);
         }
@@ -223,6 +294,7 @@ impl Game {
             ("Leyes".into(), self.show_laws),
             ("Fronteras".into(), self.show_territory),
             ("Reinos".into(), self.show_kingdoms),
+            ("Linajes".into(), self.show_lineages),
         ];
         let mut rx = screen_width() - 4.0 * s;
         let mut clicked: Option<usize> = None;
@@ -282,6 +354,7 @@ impl Game {
             Some(3) => self.show_laws = !self.show_laws,
             Some(4) => self.show_territory = !self.show_territory,
             Some(5) => self.show_kingdoms = !self.show_kingdoms,
+            Some(6) => self.toggle_lineages(),
             _ => {}
         }
     }
@@ -497,6 +570,7 @@ impl Game {
             Text(String, Color),
             Pair(&'static str, String, Color),
             Bar(&'static str, f32, Color),
+            Chips(Vec<Trait>),
             Gap,
         }
         let mut lines: Vec<Line> = Vec::new();
@@ -522,7 +596,7 @@ impl Game {
                 lines.push(Line::Gap);
                 lines.push(Line::Pair("Edad", format!("{} años", u.age_years()), col(ui::TEXT)));
                 lines.push(Line::Bar("Salud", u.hp.max(0) as f32 / u.max_hp as f32, col(ui::GREEN)));
-                let hunger = (u.hunger as f32 / (def.eat_every as f32 * 2.0)).min(1.0);
+                let hunger = (u.hunger as f32 / (u.eat_every() as f32 * 2.0)).min(1.0);
                 lines.push(Line::Bar("Hambre", hunger, col(0xe0a040)));
                 if sapient {
                     lines.push(Line::Pair("Oficio", u.job.name().to_string(), col(ui::TEXT)));
@@ -546,6 +620,21 @@ impl Game {
                         lines.push(Line::Pair("Reino", k.name.clone(), crate::palette::kingdom(k.color)));
                     }
                 }
+                lines.push(Line::Gap);
+                if let Some(l) = w.lineages.get(u.lineage as usize) {
+                    lines.push(Line::Pair("Linaje", l.name.clone(), col(LIFE)));
+                }
+                lines.push(Line::Pair("Generación", u.generation.to_string(), col(ui::TEXT)));
+                let shown: Vec<Trait> = traits::iter(u.traits).collect();
+                if shown.is_empty() {
+                    lines.push(Line::Text("Sin rasgos destacables".to_string(), col(ui::DIM)));
+                } else {
+                    lines.push(Line::Chips(shown));
+                }
+                let hidden: Vec<String> = traits::iter(genetics::carried(u.genes)).map(|t| t.info().name.to_lowercase()).collect();
+                if !hidden.is_empty() {
+                    lines.push(Line::Text(format!("Portador de: {}", hidden.join(", ")), col(ui::DIM)));
+                }
                 follow_button = true;
             }
             Selection::City(cid) => {
@@ -562,6 +651,19 @@ impl Game {
                 }
                 lines.push(Line::Gap);
                 lines.push(Line::Pair("Habitantes", format!("{} ({} adultos)", c.pop, c.adults), col(ui::TEXT)));
+                let mut kin: Vec<(u32, u32)> = Vec::new();
+                for &idx in w.census.city_members.get(cid as usize).map_or(&[][..], |m| &m[..]) {
+                    let Some(u) = w.units.get_idx(idx).filter(|u| u.city == Some(cid)) else { continue };
+                    match kin.iter_mut().find(|k| k.0 == u.lineage) {
+                        Some(k) => k.1 += 1,
+                        None => kin.push((u.lineage, 1)),
+                    }
+                }
+                let total: u32 = kin.iter().map(|k| k.1).sum();
+                if let Some(l) = kin.iter().max_by_key(|k| k.1).and_then(|k| w.lineages.get(k.0 as usize).map(|l| (l, k.1))) {
+                    let name = if l.1 < total { format!("{} y otros", l.0.name) } else { l.0.name.clone() };
+                    lines.push(Line::Pair("Linaje", name, col(LIFE)));
+                }
                 lines.push(Line::Pair("Viviendas", format!("{} plazas", c.housing), col(ui::TEXT)));
                 lines.push(Line::Pair("Comida", c.food.to_string(), col(if c.food < c.pop as i32 { ui::RED } else { ui::TEXT })));
                 lines.push(Line::Pair("Madera", c.wood.to_string(), col(ui::TEXT)));
@@ -579,7 +681,11 @@ impl Game {
                 if let Some(k) = w.kingdom(c.kingdom) {
                     lines.push(Line::Gap);
                     if let Some(king) = k.king.and_then(|id| w.units.get(id)) {
-                        lines.push(Line::Pair("Soberano", king.name.clone(), col(ui::ACCENT)));
+                        let name = match civ::epithet(king.traits) {
+                            Some(e) => format!("{} el {e}", king.name),
+                            None => king.name.clone(),
+                        };
+                        lines.push(Line::Pair("Soberano", name, col(ui::ACCENT)));
                     }
                     lines.push(Line::Pair("Ciudades", k.cities.to_string(), col(ui::TEXT)));
                     lines.push(Line::Pair("Ejército", k.army.to_string(), col(ui::TEXT)));
@@ -608,6 +714,7 @@ impl Game {
                 Line::Title(..) => 12.0 * s,
                 Line::Gap => 4.0 * s,
                 Line::Text(t, _) => text::wrap(art, t, s, content_w).len().max(1) as f32 * line_h,
+                Line::Chips(ts) => chip_layout(art, ts, s, content_w).last().map_or(0, |c| c.2 + 1) as f32 * CHIP_ROW * s,
                 _ => line_h,
             };
         }
@@ -623,8 +730,23 @@ impl Game {
 
         let mut y = r.y + 5.0 * s;
         let x = r.x + 6.0 * s;
+        let mut hovered: Option<(Trait, Rect)> = None;
         for l in &lines {
             match l {
+                Line::Chips(ts) => {
+                    let layout = chip_layout(art, ts, s, content_w);
+                    for &(t, dx, row, cw) in &layout {
+                        let cr = Rect::new(x + dx, y + row as f32 * CHIP_ROW * s, cw, CHIP_H * s);
+                        let c = tone_color(t.info().tone);
+                        let hov = cx.hit(cr);
+                        draw_rectangle(cr.x, cr.y, cr.w, cr.h, col_a(c, if hov { 0.35 } else { 0.16 }));
+                        text::draw(art, t.info().name, cr.x + 3.0 * s, cr.y + s, s, col(c));
+                        if hov {
+                            hovered = Some((t, cr));
+                        }
+                    }
+                    y += layout.last().map_or(0, |c| c.2 + 1) as f32 * CHIP_ROW * s;
+                }
                 Line::Title(t, c) => {
                     text::draw(art, &text::fit(art, t, s, content_w - 12.0 * s), x, y, s, *c);
                     y += 12.0 * s;
@@ -636,8 +758,8 @@ impl Game {
                     }
                 }
                 Line::Pair(k, v, c) => {
-                    text::draw(art, k, x, y, s, col(ui::DIM));
-                    let v = text::fit(art, v, s, content_w * 0.6);
+                    let kw = text::draw(art, k, x, y, s, col(ui::DIM));
+                    let v = text::fit(art, v, s, content_w - kw - 6.0 * s);
                     let vw = text::width(art, &v, s);
                     text::draw(art, &v, r.x + r.w - 6.0 * s - vw, y, s, *c);
                     y += line_h;
@@ -651,6 +773,21 @@ impl Game {
                     y += line_h;
                 }
                 Line::Gap => y += 4.0 * s,
+            }
+        }
+        if let Some((t, cr)) = hovered {
+            let info = t.info();
+            let max_w = 150.0 * s;
+            let desc = text::wrap(art, info.desc, s, max_w);
+            let head_w = text::width(art, info.name, s) + 6.0 * s + text::width(art, info.group.name(), s);
+            let tw = desc.iter().map(|l| text::width(art, l, s)).fold(head_w, f32::max) + 10.0 * s;
+            let th = (desc.len() as f32 + 1.0) * 9.0 * s + 10.0 * s;
+            let tr = Rect::new(r.x - tw - 4.0 * s, cr.y.min(screen_height() - th - 46.0 * s).max(20.0 * s), tw, th);
+            panel(tr, s);
+            let nx = text::draw(art, info.name, tr.x + 5.0 * s, tr.y + 5.0 * s, s, col(tone_color(info.tone)));
+            text::draw(art, info.group.name(), tr.x + 11.0 * s + nx, tr.y + 5.0 * s, s, col(ui::DIM));
+            for (k, l) in desc.iter().enumerate() {
+                text::draw(art, l, tr.x + 5.0 * s, tr.y + 7.0 * s + (k as f32 + 1.0) * 9.0 * s, s, col(ui::TEXT));
             }
         }
         let mut follow_click = false;
@@ -765,6 +902,136 @@ impl Game {
         }
     }
 
+    fn lineages_dialog(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let art = &self.art;
+        let w = &self.world;
+        let row_h = 10.0 * s;
+        let list_rows = 16usize;
+        let dw = 400.0 * s;
+        let dh = 22.0 * s + list_rows as f32 * row_h + 8.0 * s + 3.0 * 9.0 * s + 22.0 * s;
+        let r = Rect::new(((screen_width() - dw) / 2.0).round(), ((screen_height() - dh) / 2.0).round(), dw, dh);
+        cx.over = true;
+        panel(r, s);
+        let tx = text::draw(art, "Linajes", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        text::draw(art, "cada especie y las ramas que han surgido de ella", r.x + 16.0 * s + tx, r.y + 6.0 * s, s, col(ui::DIM));
+        let top = r.y + 22.0 * s;
+        let mut hint: Option<String> = None;
+
+        // species
+        let sw = 92.0 * s;
+        let mut pick_species = None;
+        for sp in 0..species::COUNT {
+            let y = top + sp as f32 * (row_h + 2.0 * s);
+            let row = Rect::new(r.x + 6.0 * s, y - 2.0 * s, sw, row_h + 2.0 * s);
+            let alive = w.census.species[sp];
+            let active = self.lineage_species == sp;
+            let hov = cx.hit(row);
+            if active || hov {
+                draw_rectangle(row.x, row.y, row.w, row.h, col(if active { ui::BG3 } else { ui::BG2 }));
+            }
+            let def = species::def(sp as u8);
+            let c = if active {
+                ui::ACCENT
+            } else if alive == 0 {
+                ui::DIM
+            } else {
+                ui::TEXT
+            };
+            text::draw(art, def.plural, row.x + 3.0 * s, y, s, col(c));
+            let n = if alive == 0 { "-".to_string() } else { alive.to_string() };
+            text::draw(art, &n, row.x + row.w - text::width(art, &n, s) - 3.0 * s, y, s, col(ui::DIM));
+            if hov {
+                let branches = w.lineages.iter().filter(|l| l.species as usize == sp && l.extinct.is_none() && l.alive > 0).count();
+                hint = Some(format!("{}: {}. {} con vida, en {} linajes.", def.plural, def.description, alive, branches));
+                if cx.pressed {
+                    pick_species = Some(sp);
+                }
+            }
+        }
+
+        // its family tree
+        let lx = r.x + 6.0 * s + sw + 10.0 * s;
+        let lw = r.x + dw - 8.0 * s - lx;
+        draw_rectangle(lx - 6.0 * s, top - 2.0 * s, s, list_rows as f32 * row_h, col(ui::BORDER));
+        let all = &w.lineages;
+        let mut rows = lineage_tree(all, self.lineage_species as u8);
+        if rows.len() > list_rows {
+            // too long: leave out branches long gone without living descendants
+            let mut keep = vec![false; all.len()];
+            for l in all.iter().filter(|l| l.extinct.is_none() && l.alive > 0) {
+                let mut at = Some(l.id);
+                while let Some(id) = at {
+                    keep[id as usize] = true;
+                    at = all[id as usize].parent;
+                }
+            }
+            rows.retain(|&(id, depth)| depth == 0 || keep[id as usize]);
+        }
+        let hidden = rows.len().saturating_sub(list_rows);
+        if hidden > 0 {
+            rows.truncate(list_rows - 1);
+        }
+        let mut focus = None;
+        for (k, &(id, depth)) in rows.iter().enumerate() {
+            let y = top + k as f32 * row_h;
+            let l = &all[id as usize];
+            let row = Rect::new(lx - 3.0 * s, y - 2.0 * s, lw + 3.0 * s, row_h);
+            let hov = cx.hit(row);
+            if hov {
+                draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+                hint = Some(describe_lineage(all, l));
+            }
+            let alive = l.extinct.is_none() && l.alive > 0;
+            let x = lx + depth as f32 * 8.0 * s;
+            if depth > 0 {
+                draw_rectangle(x - 6.0 * s, y + 3.0 * s, 4.0 * s, s, col(ui::BORDER));
+            }
+            draw_rectangle(x, y + 2.0 * s, 3.0 * s, 3.0 * s, col(if alive { LIFE } else { ui::DIM }));
+            let right = match (alive, l.extinct) {
+                (true, _) => l.alive.to_string(),
+                (false, Some(t)) => format!("extinto en el año {}", t / TICKS_PER_YEAR),
+                (false, None) => "sin miembros".to_string(),
+            };
+            let rw = text::width(art, &right, s);
+            let name = text::fit(art, &l.name, s, (lx + lw - rw - 8.0 * s) - (x + 6.0 * s));
+            text::draw(art, &name, x + 6.0 * s, y, s, col(if alive { ui::TEXT } else { ui::DIM }));
+            text::draw(art, &right, lx + lw - rw, y, s, col(ui::DIM));
+            if hov && cx.pressed && alive {
+                focus = Some(id);
+            }
+        }
+        if hidden > 0 {
+            let y = top + rows.len() as f32 * row_h;
+            text::draw(art, &format!("... y {} linajes más", hidden + 1), lx, y, s, col(ui::DIM));
+        }
+
+        let fy = top + list_rows as f32 * row_h + 4.0 * s;
+        draw_rectangle(r.x + 6.0 * s, fy - 2.0 * s, dw - 12.0 * s, s, col(ui::BORDER));
+        let help = hint.unwrap_or_else(|| {
+            "Pasa el ratón por un linaje para ver de dónde viene y qué rasgos lo distinguen; haz clic en uno vivo para ir a uno de sus miembros.".to_string()
+        });
+        for (k, line) in text::wrap(art, &help, s, dw - 16.0 * s).iter().take(3).enumerate() {
+            text::draw(art, line, r.x + 8.0 * s, fy + 2.0 * s + k as f32 * 9.0 * s, s, col(ui::TEXT));
+        }
+        let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + dh - 16.0 * s, 12.0 * s, false);
+
+        if let Some(sp) = pick_species {
+            self.lineage_species = sp;
+        }
+        if let Some(id) = focus {
+            if let Some((uid, x, y)) = self.world.units.iter().find(|u| u.lineage == id).map(|u| (u.id, u.x, u.y)) {
+                self.selection = Selection::Unit(uid);
+                self.cam.center_on(x, y);
+                self.follow = true;
+                self.show_lineages = false;
+            }
+        }
+        if close || (cx.pressed && !cx.hit(r)) {
+            self.show_lineages = false;
+        }
+    }
+
     fn saves_dialog(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let art = &self.art;
@@ -859,6 +1126,7 @@ impl Game {
             ("F", "seguir a la criatura elegida"),
             ("L", "leyes del mundo y eras"),
             ("P", "partidas guardadas"),
+            ("G", "linajes y genética"),
             ("F5 / F9", "guardado y carga rápidos"),
             ("N", "nuevo mundo"),
             ("Esc", "inspeccionar / cerrar"),

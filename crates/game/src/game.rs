@@ -49,6 +49,8 @@ pub struct Options {
     pub disaster: Option<Disaster>,
     pub laws_dialog: bool,
     pub saves_dialog: bool,
+    pub lineages_dialog: bool,
+    pub select_ruler: bool,
     pub quicksave: bool,
     pub load: Option<usize>,
 }
@@ -75,6 +77,8 @@ impl Default for Options {
             disaster: None,
             laws_dialog: false,
             saves_dialog: false,
+            lineages_dialog: false,
+            select_ruler: false,
             quicksave: false,
             load: None,
         }
@@ -130,6 +134,8 @@ impl Options {
                 }
                 "--laws" => o.laws_dialog = true,
                 "--saves" => o.saves_dialog = true,
+                "--lineages" => o.lineages_dialog = true,
+                "--select-ruler" => o.select_ruler = true,
                 "--quicksave" => o.quicksave = true,
                 "--load" => {
                     let n: usize = val("--load")?.parse().map_err(|_| "ranura inválida")?;
@@ -219,6 +225,9 @@ fn action_by_name(n: &str) -> Option<Action> {
         "rabbit" => Power::Spawn(species::RABBIT),
         "wolf" => Power::Spawn(species::WOLF),
         "bear" => Power::Spawn(species::BEAR),
+        "bless" => Power::Bless,
+        "curse" => Power::Curse,
+        "mutate" => Power::Mutate,
         _ => return None,
     };
     Some(Action::Power(p))
@@ -265,6 +274,9 @@ pub struct Game {
     pub show_new_world: bool,
     pub show_laws: bool,
     pub show_saves: bool,
+    pub show_lineages: bool,
+    /// Species shown in the lineages dialog.
+    pub lineage_species: usize,
     /// Save slot summaries, refreshed when the saves dialog opens.
     pub slots: Vec<Option<Result<SaveMeta, String>>>,
     pub new_shape: MapShape,
@@ -332,6 +344,8 @@ impl Game {
             show_new_world: false,
             show_laws: opts.laws_dialog,
             show_saves: false,
+            show_lineages: false,
+            lineage_species: 0,
             slots: Vec::new(),
             new_shape: opts.shape,
             new_size: opts.size.min(2),
@@ -354,6 +368,15 @@ impl Game {
                 }
             }
         }
+        if game.opts.select_ruler {
+            let ruler = game.world.living_kingdoms().max_by_key(|k| k.pop).and_then(|k| k.king);
+            if let Some((id, x, y)) = ruler.and_then(|id| game.world.units.get(id)).map(|u| (u.id, u.x, u.y)) {
+                game.selection = Selection::Unit(id);
+                if game.opts.at.is_none() {
+                    game.cam.center_on(x, y);
+                }
+            }
+        }
         if let Some(name) = game.opts.tool.clone() {
             game.select_tool_by_name(&name);
         }
@@ -363,7 +386,21 @@ impl Game {
         if game.opts.saves_dialog {
             game.open_saves();
         }
+        if game.opts.lineages_dialog {
+            game.toggle_lineages();
+        }
         game
+    }
+
+    /// Opens the lineages dialog on the species with the most living
+    /// branches, or closes it.
+    pub fn toggle_lineages(&mut self) {
+        self.show_lineages = !self.show_lineages;
+        if self.show_lineages {
+            let w = &self.world;
+            let branches = |sp: usize| w.lineages.iter().filter(|l| l.species as usize == sp && l.extinct.is_none() && l.alive > 0).count();
+            self.lineage_species = (0..species::COUNT).max_by_key(|&sp| (branches(sp), w.census.species[sp])).unwrap_or(0);
+        }
     }
 
     pub fn open_saves(&mut self) {
@@ -636,6 +673,9 @@ impl Game {
                 self.open_saves();
             }
         }
+        if is_key_pressed(KeyCode::G) {
+            self.toggle_lineages();
+        }
         if is_key_pressed(KeyCode::F5) {
             self.save_slot(0);
         }
@@ -656,11 +696,12 @@ impl Game {
             self.cat = (self.cat + 1) % self.cats.len();
         }
         if is_key_pressed(KeyCode::Escape) {
-            if self.show_help || self.show_new_world || self.show_laws || self.show_saves {
+            if self.show_help || self.show_new_world || self.show_laws || self.show_saves || self.show_lineages {
                 self.show_help = false;
                 self.show_new_world = false;
                 self.show_laws = false;
                 self.show_saves = false;
+                self.show_lineages = false;
             } else if self.tool.is_some() {
                 self.tool = None;
             } else {

@@ -10,6 +10,7 @@ use crate::disasters::{self, Ongoing};
 use crate::ecology;
 use crate::era::{self, EraState};
 use crate::events::{Event, LogEntry, LogKind};
+use crate::genetics::{self, Heritage, Lineage};
 use crate::grid::{CHUNK, Grid, nearest_walkable};
 use crate::laws::Laws;
 use crate::names;
@@ -67,6 +68,8 @@ pub struct World {
     pub laws: Laws,
     pub era: EraState,
     pub ongoing: Vec<Ongoing>,
+    /// Family tree of every species; the first `species::COUNT` are the roots.
+    pub lineages: Vec<Lineage>,
 }
 
 impl World {
@@ -103,6 +106,7 @@ impl World {
             laws: Laws::default(),
             era,
             ongoing: Vec::new(),
+            lineages: genetics::roots(),
         }
     }
 
@@ -119,6 +123,9 @@ impl World {
         self.regions_dirty = false;
         self.path_budget = PATH_BUDGET;
         self.laws.normalize();
+        for u in self.units.iter_mut() {
+            u.refresh_mods();
+        }
         civ::census(self);
     }
 
@@ -140,6 +147,7 @@ impl World {
         }
         ecology::update(self);
         civ::update(self);
+        genetics::update(self);
         era::update(self);
         disasters::update(self);
         self.remove_dead();
@@ -222,21 +230,57 @@ impl World {
         self.wars.iter().filter(|w| w.a == k || w.b == k).count()
     }
 
-    /// Creates a creature on (or next to) a tile. `age_years` may be fractional.
+    /// Creates a creature with no known parents (one of the first of its
+    /// kind, or a gift of the gods) on or next to a tile. `age_years` may be
+    /// fractional.
     pub fn spawn_unit(&mut self, species: SpeciesId, x: i32, y: i32, age_years: f32) -> Option<UnitId> {
+        let genes = genetics::founder_genes(&mut self.rng, species);
+        let mut traits = genetics::express(genes);
+        if species::is_sapient(species) {
+            traits |= genetics::character(&mut self.rng, &[]);
+        }
+        self.spawn_with(species, x, y, age_years, genes, traits, species as u32, 0)
+    }
+
+    /// Creates a newborn of one or two parents.
+    pub fn spawn_child(&mut self, species: SpeciesId, x: i32, y: i32, a: &Heritage, b: Option<&Heritage>) -> Option<UnitId> {
+        let child = genetics::conceive(self, species, a, b);
+        self.spawn_with(species, x, y, 0.0, child.genes, child.traits, child.lineage, child.generation)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_with(
+        &mut self,
+        species: SpeciesId,
+        x: i32,
+        y: i32,
+        age_years: f32,
+        genes: [u32; 2],
+        traits: u64,
+        lineage: u32,
+        generation: u16,
+    ) -> Option<UnitId> {
         let (x, y) = nearest_walkable(&self.grid, x, y, 3)?;
         let def = species::def(species);
         let year = TICKS_PER_YEAR as u32;
         let life_years = self.rng.range(def.lifespan.0 as i32, def.lifespan.1 as i32 + 1) as u32;
         let lifespan = life_years * year + self.rng.below(year);
-        let age = ((age_years.max(0.0) * year as f32) as u32).min(lifespan.saturating_sub(2 * year));
         let name = if def.kind == Kind::Sapient { names::person_name(&mut self.rng, species) } else { String::new() };
         let fx = x as f32 + 0.3 + self.rng.f32() * 0.4;
         let fy = y as f32 + 0.3 + self.rng.f32() * 0.4;
-        let mut u = Unit::new(species, fx, fy, age, lifespan, name);
+        let mut u = Unit::new(species, fx, fy, 0, lifespan, name);
+        u.genes = genes;
+        u.lineage = lineage;
+        u.generation = generation;
+        u.set_traits(traits);
+        u.age = ((age_years.max(0.0) * year as f32) as u32).min(u.lifespan.saturating_sub(2 * year));
         u.think = self.rng.below(20) as u16;
-        u.hunger = self.rng.below(def.eat_every as u32 / 2) as u16;
+        u.hunger = self.rng.below(u.eat_every() as u32 / 2) as u16;
         self.census.species[species as usize] += 1;
+        if let Some(l) = self.lineages.get_mut(lineage as usize) {
+            // the gods can bring a species back from extinction
+            l.extinct = None;
+        }
         Some(self.units.insert(u))
     }
 

@@ -3,9 +3,11 @@
 use crate::civ;
 use crate::ecology;
 use crate::events::Event;
+use crate::genetics;
 use crate::rng::hash2;
 use crate::species::{self, Kind, SpeciesId};
 use crate::terrain::*;
+use crate::traits::{GENE_MASK, GENETIC, Trait};
 use crate::world::World;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,6 +25,12 @@ pub enum Power {
     Meteor,
     Rain,
     Earthquake,
+    /// Grants the Blessed trait and heals.
+    Bless,
+    /// Inflicts the Cursed trait.
+    Curse,
+    /// Rewrites one gene for good: the trait shows and is inherited.
+    Mutate,
 }
 
 impl Power {
@@ -109,8 +117,50 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
         Power::Meteor => meteor(w, cx, cy, radius.clamp(3, 8)),
         Power::Rain => rain(w, cx, cy, radius.max(4)),
         Power::Earthquake => quake(w, cx, cy, radius.max(5)),
+        Power::Bless => touch(w, cx, cy, radius, 0xffe070, |_, u| {
+            u.add_trait(Trait::Blessed);
+            u.hp = u.max_hp;
+        }),
+        Power::Curse => touch(w, cx, cy, radius, 0xa060e0, |_, u| {
+            u.add_trait(Trait::Cursed);
+        }),
+        Power::Mutate => touch(w, cx, cy, radius, 0x60e0c0, |rng, u| mutate(rng, u)),
     }
     w.remove_dead();
+}
+
+/// Applies `f` to every creature within the brush.
+fn touch(w: &mut World, cx: i32, cy: i32, r: i32, color: u32, mut f: impl FnMut(&mut crate::rng::Rng, &mut crate::unit::Unit)) {
+    let (x, y) = (cx as f32 + 0.5, cy as f32 + 0.5);
+    let reach = r as f32 + 0.5;
+    let hit: Vec<u32> = w.units.iter().filter(|u| u.dist2(x, y) <= reach * reach).map(|u| u.id.idx).collect();
+    for idx in hit {
+        let World { units, rng, events, .. } = w;
+        let Some(u) = units.get_idx_mut(idx) else { continue };
+        f(rng, u);
+        if events.len() < 6_000 {
+            events.push(Event::Magic { x: u.x, y: u.y, color });
+        }
+    }
+}
+
+/// Makes a random hereditary trait the creature lacks show for good: both
+/// copies of the gene are rewritten, so its children inherit it too.
+pub fn mutate(rng: &mut crate::rng::Rng, u: &mut crate::unit::Unit) {
+    for _ in 0..20 {
+        let t = Trait::ALL[rng.below(GENETIC as u32) as usize];
+        if u.has(t) {
+            continue;
+        }
+        let bit = 1u32 << t as u32;
+        let drop = t.info().opposite.map_or(0, |o| 1u32 << o as u32);
+        for copy in u.genes.iter_mut() {
+            *copy = (*copy | bit) & !drop;
+        }
+        let rest = u.traits & !(GENE_MASK as u64);
+        u.set_traits(rest | genetics::express(u.genes));
+        return;
+    }
 }
 
 fn for_circle(w: &mut World, cx: i32, cy: i32, r: i32, mut f: impl FnMut(&mut World, i32, i32, f32)) {
@@ -193,6 +243,9 @@ fn damage_units(w: &mut World, x: f32, y: f32, r: f32, dmg: i32) {
             u.think = 0;
             if u.hp <= 0 {
                 u.dead = true;
+            } else if dmg >= 10 {
+                // whoever lives through a catastrophe comes out tougher
+                u.add_trait(Trait::Survivor);
             }
         }
     }
@@ -300,6 +353,24 @@ mod tests {
             assert!(w.grid.terrain(cx, cy).is_water());
             assert!(w.living_cities().all(|c| (c.cx, c.cy) != (cx, cy)), "hall under the sea is gone");
         }
+    }
+
+    #[test]
+    fn blessings_curses_and_mutations_touch_creatures() {
+        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 6, civilizations: false, ..Default::default() });
+        let (id, x, y) = w.units.iter().map(|u| (u.id, u.tile().0, u.tile().1)).next().unwrap();
+        let before = w.units.get(id).unwrap().max_hp;
+        apply(&mut w, Power::Bless, x, y, 0);
+        let u = w.units.get(id).unwrap();
+        assert!(u.has(Trait::Blessed) && u.max_hp > before && u.hp == u.max_hp);
+        apply(&mut w, Power::Curse, x, y, 0);
+        let u = w.units.get(id).unwrap();
+        assert!(u.has(Trait::Cursed) && !u.has(Trait::Blessed), "a curse replaces a blessing");
+        let before = w.units.get(id).unwrap().traits;
+        apply(&mut w, Power::Mutate, x, y, 0);
+        let u = w.units.get(id).unwrap();
+        assert_ne!(u.traits & !before & GENE_MASK as u64, 0, "a new hereditary trait shows");
+        assert_eq!(genetics::express(u.genes), u.traits & GENE_MASK as u64, "mutations live in the genes");
     }
 
     #[test]

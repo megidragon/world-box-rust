@@ -73,6 +73,14 @@ pub fn kingdom_name(rng: &mut Rng, species: SpeciesId, city: &str) -> String {
     rng.pick(t.realm).replace("{}", city)
 }
 
+/// A name for a stretch of wild land: "Cerro Alto", "Valle Umbrío"...
+pub fn place_name(rng: &mut Rng) -> String {
+    const NOUNS: [&str; 10] = ["Valle", "Cerro", "Llano", "Monte", "Collado", "Paso", "Prado", "Soto", "Páramo", "Alcor"];
+    const ADJECTIVES: [&str; 12] =
+        ["Hondo", "Alto", "Verde", "Umbrío", "Frío", "Claro", "Seco", "Largo", "Viejo", "Lejano", "Ventoso", "Callado"];
+    format!("{} {}", rng.pick(&NOUNS), rng.pick(&ADJECTIVES))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -7,6 +7,7 @@ use orbis_sim::civ::{Building, BuildingKind};
 use orbis_sim::rng::hash2;
 use orbis_sim::species::{self, Kind};
 use orbis_sim::terrain::Flora;
+use orbis_sim::traits::Trait;
 use orbis_sim::unit::{Resource, Unit, UnitId};
 
 use crate::art::Art;
@@ -175,7 +176,15 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     let ua = art.unit(u.species);
     let sapient = species::def(u.species).kind == Kind::Sapient;
     let frame = if u.moving { (((ctx.time * 7.0) as u32).wrapping_add(u.id.idx) % 2) as usize } else { 0 };
-    let (spr, mask) = if u.is_adult() || !sapient { (ua.frames[frame], ua.masks[frame]) } else { (ua.child[frame], ua.child_masks[frame]) };
+    let pale = u.has(Trait::Albino);
+    let (spr, mask) = match (u.is_adult() || !sapient, pale) {
+        (true, false) => (ua.frames[frame], ua.masks[frame]),
+        (true, true) => (ua.pale[frame], ua.masks[frame]),
+        (false, false) => (ua.child[frame], ua.child_masks[frame]),
+        (false, true) => (ua.pale_child[frame], ua.child_masks[frame]),
+    };
+    // melanic creatures are drawn darker; their clothes keep the realm colour
+    let tint = if u.has(Trait::Melanic) { Color::new(0.45, 0.42, 0.5, 1.0) } else { WHITE };
     let (ux, uy) = unit_pos(u, ctx.alpha);
     let (bx, by) = ctx.cam.world_to_screen(ux, uy);
     let (w, h) = art.size(spr);
@@ -187,9 +196,23 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;
         draw_ellipse_lines(bx, by + s * 0.5, (w * 0.5 + 1.5) * s, 1.5 * s, 0.0, s.max(1.0), col_a(ui::ACCENT, 0.5 + 0.5 * pulse));
     }
-    art.draw(spr, sx, sy, s, flip, WHITE);
+    art.draw(spr, sx, sy, s, flip, tint);
     if let Some(m) = mask {
         art.draw(m, sx, sy, s, flip, team_color(ctx.world, u.kingdom));
+    }
+    let glint = if u.has(Trait::Blessed) {
+        Some(0xffe070)
+    } else if u.has(Trait::Cursed) {
+        Some(0xa060e0)
+    } else {
+        None
+    };
+    if let Some(c) = glint {
+        let phase = ((ctx.time * 3.0) as u32).wrapping_add(u.id.idx) % 4;
+        if phase != 3 {
+            let gx = sx + ((w / 2.0).floor() + [-1.0, 0.0, 1.0][phase as usize]) * s;
+            draw_rectangle(gx, sy - if u.is_king() { 5.0 } else { 2.0 } * s, s, s, col(c));
+        }
     }
     if u.is_king() {
         art.draw(art.crown, sx + ((w - 5.0) / 2.0).floor() * s, sy - 3.0 * s, s, false, WHITE);

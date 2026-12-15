@@ -24,6 +24,25 @@ fuente e interfaz son propios.
   - *Saurios*: belicosos y prolíficos; prefieren las tierras cálidas.
 - **Fauna**: ovejas y conejos pastan; lobos y osos cazan (los osos también comen
   bayas). Las poblaciones se regulan solas.
+- **Rasgos y genética**: cada criatura tiene rasgos que cambian su salud, fuerza,
+  velocidad, apetito, fertilidad, vista o esperanza de vida.
+  - *Hereditarios* (16): robusto, veloz, longevo, fecundo, frugal, gigante,
+    ignífugo, albino, melánico... Casi todos tienen un precio, así que cuáles
+    prosperan depende de lo que premie el mundo.
+  - *Genes*: van en dos copias, una de cada progenitor. Los dominantes se
+    manifiestan con una sola copia y los recesivos necesitan las dos, de modo que
+    pueden saltarse generaciones en portadores sanos. A veces una cría nace con
+    una mutación.
+  - *Carácter* (8, solo los pueblos): valiente, cobarde, belicoso, pacífico,
+    laborioso, perezoso, ambicioso y carismático. Se aprende sobre todo en casa.
+    El de los soberanos pesa en el reino: los belicosos declaran más guerras, los
+    ambiciosos fundan más colonias y los carismáticos sofocan rebeliones.
+  - *Adquiridos*: veterano, superviviente, bendecido y maldito.
+- **Linajes**: cuando la mayoría de una población aislada (una ciudad, o los
+  animales de una isla) llega a compartir un rasgo que su linaje no tenía, o
+  pierde uno que tenía, se separa en un linaje nuevo con nombre propio: «Conejos
+  veloces», «Saurios ignífugos de Ssssa». El árbol de cada especie registra de
+  dónde viene cada rama y cuándo se extinguió.
 - **Ciudades**: crecen de campamento a aldea, pueblo y ciudad. Reparten oficios
   (granjeros, recolectores que también pescan y cazan, leñadores, mineros,
   constructores, guerreros) según lo que les falta, levantan casas, aran campos
@@ -38,11 +57,12 @@ fuente e interfaz son propios.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
   meteoritos, terremotos, incendios forestales y erupciones volcánicas, más o
   menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 19 interruptores para permitir o prohibir
+- **Leyes del mundo**: 21 interruptores para permitir o prohibir
   asentamientos, colonias, guerras, rebeliones, natalidad, envejecimiento,
   hambre, cría animal, depredadores, crecimiento vegetal, avance de los
-  bosques, propagación del fuego, cada tipo de desastre y el ciclo de eras.
-  Restringen al mundo, nunca al jugador.
+  bosques, propagación del fuego, cada tipo de desastre, el ciclo de eras,
+  las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
+  jugador.
 - **Partidas**: 6 ranuras de guardado con resumen (año, población, reinos,
   era), guardado y carga rápidos, y escritura atómica para no corromper una
   partida anterior.
@@ -51,11 +71,15 @@ fuente e interfaz son propios.
     montaña o cumbre, y lava.
   - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
   - *Criaturas*: generar cualquiera de las 8 especies.
+  - *Vida*: bendición, maldición y mutación (reescribe un gen, que heredarán
+    las crías).
   - *Catástrofes*: fuego, rayo, meteorito y terremoto.
   - *Reinos*: sembrar discordia o imponer la paz.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
-  - *Inspector*: de criaturas y ciudades.
+  - *Inspector*: de criaturas (con linaje, generación, rasgos y genes
+    recesivos que portan) y de ciudades.
+  - *Árbol de linajes* de cada especie.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
   - *Zoom pixel-perfect*: con vista general del mapa al alejarse.
@@ -80,6 +104,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--empty` | Mundo sin pueblos iniciales (solo fauna) |
 | `--years N` | Simula N años antes de empezar |
 | `--load N` | Carga la partida de la ranura N |
+| `--lineages` | Abre el árbol de linajes |
 | `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
@@ -97,6 +122,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `1` – `6` | Velocidad del tiempo (x1 a x32) |
 | `L` | Leyes del mundo y cambio de era |
 | `P` | Partidas guardadas |
+| `G` | Linajes y genética |
 | `F5` / `F9` | Guardado y carga rápidos (ranura 1) |
 | `[` / `]` | Tamaño del pincel |
 | `Tab` | Siguiente categoría de poderes |
@@ -128,13 +154,16 @@ crates/
 - `civ`: ciudades, oficios, construcción, reinos, diplomacia, asedios y rebeliones.
 - `powers`: poderes divinos.
 - `laws`, `era` y `disasters`: leyes del mundo, eras y desastres espontáneos.
+- `traits` y `genetics`: catálogo de rasgos, herencia mendeliana, mutaciones,
+  carácter aprendido y árbol de linajes con especiación.
 - `save`: formato de partida versionado (serde + postcard) con una cabecera
   ligera que permite listar ranuras sin cargar el mundo entero.
 
 Un tick equivale a un día; un año son 360 ticks.
 
 Las partidas se guardan en `~/.local/share/orbis/saves/` (o `$XDG_DATA_HOME`,
-y su equivalente en macOS y Windows).
+y su equivalente en macOS y Windows). El formato lleva versión: las partidas
+guardadas antes de la genética (formato 1) no se pueden cargar.
 
 **`orbis`** genera todo su arte al arrancar a partir de sprites definidos como
 texto, empaquetados en un único atlas:
@@ -154,6 +183,9 @@ cargo test --workspace
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
+# GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
+# TRAIT=Albino dice dónde hay criaturas con ese rasgo
+GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 7
 ```
 
 ## Hoja de ruta
@@ -162,7 +194,7 @@ CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 - Ciclo de día y noche y estaciones.
 - Barcos, pesca en alta mar y migración entre islas.
 - Más edificios (murallas, torres, puertos, templos) y progreso por eras.
-- Rasgos individuales, familias y cultura.
+- Familias, clanes y cultura.
 - Más criaturas, monstruos, plagas y enfermedades.
 - Diplomacia más rica: alianzas, vasallaje y tributos.
 - Minimapa, estadísticas e historial con gráficas.
