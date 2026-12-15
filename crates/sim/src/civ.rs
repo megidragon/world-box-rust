@@ -10,6 +10,7 @@ use crate::laws::Law;
 use crate::names;
 use crate::rng::hash2;
 use crate::sea;
+use crate::society::{self, Custom};
 use crate::species::{self, STONEBORN, SpeciesId};
 use crate::terrain::*;
 use crate::traits::Trait;
@@ -83,6 +84,8 @@ pub struct City {
     pub ore: i32,
     /// 0 none, 1 palisade, 2 stone walls (see `defense::WALLS`).
     pub walls: u8,
+    /// Its way of life (index into `World::cultures`).
+    pub culture: u32,
     pub pop: u32,
     pub adults: u32,
     pub housing: u32,
@@ -135,6 +138,9 @@ pub struct Kingdom {
     pub target: Option<u32>,
     /// When the last fleet set sail to invade overseas.
     pub last_fleet: u64,
+    /// Ruling house, and since when it rules.
+    pub dynasty: Option<u32>,
+    pub dynasty_since: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -363,7 +369,10 @@ fn assign_jobs(w: &mut World, cid: u32) {
     };
     let share = |s: f32| (adults * s).round() as u32;
     let mut want = [0u32; JOB_COUNT];
-    want[Job::Warrior as usize] = if c.adults >= 4 { share(if at_war { 0.35 } else { 0.12 }).max(1) } else { 0 };
+    let warlike = society::city_has(w, cid, Custom::Warlike);
+    let mining = society::city_has(w, cid, Custom::Mining);
+    let martial = if warlike { 0.05 } else { 0.0 };
+    want[Job::Warrior as usize] = if c.adults >= 4 { share(if at_war { 0.35 } else { 0.12 } + martial).max(1) } else { 0 };
     want[Job::Builder as usize] = (c.sites * 2).min(3).min(c.adults / 3 + 1);
     if def.farms {
         want[Job::Farmer as usize] = share(0.28 * pressure).max(1);
@@ -390,7 +399,7 @@ fn assign_jobs(w: &mut World, cid: u32) {
         share(0.06).max(if c.tier >= 2 { 1 } else { 0 })
     } else {
         0
-    };
+    } + if mining && c.tier >= 1 { 1 } else { 0 };
     let members = w.census.city_members.get(cid as usize).cloned().unwrap_or_default();
 
     let mut have = [0u32; JOB_COUNT];
@@ -439,9 +448,9 @@ fn assign_jobs(w: &mut World, cid: u32) {
 
 fn plan_construction(w: &mut World, cid: u32) {
     let Some(c) = w.city(cid) else { return };
-    let def = species::def(c.species);
     let max_sites = 1 + c.pop / 20;
-    if c.sites >= max_sites || c.pop + 3 < c.housing || c.wood < def.house_wood || c.stone < def.house_stone {
+    let (wood, stone) = house_cost(w, cid);
+    if c.sites >= max_sites || c.pop + 3 < c.housing || c.wood < wood || c.stone < stone {
         return;
     }
     let Some((x, y)) = find_site(w, cid, 2, 2, true) else {
@@ -450,10 +459,21 @@ fn plan_construction(w: &mut World, cid: u32) {
     };
     let c = w.city_mut(cid).unwrap();
     c.cramped = false;
-    c.wood -= def.house_wood;
-    c.stone -= def.house_stone;
+    c.wood -= wood;
+    c.stone -= stone;
     c.sites += 1;
     place_building(w, cid, BuildingKind::House, x, y, 2, 2, 70);
+}
+
+/// Wood and stone a house costs the city (builders' cultures pay less).
+fn house_cost(w: &World, cid: u32) -> (i32, i32) {
+    let Some(c) = w.city(cid) else { return (0, 0) };
+    let def = species::def(c.species);
+    if society::city_has(w, cid, Custom::Builders) {
+        ((def.house_wood * 7 + 9) / 10, (def.house_stone * 7 + 9) / 10)
+    } else {
+        (def.house_wood, def.house_stone)
+    }
 }
 
 /// Lays out a watchtower at (x, y).
@@ -643,15 +663,21 @@ fn births(w: &mut World, cid: u32) {
     if !ok || !w.laws.get(Law::Births) {
         return;
     }
-    let Some((a, b)) = pick_parents(w, cid, species) else { return };
+    let Some(((ia, a), (ib, b))) = pick_parents(w, cid, species) else { return };
     let fertility = ((a.fertility() + b.fertility()) / 2.0).clamp(0.3, 1.6);
-    let odds = species::def(species).breed * era::def(w.era.era).births * fertility;
+    let prolific = if society::city_has(w, cid, Custom::Prolific) { 1.2 } else { 1.0 };
+    let odds = species::def(species).breed * era::def(w.era.era).births * fertility * prolific;
     if !w.rng.chance(odds) {
         return;
     }
     let home = homes[w.rng.below(homes.len() as u32) as usize];
     let (x, y) = w.building(home).filter(|b| b.done()).map(|b| b.door()).unwrap_or((cx, cy + 2));
     if let Some(id) = w.spawn_child(species, x, y, &a, Some(&b)) {
+        for p in [ia, ib] {
+            if let Some(p) = w.units.get_idx_mut(p) {
+                p.children = p.children.saturating_add(1);
+            }
+        }
         let u = w.units.get_mut(id).unwrap();
         u.city = Some(cid);
         u.kingdom = Some(kingdom);
@@ -664,13 +690,13 @@ fn births(w: &mut World, cid: u32) {
 }
 
 /// Two adults of the city to become parents; fertile ones are likelier.
-fn pick_parents(w: &mut World, cid: u32, species: SpeciesId) -> Option<(Heritage, Heritage)> {
+fn pick_parents(w: &mut World, cid: u32, species: SpeciesId) -> Option<((u32, Heritage), (u32, Heritage))> {
     let members = w.census.city_members.get(cid as usize)?;
-    let adults: Vec<(Heritage, f32)> = members
+    let adults: Vec<((u32, Heritage), f32)> = members
         .iter()
         .filter_map(|&idx| w.units.get_idx(idx))
         .filter(|u| u.city == Some(cid) && u.species == species && u.is_adult())
-        .map(|u| (u.heritage(), u.mods.fertility))
+        .map(|u| ((u.id.idx, u.heritage()), u.mods.fertility))
         .collect();
     if adults.len() < 2 {
         return None;
@@ -704,7 +730,8 @@ fn expansion(w: &mut World, cid: u32) {
     let kcities = w.kingdom(c.kingdom).map(|k| k.cities).unwrap_or(1);
     let eligible = c.pop >= 16 + 8 * kcities && c.food >= 12 && c.adults >= 10;
     let (cx, cy, species, name) = (c.cx, c.cy, c.species, c.name.clone());
-    let ambition = if ruler_traits(w, c.kingdom) & Trait::Ambitious.bit() != 0 { 1.8 } else { 1.0 };
+    let ambition = if ruler_traits(w, c.kingdom) & Trait::Ambitious.bit() != 0 { 1.8 } else { 1.0 }
+        * if society::city_has(w, cid, Custom::Expansive) { 1.6 } else { 1.0 };
     if !eligible || !w.laws.get(Law::Colonies) || !w.rng.chance(0.06 * ambition) {
         return;
     }
@@ -810,6 +837,7 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
             let kid = create_kingdom(w, species, &name);
             founder.flags |= FLAG_KING;
             w.kingdom_mut(kid).unwrap().king = Some(founder.id);
+            society::crowned(w, kid, founder.clan, &founder.name);
             kid
         }
     };
@@ -828,6 +856,7 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         stone: if species == STONEBORN { 10 } else { 0 },
         ore: 0,
         walls: 0,
+        culture: 0,
         pop: 1,
         adults: 1,
         housing: 4,
@@ -845,6 +874,8 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         empty_reviews: 0,
     }));
     w.census.city_members.push(Vec::new());
+    let culture = society::culture_for_new_city(w, cid, existing.is_some());
+    w.city_mut(cid).unwrap().culture = culture;
     let hall = place_building(w, cid, BuildingKind::Hall, x - 1, y - 1, 3, 3, 0);
     let me = cid + 1;
     let mut tiles = 0;
@@ -920,6 +951,8 @@ fn create_kingdom(w: &mut World, species: SpeciesId, city: &str) -> u32 {
         cities: 1,
         target: None,
         last_fleet: 0,
+        dynasty: None,
+        dynasty_since: now,
     }));
     kid
 }
@@ -1048,13 +1081,21 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
     let unrest = era::def(w.era.era).rebellion * charm;
     let Some(k) = w.kingdom(kid) else { return false };
     let (capital, ksp) = (k.capital, k.species);
+    let realm_culture = society::realm_culture(w, kid);
     for &cid in cities {
         let Some(c) = w.city(cid) else { continue };
         if Some(cid) == capital || c.pop < 8 {
             continue;
         }
         let foreign = c.species != ksp;
-        let p = 0.004 * (cities.len() as f32 - 3.0) * if foreign { 3.0 } else { 1.0 } * unrest;
+        let alien = realm_culture.is_some_and(|rc| rc != c.culture);
+        let loyal = society::city_has(w, cid, Custom::Loyal);
+        let p = 0.004
+            * (cities.len() as f32 - 3.0)
+            * if foreign { 3.0 } else { 1.0 }
+            * if alien { 2.0 } else { 1.0 }
+            * if loyal { 0.4 } else { 1.0 }
+            * unrest;
         if w.rng.chance(p) {
             rebel(w, cid, kid);
             return true;
@@ -1096,13 +1137,15 @@ fn mark_territory_dirty(w: &mut World, cid: u32) {
 
 fn crown(w: &mut World, kid: u32) {
     let capital = w.kingdom(kid).and_then(|k| k.capital);
-    let mut best: Option<(u32, (bool, u16, u32))> = None;
+    let dynasty = w.kingdom(kid).and_then(|k| k.dynasty);
+    let mut best: Option<(u32, (bool, bool, u16, u32))> = None;
     for u in w.units.iter() {
-        if u.kingdom != Some(kid) || !u.is_adult() || u.flags & FLAG_SETTLER != 0 {
+        if u.kingdom != Some(kid) || !u.is_adult() || u.flags & FLAG_SETTLER != 0 || u.aboard() {
             continue;
         }
-        // Prefer heirs from the capital, then proven fighters with years ahead of them.
-        let score = (u.city == capital, u.kills.min(5), u.lifespan.saturating_sub(u.age));
+        // The ruling house first; then heirs from the capital, then proven
+        // fighters with years ahead of them.
+        let score = (Some(u.clan) == dynasty, u.city == capital, u.kills.min(5), u.lifespan.saturating_sub(u.age));
         if best.as_ref().is_none_or(|b| score > b.1) {
             best = Some((u.id.idx, score));
         }
@@ -1113,12 +1156,13 @@ fn crown(w: &mut World, kid: u32) {
     };
     let u = w.units.get_idx_mut(idx).unwrap();
     u.flags |= FLAG_KING;
-    let (id, name, (x, y)) = (u.id, u.name.clone(), u.tile());
+    let (id, name, clan, (x, y)) = (u.id, u.name.clone(), u.clan, u.tile());
     let epithet = epithet(u.traits).map_or(String::new(), |e| format!(" el {e}"));
     let k = w.kingdom_mut(kid).unwrap();
     k.king = Some(id);
     let text = format!("{name}{epithet} es coronado en {}", k.name);
     w.log(LogKind::Info, text, x, y);
+    society::crowned(w, kid, clan, &name);
 }
 
 /// "el Belicoso", "el Gigante"...: the most telling trait of a ruler.
@@ -1175,13 +1219,22 @@ fn diplomacy(w: &mut World, kid: u32) {
     let (my_species, my_army, my_pop) = (k.species, k.army, k.pop);
     let aggression = species::def(my_species).aggression;
     let ruler = ruler_traits(w, kid);
-    let (temper, patience) = if ruler & Trait::Warlike.bit() != 0 {
+    let (mut temper, mut patience) = if ruler & Trait::Warlike.bit() != 0 {
         (2.2, 6)
     } else if ruler & Trait::Peaceful.bit() != 0 {
         (0.25, 2)
     } else {
         (1.0, 4)
     };
+    let my_culture = society::realm_culture(w, kid);
+    let ways = my_culture.and_then(|c| w.cultures.get(c as usize)).map_or(0, |c| c.customs);
+    if ways & Custom::Warlike.bit() != 0 {
+        temper *= 1.4;
+    }
+    if ways & Custom::Peaceful.bit() != 0 {
+        temper *= 0.6;
+        patience = (patience - 1).max(1);
+    }
     let others: Vec<(u32, SpeciesId, u32)> =
         w.kingdoms.iter().flatten().filter(|o| o.id != kid).map(|o| (o.id, o.species, o.army)).collect();
     for (oid, osp, oarmy) in others {
@@ -1220,6 +1273,9 @@ fn diplomacy(w: &mut World, kid: u32) {
         }
         if my_pop < 10 {
             p *= 0.2;
+        }
+        if my_culture.is_some() && society::realm_culture(w, oid) == my_culture {
+            p *= 0.7;
         }
         p *= temper;
         if w.laws.get(Law::Wars) && w.rng.chance(p * era::def(w.era.era).war) {

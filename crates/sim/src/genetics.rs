@@ -60,6 +60,7 @@ pub struct Heritage {
     pub traits: u64,
     pub lineage: u32,
     pub generation: u16,
+    pub clan: u32,
 }
 
 impl Heritage {
@@ -70,7 +71,7 @@ impl Heritage {
 
 impl Unit {
     pub fn heritage(&self) -> Heritage {
-        Heritage { genes: self.genes, traits: self.traits, lineage: self.lineage, generation: self.generation }
+        Heritage { genes: self.genes, traits: self.traits, lineage: self.lineage, generation: self.generation, clan: self.clan }
     }
 }
 
@@ -135,6 +136,8 @@ pub struct Newborn {
     pub traits: u64,
     pub lineage: u32,
     pub generation: u16,
+    /// Children are born into their first parent's house.
+    pub clan: u32,
 }
 
 /// Genes and traits of a child. Without a second parent, the first one
@@ -155,7 +158,7 @@ pub fn conceive(w: &mut World, species: SpeciesId, a: &Heritage, b: Option<&Heri
         };
         shown |= character(&mut w.rng, parents);
     }
-    Newborn { genes, traits: shown, lineage: a.lineage, generation: a.generation.max(other.generation).saturating_add(1) }
+    Newborn { genes, traits: shown, lineage: a.lineage, generation: a.generation.max(other.generation).saturating_add(1), clan: a.clan }
 }
 
 // ---------------------------------------------------------------- lineages
@@ -472,7 +475,7 @@ mod tests {
         let mut w = World::empty(32, 32, 4);
         w.laws.set(Law::Mutations, false);
         let albino = bits(&[Trait::Albino]);
-        let carrier = Heritage { genes: [albino, 0], traits: 0, lineage: species::RABBIT as u32, generation: 3 };
+        let carrier = Heritage { genes: [albino, 0], traits: 0, lineage: species::RABBIT as u32, generation: 3, clan: crate::society::NO_CLAN };
         let mut shown = 0;
         let n = 4000;
         for _ in 0..n {

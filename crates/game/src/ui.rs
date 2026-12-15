@@ -9,6 +9,7 @@ use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
 use orbis_sim::defense::{ARMOURS, WALLS, WEAPONS};
 use orbis_sim::sea::{self, Mission, Voyage};
+use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
 use orbis_sim::traits::{self, Tone, Trait};
 use orbis_sim::TICKS_PER_YEAR;
@@ -118,17 +119,37 @@ fn tone_color(t: Tone) -> u32 {
 const CHIP_H: f32 = 10.0;
 const CHIP_ROW: f32 = 11.0;
 
-/// Lays trait chips out in rows: (trait, x offset, row, width).
-fn chip_layout(art: &Art, ts: &[Trait], s: f32, max_w: f32) -> Vec<(Trait, f32, usize, f32)> {
+/// A labelled tag in the inspector with an explanation on hover.
+#[derive(Clone, Copy)]
+struct Chip {
+    label: &'static str,
+    color: u32,
+    /// Kind of tag, shown next to the label in the tooltip.
+    kind: &'static str,
+    desc: &'static str,
+}
+
+fn trait_chip(t: Trait) -> Chip {
+    let i = t.info();
+    Chip { label: i.name, color: tone_color(i.tone), kind: i.group.name(), desc: i.desc }
+}
+
+fn custom_chip(c: Custom) -> Chip {
+    let i = c.info();
+    Chip { label: i.name, color: 0xb8a0e8, kind: "Costumbre", desc: i.desc }
+}
+
+/// Lays chips out in rows: (chip, x offset, row, width).
+fn chip_layout(art: &Art, chips: &[Chip], s: f32, max_w: f32) -> Vec<(Chip, f32, usize, f32)> {
     let mut out = Vec::new();
     let (mut x, mut row) = (0.0, 0);
-    for &t in ts {
-        let w = text::width(art, t.info().name, s) + 6.0 * s;
+    for &c in chips {
+        let w = text::width(art, c.label, s) + 6.0 * s;
         if x > 0.0 && x + w > max_w {
             x = 0.0;
             row += 1;
         }
-        out.push((t, x, row, w));
+        out.push((c, x, row, w));
         x += w + 2.0 * s;
     }
     out
@@ -572,7 +593,7 @@ impl Game {
             Text(String, Color),
             Pair(&'static str, String, Color),
             Bar(&'static str, f32, Color),
-            Chips(Vec<Trait>),
+            Chips(Vec<Chip>),
             Gap,
         }
         let mut lines: Vec<Line> = Vec::new();
@@ -634,11 +655,17 @@ impl Game {
                     lines.push(Line::Pair("Linaje", l.name.clone(), col(LIFE)));
                 }
                 lines.push(Line::Pair("Generación", u.generation.to_string(), col(ui::TEXT)));
+                if let Some(house) = society::clan_name(w, u.clan) {
+                    lines.push(Line::Pair("Casa", house.to_string(), col(0xe0c080)));
+                }
+                if u.children > 0 {
+                    lines.push(Line::Pair("Hijos", u.children.to_string(), col(ui::TEXT)));
+                }
                 let shown: Vec<Trait> = traits::iter(u.traits).collect();
                 if shown.is_empty() {
                     lines.push(Line::Text("Sin rasgos destacables".to_string(), col(ui::DIM)));
                 } else {
-                    lines.push(Line::Chips(shown));
+                    lines.push(Line::Chips(shown.into_iter().map(trait_chip).collect()));
                 }
                 let hidden: Vec<String> = traits::iter(genetics::carried(u.genes)).map(|t| t.info().name.to_lowercase()).collect();
                 if !hidden.is_empty() {
@@ -660,6 +687,10 @@ impl Game {
                 }
                 lines.push(Line::Gap);
                 lines.push(Line::Pair("Habitantes", format!("{} ({} adultos)", c.pop, c.adults), col(ui::TEXT)));
+                if let Some(k) = w.cultures.get(c.culture as usize) {
+                    lines.push(Line::Pair("Cultura", format!("de {}", k.name), col(0xb8a0e8)));
+                    lines.push(Line::Chips(society::customs_of(k.customs).map(custom_chip).collect()));
+                }
                 let mut kin: Vec<(u32, u32)> = Vec::new();
                 for &idx in w.census.city_members.get(cid as usize).map_or(&[][..], |m| &m[..]) {
                     let Some(u) = w.units.get_idx(idx).filter(|u| u.city == Some(cid)) else { continue };
@@ -717,6 +748,10 @@ impl Game {
                         };
                         lines.push(Line::Pair("Soberano", name, col(ui::ACCENT)));
                     }
+                    if let Some(house) = k.dynasty.and_then(|d| society::clan_name(w, d)) {
+                        let since = k.dynasty_since / TICKS_PER_YEAR;
+                        lines.push(Line::Pair("Dinastía", format!("{house} (año {since})"), col(0xe0c080)));
+                    }
                     lines.push(Line::Pair("Ciudades", k.cities.to_string(), col(ui::TEXT)));
                     lines.push(Line::Pair("Ejército", k.army.to_string(), col(ui::TEXT)));
                     for war in w.wars.iter().filter(|x| x.a == k.id || x.b == k.id) {
@@ -771,7 +806,7 @@ impl Game {
 
         let s = cx.s;
         let art = &self.art;
-        let pw = 150.0 * s;
+        let pw = 172.0 * s;
         let line_h = 10.0 * s;
         let content_w = pw - 12.0 * s;
         let mut h = 8.0 * s;
@@ -796,19 +831,18 @@ impl Game {
 
         let mut y = r.y + 5.0 * s;
         let x = r.x + 6.0 * s;
-        let mut hovered: Option<(Trait, Rect)> = None;
+        let mut hovered: Option<(Chip, Rect)> = None;
         for l in &lines {
             match l {
-                Line::Chips(ts) => {
-                    let layout = chip_layout(art, ts, s, content_w);
-                    for &(t, dx, row, cw) in &layout {
+                Line::Chips(chips) => {
+                    let layout = chip_layout(art, chips, s, content_w);
+                    for &(chip, dx, row, cw) in &layout {
                         let cr = Rect::new(x + dx, y + row as f32 * CHIP_ROW * s, cw, CHIP_H * s);
-                        let c = tone_color(t.info().tone);
                         let hov = cx.hit(cr);
-                        draw_rectangle(cr.x, cr.y, cr.w, cr.h, col_a(c, if hov { 0.35 } else { 0.16 }));
-                        text::draw(art, t.info().name, cr.x + 3.0 * s, cr.y + s, s, col(c));
+                        draw_rectangle(cr.x, cr.y, cr.w, cr.h, col_a(chip.color, if hov { 0.35 } else { 0.16 }));
+                        text::draw(art, chip.label, cr.x + 3.0 * s, cr.y + s, s, col(chip.color));
                         if hov {
-                            hovered = Some((t, cr));
+                            hovered = Some((chip, cr));
                         }
                     }
                     y += layout.last().map_or(0, |c| c.2 + 1) as f32 * CHIP_ROW * s;
@@ -841,17 +875,16 @@ impl Game {
                 Line::Gap => y += 4.0 * s,
             }
         }
-        if let Some((t, cr)) = hovered {
-            let info = t.info();
+        if let Some((chip, cr)) = hovered {
             let max_w = 150.0 * s;
-            let desc = text::wrap(art, info.desc, s, max_w);
-            let head_w = text::width(art, info.name, s) + 6.0 * s + text::width(art, info.group.name(), s);
+            let desc = text::wrap(art, chip.desc, s, max_w);
+            let head_w = text::width(art, chip.label, s) + 6.0 * s + text::width(art, chip.kind, s);
             let tw = desc.iter().map(|l| text::width(art, l, s)).fold(head_w, f32::max) + 10.0 * s;
             let th = (desc.len() as f32 + 1.0) * 9.0 * s + 10.0 * s;
             let tr = Rect::new(r.x - tw - 4.0 * s, cr.y.min(screen_height() - th - 46.0 * s).max(20.0 * s), tw, th);
             panel(tr, s);
-            let nx = text::draw(art, info.name, tr.x + 5.0 * s, tr.y + 5.0 * s, s, col(tone_color(info.tone)));
-            text::draw(art, info.group.name(), tr.x + 11.0 * s + nx, tr.y + 5.0 * s, s, col(ui::DIM));
+            let nx = text::draw(art, chip.label, tr.x + 5.0 * s, tr.y + 5.0 * s, s, col(chip.color));
+            text::draw(art, chip.kind, tr.x + 11.0 * s + nx, tr.y + 5.0 * s, s, col(ui::DIM));
             for (k, l) in desc.iter().enumerate() {
                 text::draw(art, l, tr.x + 5.0 * s, tr.y + 7.0 * s + (k as f32 + 1.0) * 9.0 * s, s, col(ui::TEXT));
             }

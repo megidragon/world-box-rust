@@ -11,6 +11,7 @@ use crate::events::{Event, LogKind};
 use crate::grid::{Grid, nearest_walkable, ring_point};
 use crate::laws::Law;
 use crate::path::{Medium, PathResult};
+use crate::society::{self, Custom};
 use crate::terrain::Terrain;
 use crate::unit::{Job, Task, Unit, UnitId};
 use crate::world::{TICKS_PER_YEAR, World};
@@ -224,8 +225,9 @@ pub fn city_think(w: &mut World, cid: u32) {
     }
     let Some(c) = w.city(cid) else { return };
     let (tier, wood, sites) = (c.tier, c.wood, c.sites);
+    let sailors = society::city_has(w, cid, Custom::Seafaring);
     let Some((port, done)) = port_of(w, cid).map(|b| (b.id, b.done())) else {
-        if tier >= 1 && sites == 0 && wood >= PORT_WOOD + 10 {
+        if (tier >= 1 || sailors) && sites == 0 && wood >= PORT_WOOD + 10 {
             if let Some((x, y)) = port_site(w, cid) {
                 w.city_mut(cid).unwrap().wood -= PORT_WOOD;
                 civ::place_port(w, cid, x, y);
@@ -240,7 +242,7 @@ pub fn city_think(w: &mut World, cid: u32) {
         0 => 0,
         1 => 1,
         _ => 2,
-    };
+    } + sailors as usize;
     let have = boats_of(w, port).filter(|b| b.kind == BoatKind::Fishing).count();
     if have < want && wood >= BOAT_WOOD + 10 && launch(w, port, BoatKind::Fishing).is_some() {
         w.city_mut(cid).unwrap().wood -= BOAT_WOOD;

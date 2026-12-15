@@ -8,6 +8,7 @@ use orbis_sim::species::{self, Kind};
 use orbis_sim::traits::{self, Trait};
 use orbis_sim::civ::BuildingKind;
 use orbis_sim::sea::BoatKind;
+use orbis_sim::society;
 use orbis_sim::{GenParams, MapShape, TICKS_PER_YEAR, World};
 
 fn main() {
@@ -83,6 +84,42 @@ fn main() {
     if std::env::var("GENES").is_ok() {
         print_genetics(&w);
     }
+    if std::env::var("SOCIETY").is_ok() {
+        print_society(&w);
+    }
+}
+
+/// Ruling houses, the largest houses and every living culture.
+fn print_society(w: &World) {
+    println!("realms:");
+    for k in w.living_kingdoms() {
+        let house = k.dynasty.and_then(|d| w.clans.get(d as usize)).map_or("-", |c| c.name.as_str());
+        let culture = k.capital.and_then(|c| w.city(c)).and_then(|c| w.cultures.get(c.culture as usize));
+        let ways: Vec<&str> = culture.map(|c| society::customs_of(c.customs).map(|x| x.info().name).collect()).unwrap_or_default();
+        println!(
+            "  {:<28} house {:<12} since y{:<4} culture {:<14} {:?}",
+            k.name,
+            house,
+            k.dynasty_since / TICKS_PER_YEAR,
+            culture.map_or("-", |c| c.name.as_str()),
+            ways
+        );
+    }
+    let mut houses: Vec<_> = w.clans.iter().filter(|c| c.alive > 0).collect();
+    houses.sort_by(|a, b| b.alive.cmp(&a.alive));
+    let alive = houses.len();
+    let top: Vec<String> = houses.iter().take(8).map(|c| format!("{} {} ({} reyes)", c.name, c.alive, c.rulers)).collect();
+    println!("houses: {alive} alive of {} | {}", w.clans.len(), top.join(", "));
+    let living: Vec<String> = w
+        .cultures
+        .iter()
+        .filter(|c| c.cities > 0)
+        .map(|c| {
+            let ways: Vec<&str> = society::customs_of(c.customs).map(|x| x.info().name).collect();
+            format!("{} [{}] {} ciudades{}", c.name, ways.join("+"), c.cities, if c.parent.is_some() { " (hija)" } else { "" })
+        })
+        .collect();
+    println!("cultures: {} | {}", living.len(), living.join("; "));
 }
 
 /// Lineage tree and how common each trait is in every species.

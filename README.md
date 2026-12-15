@@ -38,6 +38,19 @@ fuente e interfaz son propios.
     El de los soberanos pesa en el reino: los belicosos declaran más guerras, los
     ambiciosos fundan más colonias y los carismáticos sofocan rebeliones.
   - *Adquiridos*: veterano, superviviente, bendecido y maldito.
+- **Casas y culturas**:
+  - *Casas*: cada habitante nace en la casa de uno de sus padres. Los reinos
+    tienen dinastía: el trono pasa preferentemente a alguien de la casa
+    reinante, y la crónica anota cuándo cambia de casa o se extingue una casa
+    que dio reyes.
+  - *Culturas*: cada ciudad tiene una cultura con dos o tres costumbres
+    (guerrera, pacífica, agrícola, marinera, constructora, expansiva,
+    prolífica, leal, minera, artesana) que cambian cómo vive, construye,
+    guerrea o se arma.
+  - *Difusión*: las colonias heredan la cultura de su reino, y las lejanas o
+    de ultramar pueden fundar culturas hijas. Las ciudades conquistadas se
+    rebelan más mientras conservan su cultura y con los años adoptan la del
+    reino. Los reinos de la misma cultura se declaran menos guerras.
 - **Linajes**: cuando la mayoría de una población aislada (una ciudad, o los
   animales de una isla) llega a compartir un rasgo que su linaje no tenía, o
   pierde uno que tenía, se separa en un linaje nuevo con nombre propio: «Conejos
@@ -98,9 +111,9 @@ fuente e interfaz son propios.
   - *Reinos*: sembrar discordia o imponer la paz.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
-  - *Inspector*: de criaturas (con linaje, generación, rasgos, genes
-    recesivos que portan y armas), de ciudades (con sus defensas y su
-    puerto) y de barcos (con su rumbo y su pasaje).
+  - *Inspector*: de criaturas (con linaje, casa, generación, rasgos, genes
+    recesivos que portan y armas), de ciudades (con su cultura, dinastía,
+    defensas y puerto) y de barcos (con su rumbo y su pasaje).
   - *Árbol de linajes* de cada especie.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -179,6 +192,7 @@ crates/
 - `traits` y `genetics`: catálogo de rasgos, herencia mendeliana, mutaciones,
   carácter aprendido y árbol de linajes con especiación.
 - `defense`: torres de vigía, murallas y armas de los guerreros.
+- `society`: casas, dinastías, culturas y sus costumbres.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
   mar. Usan el mismo A* que los caminantes, pero sobre agua, y las masas de
   agua se etiquetan para distinguir mares de lagos.
@@ -208,7 +222,8 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa
+# NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
+# SOCIETY=1 imprime dinastías, casas y culturas al final
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 # GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
 # TRAIT=Albino dice dónde hay criaturas con ese rasgo
@@ -220,7 +235,7 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 - Sonido y música.
 - Ciclo de día y noche y estaciones.
 - Más edificios (templos, mercados, graneros) y progreso por eras.
-- Familias, clanes y cultura.
+- Religiones, templos y profetas.
 - Más criaturas, monstruos, plagas y enfermedades.
 - Diplomacia más rica: alianzas, vasallaje y tributos.
 - Minimapa, estadísticas e historial con gráficas.

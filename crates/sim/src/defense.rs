@@ -3,6 +3,7 @@
 
 use crate::civ::{self, BuildingKind};
 use crate::events::{Event, LogKind};
+use crate::society::{self, Custom};
 use crate::species::{self, Kind};
 use crate::unit::{Job, Task, Unit};
 use crate::world::World;
@@ -40,10 +41,12 @@ pub fn city_think(w: &mut World, cid: u32) {
 }
 
 fn build_walls(w: &mut World, cid: u32) {
+    let cheap = society::city_has(w, cid, Custom::Builders);
+    let cost = |n: i32| if cheap { (n * 7 + 9) / 10 } else { n };
     let Some(c) = w.city(cid) else { return };
     let upgrade = match c.walls {
-        0 if c.tier >= 2 && c.wood >= PALISADE_WOOD + 30 => Some((1, PALISADE_WOOD, 0)),
-        1 if c.tier >= 3 && c.stone >= WALL_STONE + 10 && c.wood >= WALL_WOOD + 30 => Some((2, WALL_WOOD, WALL_STONE)),
+        0 if c.tier >= 2 && c.wood >= cost(PALISADE_WOOD) + 30 => Some((1, cost(PALISADE_WOOD), 0)),
+        1 if c.tier >= 3 && c.stone >= cost(WALL_STONE) + 10 && c.wood >= cost(WALL_WOOD) + 30 => Some((2, cost(WALL_WOOD), cost(WALL_STONE))),
         _ => None,
     };
     let Some((level, wood, stone)) = upgrade else { return };
@@ -99,9 +102,11 @@ fn tower_site(w: &World, cid: u32) -> Option<(i32, i32)> {
 /// the best its stores allow: iron, then stone, then wood.
 fn equip(w: &mut World, cid: u32) {
     let members = w.census.city_members.get(cid as usize).cloned().unwrap_or_default();
+    let crafty = society::city_has(w, cid, Custom::Craftsmen);
+    let per_review = ARMS_PER_REVIEW + if crafty { 2 } else { 0 };
     let mut handed = 0;
     for idx in members {
-        if handed >= ARMS_PER_REVIEW {
+        if handed >= per_review {
             break;
         }
         let Some((wood, stone, ore)) = w.city(cid).map(|c| (c.wood, c.stone, c.ore)) else { return };
@@ -123,7 +128,10 @@ fn equip(w: &mut World, cid: u32) {
         } else {
             None
         };
-        let Some((weapon, armour, dw, ds, dore)) = upgrade else { continue };
+        let Some((weapon, armour, mut dw, mut ds, mut dore)) = upgrade else { continue };
+        if crafty {
+            (dw, ds, dore) = ((dw * 2 + 2) / 3, (ds * 2 + 2) / 3, (dore * 2 + 2) / 3);
+        }
         let u = w.units.get_idx_mut(idx).unwrap();
         (u.weapon, u.armour) = (weapon, armour);
         let c = w.city_mut(cid).unwrap();
@@ -214,6 +222,10 @@ mod tests {
         };
         let a = found(&mut w, 24, 32);
         let b = found(&mut w, 70, 32);
+        // plain cultures: no custom changes what arms or walls cost
+        for k in w.cultures.iter_mut() {
+            k.customs = 0;
+        }
         let (ka, kb) = (w.city(a).unwrap().kingdom, w.city(b).unwrap().kingdom);
         civ::declare_war(&mut w, ka, kb);
         (w, a, b)

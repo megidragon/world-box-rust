@@ -151,6 +151,9 @@ pub struct Unit {
     /// Arms handed out by its town: see `defense::WEAPONS` and `ARMOURS`.
     pub weapon: u8,
     pub armour: u8,
+    /// House (clan) it was born into; `society::NO_CLAN` for animals.
+    pub clan: u32,
+    pub children: u16,
     /// Stat multipliers of `traits`, cached.
     #[serde(skip)]
     pub mods: Mods,
@@ -195,6 +198,8 @@ impl Unit {
             generation: 0,
             weapon: 0,
             armour: 0,
+            clan: crate::society::NO_CLAN,
+            children: 0,
             mods: Mods::ONE,
         }
     }

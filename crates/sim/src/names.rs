@@ -73,6 +73,12 @@ pub fn kingdom_name(rng: &mut Rng, species: SpeciesId, city: &str) -> String {
     rng.pick(t.realm).replace("{}", city)
 }
 
+/// A family name for a house of the given people.
+pub fn clan_name(rng: &mut Rng, species: SpeciesId) -> String {
+    let t = table(species);
+    format!("{}{}", rng.pick(t.start), rng.pick(t.end))
+}
+
 /// A name for a stretch of wild land: "Cerro Alto", "Valle Umbrío"...
 pub fn place_name(rng: &mut Rng) -> String {
     const NOUNS: [&str; 10] = ["Valle", "Cerro", "Llano", "Monte", "Collado", "Paso", "Prado", "Soto", "Páramo", "Alcor"];

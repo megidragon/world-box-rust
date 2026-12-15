@@ -18,6 +18,7 @@ use crate::names;
 use crate::path::Pathfinder;
 use crate::rng::Rng;
 use crate::sea::{self, Boat};
+use crate::society::{self, Clan, Culture, NO_CLAN};
 use crate::spatial::SpatialGrid;
 use crate::species::{self, Kind, SpeciesId};
 use crate::unit::{Unit, UnitId, UnitStore};
@@ -74,6 +75,9 @@ pub struct World {
     pub lineages: Vec<Lineage>,
     /// Every boat afloat, by id (slots are never reused).
     pub boats: Vec<Option<Boat>>,
+    /// Houses of the thinking peoples, by id.
+    pub clans: Vec<Clan>,
+    pub cultures: Vec<Culture>,
 }
 
 impl World {
@@ -112,6 +116,8 @@ impl World {
             ongoing: Vec::new(),
             lineages: genetics::roots(),
             boats: Vec::new(),
+            clans: Vec::new(),
+            cultures: Vec::new(),
         }
     }
 
@@ -155,6 +161,7 @@ impl World {
         ecology::update(self);
         civ::update(self);
         genetics::update(self);
+        society::update(self);
         era::update(self);
         disasters::update(self);
         self.remove_dead();
@@ -243,16 +250,18 @@ impl World {
     pub fn spawn_unit(&mut self, species: SpeciesId, x: i32, y: i32, age_years: f32) -> Option<UnitId> {
         let genes = genetics::founder_genes(&mut self.rng, species);
         let mut traits = genetics::express(genes);
+        let mut clan = NO_CLAN;
         if species::is_sapient(species) {
             traits |= genetics::character(&mut self.rng, &[]);
+            clan = society::new_clan(self, species);
         }
-        self.spawn_with(species, x, y, age_years, genes, traits, species as u32, 0)
+        self.spawn_with(species, x, y, age_years, (genes, traits), species as u32, 0, clan)
     }
 
     /// Creates a newborn of one or two parents.
     pub fn spawn_child(&mut self, species: SpeciesId, x: i32, y: i32, a: &Heritage, b: Option<&Heritage>) -> Option<UnitId> {
         let child = genetics::conceive(self, species, a, b);
-        self.spawn_with(species, x, y, 0.0, child.genes, child.traits, child.lineage, child.generation)
+        self.spawn_with(species, x, y, 0.0, (child.genes, child.traits), child.lineage, child.generation, child.clan)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -262,10 +271,10 @@ impl World {
         x: i32,
         y: i32,
         age_years: f32,
-        genes: [u32; 2],
-        traits: u64,
+        (genes, traits): ([u32; 2], u64),
         lineage: u32,
         generation: u16,
+        clan: u32,
     ) -> Option<UnitId> {
         let (x, y) = nearest_walkable(&self.grid, x, y, 3)?;
         let def = species::def(species);
@@ -279,6 +288,7 @@ impl World {
         u.genes = genes;
         u.lineage = lineage;
         u.generation = generation;
+        u.clan = clan;
         u.set_traits(traits);
         u.age = ((age_years.max(0.0) * year as f32) as u32).min(u.lifespan.saturating_sub(2 * year));
         u.think = self.rng.below(20) as u16;

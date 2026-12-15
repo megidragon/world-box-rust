@@ -12,6 +12,7 @@ use crate::grid::{Grid, nearest_walkable, search_ring};
 use crate::laws::Law;
 use crate::path::{PathResult, line_path};
 use crate::sea;
+use crate::society::{self, Custom};
 use crate::species::{self, Kind, SpeciesDef};
 use crate::traits::Trait;
 use crate::terrain::{Flora, Surface, Terrain};
@@ -893,11 +894,13 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
         }
         Work::Mine => {
             // mountains hide veins of iron ore; hills are mostly bare stone
-            let ore = match w.grid.terrain_i(i) {
-                Terrain::Mountain => 0.35,
-                Terrain::Hills => 0.08,
-                _ => 0.0,
-            };
+            let veins = if u.city.is_some_and(|c| society::city_has(w, c, Custom::Mining)) { 1.5 } else { 1.0 };
+            let ore = veins
+                * match w.grid.terrain_i(i) {
+                    Terrain::Mountain => 0.35,
+                    Terrain::Hills => 0.08,
+                    _ => 0.0,
+                };
             u.carry = if w.rng.chance(ore) {
                 Some((Resource::Ore, 1 + w.rng.below(2) as u8))
             } else {
@@ -915,11 +918,12 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             give_food(u, n);
         }
         Work::Farm => {
+            let harvest = if u.city.is_some_and(|c| society::city_has(w, c, Custom::Farming)) { 13 } else { 10 };
             let g = &mut w.grid;
             match g.flora[i] {
                 Flora::Crop if g.flora_stage[i] >= 3 => {
                     g.flora_stage[i] = 0;
-                    give_food(u, 10);
+                    give_food(u, harvest);
                 }
                 Flora::Crop => g.flora_stage[i] += 1,
                 _ => {

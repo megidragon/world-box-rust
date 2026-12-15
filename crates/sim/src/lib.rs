@@ -19,6 +19,7 @@ pub mod powers;
 pub mod rng;
 pub mod save;
 pub mod sea;
+pub mod society;
 pub mod spatial;
 pub mod species;
 pub mod terrain;
