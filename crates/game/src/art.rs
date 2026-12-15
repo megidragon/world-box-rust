@@ -1,0 +1,691 @@
+//! Original pixel art, defined as text and packed into one texture atlas
+//! at startup. Sprites face right; `T` pixels are the realm colour, drawn
+//! through a separate white mask so they can be tinted per kingdom.
+
+use std::collections::HashMap;
+
+use macroquad::prelude::*;
+use orbis_sim::species::{self, SpeciesId};
+
+use crate::font_data;
+use crate::palette::{NEUTRAL_TEAM, rgb8};
+
+pub type Spr = u16;
+
+#[derive(Clone, Copy, Debug)]
+pub struct SprRect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+#[derive(Clone, Copy)]
+pub struct UnitArt {
+    pub frames: [Spr; 2],
+    pub masks: [Option<Spr>; 2],
+    pub child: [Spr; 2],
+    pub child_masks: [Option<Spr>; 2],
+}
+
+pub struct Icons {
+    pub raise: Spr,
+    pub lower: Spr,
+    pub inspect: Spr,
+    pub fire: Spr,
+    pub lightning: Spr,
+    pub meteor: Spr,
+    pub rain: Spr,
+    pub quake: Spr,
+    pub forest: Spr,
+    pub fertilize: Spr,
+    pub clear: Spr,
+    pub lava: Spr,
+    pub war: Spr,
+    pub peace: Spr,
+}
+
+pub struct Art {
+    pub tex: Texture2D,
+    pub rects: Vec<SprRect>,
+    pub units: Vec<UnitArt>,
+    /// [biome][age 0..=2]
+    pub trees: [[Spr; 3]; 4],
+    pub sapling: Spr,
+    pub bush: [Spr; 2],
+    pub houses: [Spr; 4],
+    /// [species][camp, hall, keep]
+    pub halls: [[Spr; 3]; 4],
+    pub hall_masks: [[Option<Spr>; 3]; 4],
+    pub scaffold: Spr,
+    pub flame: [Spr; 3],
+    pub ghost: Spr,
+    pub crown: Spr,
+    pub carry: [Spr; 3],
+    pub icons: Icons,
+    pub glyphs: HashMap<char, (Spr, u8)>,
+}
+
+// ------------------------------------------------------------ people
+
+type Rows = &'static [&'static str];
+type Pal = &'static [(char, u32)];
+
+const HUMAN: [Rows; 2] = [
+    &[".hh.", ".hs.", "sTTs", ".TT.", ".dd.", ".dd."],
+    &[".hh.", ".hs.", "sTTs", ".TT.", ".dd.", "d..d"],
+];
+const HUMAN_CHILD: [Rows; 2] = [&[".h.", ".s.", "sTs", ".d.", ".d."], &[".h.", ".s.", "sTs", ".d.", "d.d"]];
+const HUMAN_PAL: Pal = &[('h', 0x5a3820), ('s', 0xf2c69a), ('d', 0x3a3044)];
+
+const SYLVAN: [Rows; 2] = [
+    &[".g..", ".gg.", ".gp.", "pTTp", ".TT.", ".TT.", ".bb."],
+    &[".g..", ".gg.", ".gp.", "pTTp", ".TT.", ".TT.", "b..b"],
+];
+const SYLVAN_CHILD: [Rows; 2] = [&[".g.", ".p.", "pTp", ".T.", ".b."], &[".g.", ".p.", "pTp", ".T.", "b.b"]];
+const SYLVAN_PAL: Pal = &[('g', 0x3c7a3a), ('p', 0xdfeec0), ('b', 0x5a3a22)];
+
+const STONEBORN: [Rows; 2] = [
+    &[".RRR.", ".rry.", "rrTrr", ".TTT.", ".rrr.", ".R.R."],
+    &[".RRR.", ".rry.", "rrTrr", ".TTT.", ".rrr.", "R...R"],
+];
+const STONEBORN_CHILD: [Rows; 2] = [&[".RR.", ".ry.", "rTTr", ".rr."], &[".RR.", ".ry.", "rTTr", "r..r"]];
+const STONEBORN_PAL: Pal = &[('R', 0x5c5c68), ('r', 0x9090a0), ('y', 0xffb030)];
+
+const SAURIAN: [Rows; 2] = [
+    &["..zz.", "..zyz", "..TT.", ".zTTz", "z.zz.", "..z.z"],
+    &["..zz.", "..zyz", "..TT.", ".zTTz", "z.zz.", ".z..z"],
+];
+const SAURIAN_CHILD: [Rows; 2] = [&[".zz.", ".zyz", "zTT.", ".z.z"], &[".zz.", ".zyz", "zTT.", "..zz"]];
+const SAURIAN_PAL: Pal = &[('z', 0x4fa05a), ('y', 0xffe050)];
+
+// ------------------------------------------------------------ animals
+
+const SHEEP: [Rows; 2] = [&[".www.", "wwwwk", "WWWW.", ".k.k."], &[".www.", "wwwwk", "WWWW.", "k...k"]];
+const SHEEP_PAL: Pal = &[('w', 0xf4f2ea), ('W', 0xd4cec2), ('k', 0x34302e)];
+const RABBIT: [Rows; 2] = [&["..eE", "eeee", ".e.e"], &["..eE", "eeee", "e.e."]];
+const RABBIT_PAL: Pal = &[('e', 0xb09878), ('E', 0x7a6450)];
+const WOLF: [Rows; 2] = [
+    &["....g.", "gggggG", "GgggG.", ".G..G."],
+    &["....g.", "gggggG", "GgggG.", "G...G."],
+];
+const WOLF_PAL: Pal = &[('g', 0x9a9aa4), ('G', 0x5c5c68)];
+const BEAR: [Rows; 2] = [
+    &[".....bb", ".bbbbbb", "bbbbbbn", "bbbbbb.", ".B..B.."],
+    &[".....bb", ".bbbbbb", "bbbbbbn", "bbbbbb.", "B....B."],
+];
+const BEAR_PAL: Pal = &[('b', 0x7a5232), ('B', 0x4e3420), ('n', 0xc09a6a)];
+
+// ------------------------------------------------------------ plants
+
+const TEMPERATE_PAL: Pal = &[('l', 0x6cbc4c), ('L', 0x4a9a3a), ('D', 0x2f7430), ('t', 0x6e4628), ('r', 0xe03a4a)];
+const TREE_TEMPERATE: [Rows; 3] = [
+    &[".l.", "lLD", "LLD", ".t.", ".t."],
+    &[".lLL.", "lLLLD", "LlLLD", "LLLDD", ".DDD.", "..t..", "..t.."],
+    &["..lLL..", ".lLlLLD", "lLLLLLD", "LLlLLDD", "LLLLDDD", ".DDDDD.", "...t...", "..ttt.."],
+];
+const PINE_PAL: Pal = &[('P', 0x2e6a4c), ('p', 0x4a8a62), ('w', 0xe8f0f2), ('t', 0x5a3a24)];
+const TREE_COLD: [Rows; 3] = [
+    &[".P.", "PpP", "PPP", ".t.", ".t."],
+    &["..w..", "..P..", ".wPP.", ".PPP.", "wPPPP", "PPPPP", "..t..", "..t.."],
+    &["..w..", ".wP..", ".PPP.", "wPPP.", ".PPPP", "wPPPP", "PPPPP", "..t..", "..t.."],
+];
+const ARID_PAL: Pal = &[('c', 0x6aaa52), ('C', 0x3f7a3a), ('a', 0x8aa040), ('A', 0x6a8a30), ('t', 0x7a5030)];
+const TREE_ARID: [Rows; 3] = [
+    &[".c.", "cCc", ".C.", ".C."],
+    &["..c..", "c.c..", "cCc.c", ".Cccc", "..C..", "..C.."],
+    &[".aAAAa.", "aAAAAAa", "..aAa..", "...t...", "...t...", "..t.t.."],
+];
+const JUNGLE_PAL: Pal = &[('J', 0x2f8a3a), ('j', 0x5ab84c), ('t', 0x6a4a2a)];
+const TREE_LUSH: [Rows; 3] = [
+    &["J..J", ".JJ.", "JJjJ", "..t.", "..t."],
+    &["JJ..JJ", ".JJJJ.", "JJjJJJ", ".JJJJ.", "..tt..", "...t..", "...t..", "..tt.."],
+    &["JJ...JJ", ".JJ.JJ.", "JJJjJJJ", ".JJJJJ.", "..JjJ..", "...t...", "...t...", "...t...", "..ttt.."],
+];
+const SAPLING: Rows = &[".l.", "lLl", ".t."];
+const BUSH: [Rows; 2] = [&[".LL.", "LlLL", ".DD."], &[".Lr.", "rlLr", ".DD."]];
+
+// ------------------------------------------------------------ buildings
+
+const HOUSE_HUMAN: Rows = &[
+    "...rr...", "..rRRr..", ".rRRRRr.", "rRRRRRRr", ".WWWWWW.", ".WbWWWW.", ".WWWWdW.", ".WWWWdW.", ".wwwwdw.",
+];
+const HOUSE_HUMAN_PAL: Pal =
+    &[('r', 0x8a2a20), ('R', 0xc04a32), ('W', 0xeadcb6), ('w', 0xc4b48e), ('b', 0x5a86c0), ('d', 0x6a4026)];
+const HOUSE_SYLVAN: Rows = &[
+    "..lLLl..", ".lLlLLL.", "lLLLLLLD", "LLLLLLDD", ".DDDDDD.", ".tuttut.", ".ttddtt.", ".ttddtt.", ".uudduu.",
+];
+const HOUSE_SYLVAN_PAL: Pal =
+    &[('l', 0x6cbc4c), ('L', 0x4a9a3a), ('D', 0x2f7430), ('t', 0x8a5a32), ('u', 0x6a4024), ('d', 0x3a2416)];
+const HOUSE_STONE: Rows = &["SSSSSSSS", "ssssssss", "sSsssSss", "ssssssss", "sssddsss", "sSsddsSs", "ssSddsss", "SSSddSSS"];
+const HOUSE_STONE_PAL: Pal = &[('S', 0x64646e), ('s', 0x9a9aa6), ('d', 0x241e28)];
+const HOUSE_SAURIAN: Rows = &["..mmmm..", ".mmmmmm.", "mmrrrrmm", "mmmmmmmm", "mMmmmmMm", "mmmddmmm", "MmmddmmM", "MMMddMMM"];
+const HOUSE_SAURIAN_PAL: Pal = &[('m', 0xd0a060), ('M', 0x9a7040), ('r', 0xb8402a), ('d', 0x3a2416)];
+
+const CAMP: Rows = &[
+    "..........TT",
+    "..........TT",
+    "....cc....p.",
+    "...cCCc...p.",
+    "..cCCCCc..p.",
+    ".cCCCCCCc.p.",
+    "cCCCddCCCcp.",
+    "cCCCddCCCc.y",
+    "cCCCddCCCcFy",
+    "..........ll",
+];
+const CAMP_PAL: Pal =
+    &[('c', 0xe2d2a8), ('C', 0xb8a47a), ('d', 0x5a4030), ('p', 0x6a4a2a), ('F', 0xe05020), ('y', 0xffc040), ('l', 0x5a3a20)];
+const HALL: Rows = &[
+    ".....p......",
+    ".....TT.....",
+    ".....TTT....",
+    ".....p......",
+    "....rRRr....",
+    "...rRRRRr...",
+    "..rRRRRRRr..",
+    ".rRRRRRRRRr.",
+    "rRRRRRRRRRRr",
+    ".WWWWWWWWWW.",
+    ".WbWWddWWbW.",
+    ".WWWWddWWWW.",
+    ".wwwwddwwww.",
+];
+const KEEP: Rows = &[
+    ".T........T.",
+    ".TT......TT.",
+    ".p........p.",
+    "rRr......rRr",
+    "RRR......RRR",
+    "WWWrRRRRrWWW",
+    "WbWRRRRRRWbW",
+    "WWWWWWWWWWWW",
+    "WWbWWWWWWbWW",
+    "WWWWWWWWWWWW",
+    "WWWWWddWWWWW",
+    "wWWWWddWWWWw",
+    "wwwwwddwwwww",
+];
+const HALL_PALS: [Pal; 4] = [
+    &[('R', 0xc04a32), ('r', 0x8a2a20), ('W', 0xeadcb6), ('w', 0xc4b48e), ('d', 0x6a4026), ('b', 0x5a86c0), ('p', 0x6a4a2a)],
+    &[('R', 0x4a9a3a), ('r', 0x2f7430), ('W', 0xb08a5a), ('w', 0x8a6a40), ('d', 0x3a2416), ('b', 0xe8d860), ('p', 0x6a4a2a)],
+    &[('R', 0x5a5a66), ('r', 0x3a3a44), ('W', 0x9a9aa6), ('w', 0x74747e), ('d', 0x241e28), ('b', 0xffb030), ('p', 0x4a4a52)],
+    &[('R', 0xb8402a), ('r', 0x803020), ('W', 0xd0a060), ('w', 0x9a7040), ('d', 0x3a2416), ('b', 0x3a2416), ('p', 0x6a4a2a)],
+];
+const SCAFFOLD: Rows = &["p......p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp"];
+const SCAFFOLD_PAL: Pal = &[('p', 0x8a5a30), ('P', 0xc0904a)];
+
+// ------------------------------------------------------------ effects & bits
+
+const FLAME: [Rows; 3] = [&[".y.", "yYo", "oYo", ".o."], &[".Y.", "oyY", "oYo", ".o."], &["...", ".y.", "yYo", "oYo"]];
+const FLAME_PAL: Pal = &[('y', 0xffd050), ('Y', 0xfff2b0), ('o', 0xf05a20)];
+const GHOST: Rows = &[".w.", "wWw", ".w.", "w.."];
+const GHOST_PAL: Pal = &[('w', 0xd8e0f0), ('W', 0xffffff)];
+const CROWN: Rows = &["y.y", "yyy"];
+const CROWN_PAL: Pal = &[('y', 0xffd040)];
+const CARRY: [Rows; 3] = [&["rr", "rR"], &["ab", "ab"], &["ss", "sS"]];
+const CARRY_PAL: Pal = &[('r', 0xe8584c), ('R', 0xa83028), ('a', 0xa0703a), ('b', 0x6a4420), ('s', 0xb0b0b8), ('S', 0x707078)];
+
+// ------------------------------------------------------------ tool icons (12x12)
+
+const ICON_PAL: Pal = &[
+    ('A', 0xf4f4f4),
+    ('g', 0x6aaa4a),
+    ('G', 0x4a7a3a),
+    ('b', 0x4a90e0),
+    ('k', 0x3a3a48),
+    ('w', 0xa8d8f0),
+    ('l', 0xffffff),
+    ('h', 0x8a5a30),
+    ('r', 0xe05020),
+    ('y', 0xffa030),
+    ('W', 0xfff0a0),
+    ('Y', 0xffe860),
+    ('m', 0x5a4a44),
+    ('M', 0x8a7060),
+    ('o', 0xff8a30),
+    ('c', 0x9aa8b8),
+    ('C', 0xe0e8f0),
+    ('u', 0x8a6a42),
+    ('U', 0x6a4a2a),
+    ('L', 0x4a9a3a),
+    ('e', 0x6cbc4c),
+    ('D', 0x2f7430),
+    ('t', 0x6e4628),
+    ('p', 0xe08aa0),
+    ('P', 0xb05a70),
+    ('s', 0xd0d8e0),
+];
+const I_RAISE: Rows = &[
+    ".....AA.....",
+    "....AAAA....",
+    "...AAAAAA...",
+    ".....AA.....",
+    ".....AA.....",
+    "............",
+    "............",
+    "....gggg....",
+    "..gggggggg..",
+    ".gggggggggg.",
+    "gGGGGGGGGGGg",
+    "GGGGGGGGGGGG",
+];
+const I_LOWER: Rows = &[
+    ".....AA.....",
+    ".....AA.....",
+    "...AAAAAA...",
+    "....AAAA....",
+    ".....AA.....",
+    "............",
+    "gg........gg",
+    "ggg......ggg",
+    "GGGbbbbbbGGG",
+    "GGGGbbbbGGGG",
+    "GGGGGGGGGGGG",
+    "............",
+];
+const I_INSPECT: Rows = &[
+    "...kkkk.....",
+    "..kwwwwk....",
+    ".kwwllwwk...",
+    ".kwlwwwwk...",
+    ".kwwwwwwk...",
+    ".kwwwwwwk...",
+    "..kwwwwk....",
+    "...kkkkhh...",
+    ".......hhh..",
+    "........hhh.",
+    ".........hh.",
+    "............",
+];
+const I_FIRE: Rows = &[
+    ".....r......",
+    "....rr......",
+    "....rrr..r..",
+    "...rryr.rr..",
+    "..rryyrrrr..",
+    "..ryyyyyrr..",
+    ".rryyWyyyrr.",
+    ".ryyWWWyyyr.",
+    ".ryyWWWWyyr.",
+    ".rryyWWyyrr.",
+    "..rryyyyrr..",
+    "...rrrrrr...",
+];
+const I_LIGHTNING: Rows = &[
+    "......YYY...",
+    ".....YYY....",
+    "....YYY.....",
+    "...YYY......",
+    "..YYYYYYY...",
+    "......YYY...",
+    ".....YYY....",
+    "....YYY.....",
+    "...YY.......",
+    "..YY........",
+    ".Y..........",
+    "............",
+];
+const I_METEOR: Rows = &[
+    "..........o.",
+    "........oo..",
+    ".......oy...",
+    "......oy....",
+    "....mmm.....",
+    "...mMMMm....",
+    "..mMmMMMm...",
+    "..mMMMmMm...",
+    "..mMMMMMm...",
+    "...mMMMm....",
+    "....mmm.....",
+    "............",
+];
+const I_RAIN: Rows = &[
+    "...cccc.....",
+    "..cCCCCc....",
+    ".cCCCCCCcc..",
+    "cCCCCCCCCCc.",
+    "cCCCCCCCCCCc",
+    ".cccccccccc.",
+    "............",
+    "..b...b...b.",
+    ".b...b...b..",
+    "............",
+    "...b...b...b",
+    "..b...b...b.",
+];
+const I_QUAKE: Rows = &[
+    "............",
+    ".k...k...k..",
+    "..k.k.k.k...",
+    "............",
+    "uuuuukuuuuuu",
+    "uuuukkuuuuuu",
+    "uuuuukkuuuuu",
+    "UUUUUkUUUUUU",
+    "UUUUkkUUUUUU",
+    "UUUUUkkUUUUU",
+    "UUUUUUkUUUUU",
+    "............",
+];
+const I_FOREST: Rows = &[
+    "....eLL.....",
+    "..LLeLLL....",
+    ".LLeeeLLL...",
+    ".LLeeLLLLD..",
+    "LLLLLLLLLD..",
+    ".LLLLLLLDD..",
+    "..LDDLDDD...",
+    "....tt......",
+    "....tt......",
+    "....tt......",
+    "...tttt.....",
+    "............",
+];
+const I_FERTILIZE: Rows = &[
+    ".........A..",
+    ".....e..AAA.",
+    "....eLe..A..",
+    "...eLLe.....",
+    "...LLtLL....",
+    ".....t......",
+    ".....t......",
+    "..ggggggg...",
+    ".gGGGGGGGg..",
+    "gGGGGGGGGGg.",
+    "GGGGGGGGGGGG",
+    "............",
+];
+const I_CLEAR: Rows = &[
+    "......pppp..",
+    ".....pppppp.",
+    "....ppppppP.",
+    "...pppppPP..",
+    "..AAApPPP...",
+    ".AAAAAPP....",
+    ".AAAAAA.....",
+    "..AAAA......",
+    "............",
+    "............",
+    ".kkkkkkkkk..",
+    "............",
+];
+const I_LAVA: Rows = &[
+    ".....o......",
+    ".....o......",
+    "....ooo.....",
+    "...ooyoo....",
+    "...oyyyo....",
+    "..ooyWyoo...",
+    "..oyyWWyo...",
+    "..oyyyyyo...",
+    "...oyyyo....",
+    "....ooo.....",
+    "............",
+    "............",
+];
+const I_WAR: Rows = &[
+    "s..........s",
+    ".s........s.",
+    "..s......s..",
+    "...s....s...",
+    "....s..s....",
+    ".....ss.....",
+    ".....ss.....",
+    "....s..s....",
+    ".hhs....shh.",
+    ".h........h.",
+    "hh........hh",
+    "............",
+];
+const I_PEACE: Rows = &[
+    "...h........",
+    "...hAAAAAA..",
+    "...hAAAAAAA.",
+    "...hAAAAAAAA",
+    "...hAAAAAAA.",
+    "...hAAAAAA..",
+    "...h........",
+    "...h........",
+    "...h........",
+    "...h........",
+    "...h........",
+    "..hhh.......",
+];
+
+// ------------------------------------------------------------ atlas builder
+
+const ATLAS: u16 = 512;
+const OUTLINE: [u8; 4] = [22, 18, 28, 210];
+
+struct Builder {
+    img: Image,
+    x: u16,
+    y: u16,
+    row_h: u16,
+    rects: Vec<SprRect>,
+}
+
+impl Builder {
+    fn new() -> Self {
+        Builder { img: Image::gen_image_color(ATLAS, ATLAS, Color::new(0.0, 0.0, 0.0, 0.0)), x: 1, y: 1, row_h: 0, rects: Vec::new() }
+    }
+
+    fn add(&mut self, w: u16, h: u16, px: impl Fn(u16, u16) -> Option<[u8; 4]>) -> Spr {
+        if self.x + w + 1 >= ATLAS {
+            self.x = 1;
+            self.y += self.row_h + 1;
+            self.row_h = 0;
+        }
+        assert!(self.y + h < ATLAS, "sprite atlas is full");
+        let (ox, oy) = (self.x, self.y);
+        for y in 0..h {
+            for x in 0..w {
+                if let Some(c) = px(x, y) {
+                    let o = (((oy + y) as usize) * ATLAS as usize + (ox + x) as usize) * 4;
+                    self.img.bytes[o..o + 4].copy_from_slice(&c);
+                }
+            }
+        }
+        self.x += w + 1;
+        self.row_h = self.row_h.max(h);
+        self.rects.push(SprRect { x: ox as f32, y: oy as f32, w: w as f32, h: h as f32 });
+        (self.rects.len() - 1) as Spr
+    }
+
+    /// Text-art sprite. `T` pixels get a neutral tunic colour (tinted later
+    /// through the mask). Outlined sprites get a 1-pixel dark rim so they read
+    /// well over any terrain.
+    fn ascii_ex(&mut self, rows: Rows, pal: Pal, outline: bool) -> Spr {
+        let pad = outline as i32;
+        let h = rows.len() as i32;
+        let w = rows.iter().map(|r| r.len()).max().unwrap_or(0) as i32;
+        let at = |x: i32, y: i32| -> char {
+            if x < 0 || y < 0 || y >= h {
+                return '.';
+            }
+            rows[y as usize].as_bytes().get(x as usize).copied().unwrap_or(b'.') as char
+        };
+        let solid = |c: char| !matches!(c, '.' | ' ');
+        self.add((w + 2 * pad) as u16, (h + 2 * pad) as u16, |x, y| {
+            let (x, y) = (x as i32 - pad, y as i32 - pad);
+            match at(x, y) {
+                '.' | ' ' => {
+                    let rim = outline && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dy)| solid(at(x + dx, y + dy)));
+                    rim.then_some(OUTLINE)
+                }
+                'T' => Some(rgb8(NEUTRAL_TEAM)),
+                c => Some(rgb8(pal.iter().find(|p| p.0 == c).map(|p| p.1).unwrap_or_else(|| panic!("no colour for '{c}'")))),
+            }
+        })
+    }
+
+    fn ascii(&mut self, rows: Rows, pal: Pal) -> Spr {
+        self.ascii_ex(rows, pal, false)
+    }
+
+    fn outlined(&mut self, rows: Rows, pal: Pal) -> Spr {
+        self.ascii_ex(rows, pal, true)
+    }
+
+    /// White silhouette of the `T` pixels (aligned with the outlined sprite
+    /// when `outline` is set), or None when there are none.
+    fn mask_ex(&mut self, rows: Rows, outline: bool) -> Option<Spr> {
+        if !rows.iter().any(|r| r.contains('T')) {
+            return None;
+        }
+        let pad = outline as u16;
+        let h = rows.len() as u16;
+        let w = rows.iter().map(|r| r.len()).max().unwrap_or(0) as u16;
+        Some(self.add(w + 2 * pad, h + 2 * pad, |x, y| {
+            if x < pad || y < pad || y - pad >= h {
+                return None;
+            }
+            (rows[(y - pad) as usize].as_bytes().get((x - pad) as usize) == Some(&b'T')).then_some([255, 255, 255, 255])
+        }))
+    }
+
+    fn unit(&mut self, adult: [Rows; 2], child: [Rows; 2], pal: Pal) -> UnitArt {
+        UnitArt {
+            frames: [self.outlined(adult[0], pal), self.outlined(adult[1], pal)],
+            masks: [self.mask_ex(adult[0], true), self.mask_ex(adult[1], true)],
+            child: [self.outlined(child[0], pal), self.outlined(child[1], pal)],
+            child_masks: [self.mask_ex(child[0], true), self.mask_ex(child[1], true)],
+        }
+    }
+}
+
+/// Characters baked into the atlas for the interface font.
+fn font_chars() -> impl Iterator<Item = char> {
+    (' '..='~').chain("áéíóúüñÁÉÍÓÚÜÑ¿¡ºª«»·…".chars())
+}
+
+impl Art {
+    pub fn load() -> Art {
+        let mut b = Builder::new();
+
+        let pals = [HUMAN_PAL, SYLVAN_PAL, STONEBORN_PAL, SAURIAN_PAL];
+        let mut units = vec![
+            b.unit(HUMAN, HUMAN_CHILD, pals[0]),
+            b.unit(SYLVAN, SYLVAN_CHILD, pals[1]),
+            b.unit(STONEBORN, STONEBORN_CHILD, pals[2]),
+            b.unit(SAURIAN, SAURIAN_CHILD, pals[3]),
+        ];
+        for (rows, pal) in [(SHEEP, SHEEP_PAL), (RABBIT, RABBIT_PAL), (WOLF, WOLF_PAL), (BEAR, BEAR_PAL)] {
+            units.push(b.unit(rows, rows, pal));
+        }
+        debug_assert_eq!(units.len(), species::COUNT);
+
+        let tree = |b: &mut Builder, rows: [Rows; 3], pal: Pal| [b.ascii(rows[0], pal), b.ascii(rows[1], pal), b.ascii(rows[2], pal)];
+        // Biome order matches orbis_sim::terrain::Biome.
+        let trees = [
+            tree(&mut b, TREE_TEMPERATE, TEMPERATE_PAL),
+            tree(&mut b, TREE_ARID, ARID_PAL),
+            tree(&mut b, TREE_COLD, PINE_PAL),
+            tree(&mut b, TREE_LUSH, JUNGLE_PAL),
+        ];
+        let sapling = b.ascii(SAPLING, TEMPERATE_PAL);
+        let bush = [b.ascii(BUSH[0], TEMPERATE_PAL), b.ascii(BUSH[1], TEMPERATE_PAL)];
+
+        let houses = [
+            b.outlined(HOUSE_HUMAN, HOUSE_HUMAN_PAL),
+            b.outlined(HOUSE_SYLVAN, HOUSE_SYLVAN_PAL),
+            b.outlined(HOUSE_STONE, HOUSE_STONE_PAL),
+            b.outlined(HOUSE_SAURIAN, HOUSE_SAURIAN_PAL),
+        ];
+        let camp = b.outlined(CAMP, CAMP_PAL);
+        let camp_mask = b.mask_ex(CAMP, true);
+        let mut halls = [[0; 3]; 4];
+        let mut hall_masks = [[None; 3]; 4];
+        for (s, pal) in HALL_PALS.iter().enumerate() {
+            halls[s] = [camp, b.outlined(HALL, pal), b.outlined(KEEP, pal)];
+            hall_masks[s] = [camp_mask, b.mask_ex(HALL, true), b.mask_ex(KEEP, true)];
+        }
+        let scaffold = b.outlined(SCAFFOLD, SCAFFOLD_PAL);
+        let flame = [b.ascii(FLAME[0], FLAME_PAL), b.ascii(FLAME[1], FLAME_PAL), b.ascii(FLAME[2], FLAME_PAL)];
+        let ghost = b.ascii(GHOST, GHOST_PAL);
+        let crown = b.outlined(CROWN, CROWN_PAL);
+        let carry = [b.ascii(CARRY[0], CARRY_PAL), b.ascii(CARRY[1], CARRY_PAL), b.ascii(CARRY[2], CARRY_PAL)];
+
+        let icons = Icons {
+            raise: b.ascii(I_RAISE, ICON_PAL),
+            lower: b.ascii(I_LOWER, ICON_PAL),
+            inspect: b.ascii(I_INSPECT, ICON_PAL),
+            fire: b.ascii(I_FIRE, ICON_PAL),
+            lightning: b.ascii(I_LIGHTNING, ICON_PAL),
+            meteor: b.ascii(I_METEOR, ICON_PAL),
+            rain: b.ascii(I_RAIN, ICON_PAL),
+            quake: b.ascii(I_QUAKE, ICON_PAL),
+            forest: b.ascii(I_FOREST, ICON_PAL),
+            fertilize: b.ascii(I_FERTILIZE, ICON_PAL),
+            clear: b.ascii(I_CLEAR, ICON_PAL),
+            lava: b.ascii(I_LAVA, ICON_PAL),
+            war: b.ascii(I_WAR, ICON_PAL),
+            peace: b.ascii(I_PEACE, ICON_PAL),
+        };
+
+        let mut glyphs = HashMap::new();
+        for c in font_chars() {
+            let Some(rows) = font_data::glyph(c) else { continue };
+            let used = rows.iter().fold(0u8, |a, r| a | r);
+            if used == 0 {
+                let s = b.add(1, 1, |_, _| None);
+                glyphs.insert(c, (s, 2));
+                continue;
+            }
+            let left = (0usize..5).find(|&col| used & (0x10 >> col) != 0).unwrap();
+            let right = (0usize..5).rev().find(|&col| used & (0x10 >> col) != 0).unwrap();
+            let w = (right - left + 1) as u16;
+            let s = b.add(w, 7, |x, y| (rows[y as usize] & (0x10 >> (x as usize + left)) != 0).then_some([255, 255, 255, 255]));
+            glyphs.insert(c, (s, w as u8));
+        }
+
+        let tex = Texture2D::from_image(&b.img);
+        tex.set_filter(FilterMode::Nearest);
+        Art {
+            tex,
+            rects: b.rects,
+            units,
+            trees,
+            sapling,
+            bush,
+            houses,
+            halls,
+            hall_masks,
+            scaffold,
+            flame,
+            ghost,
+            crown,
+            carry,
+            icons,
+            glyphs,
+        }
+    }
+
+    #[inline]
+    pub fn size(&self, s: Spr) -> (f32, f32) {
+        let r = self.rects[s as usize];
+        (r.w, r.h)
+    }
+
+    /// Draws a sprite with its top-left corner at (x, y), `scale` screen pixels per art pixel.
+    pub fn draw(&self, s: Spr, x: f32, y: f32, scale: f32, flip: bool, color: Color) {
+        let r = self.rects[s as usize];
+        draw_texture_ex(
+            &self.tex,
+            x,
+            y,
+            color,
+            DrawTextureParams {
+                dest_size: Some(vec2(r.w * scale, r.h * scale)),
+                source: Some(Rect::new(r.x, r.y, r.w, r.h)),
+                flip_x: flip,
+                ..Default::default()
+            },
+        );
+    }
+
+    pub fn unit(&self, species: SpeciesId) -> &UnitArt {
+        &self.units[species as usize]
+    }
+}

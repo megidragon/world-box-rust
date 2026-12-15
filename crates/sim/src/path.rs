@@ -1,0 +1,231 @@
+//! Grid pathfinding: budgeted A* plus a cheap straight-line shortcut.
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use crate::grid::Grid;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PathResult {
+    Found,
+    /// Budget ran out; the path leads to the explored node closest to the goal.
+    Partial,
+    Unreachable,
+}
+
+pub struct Pathfinder {
+    g: Vec<u32>,
+    parent: Vec<u32>,
+    open_stamp: Vec<u32>,
+    closed_stamp: Vec<u32>,
+    stamp: u32,
+    heap: BinaryHeap<Reverse<(u32, u32)>>,
+}
+
+const DIRS: [(i32, i32, u32); 8] = [
+    (1, 0, 10),
+    (-1, 0, 10),
+    (0, 1, 10),
+    (0, -1, 10),
+    (1, 1, 14),
+    (1, -1, 14),
+    (-1, 1, 14),
+    (-1, -1, 14),
+];
+
+#[inline]
+fn octile(ax: i32, ay: i32, bx: i32, by: i32) -> u32 {
+    let dx = (ax - bx).abs();
+    let dy = (ay - by).abs();
+    (10 * (dx + dy) - 6 * dx.min(dy)) as u32
+}
+
+impl Pathfinder {
+    pub fn new(n: usize) -> Self {
+        Pathfinder {
+            g: vec![0; n],
+            parent: vec![0; n],
+            open_stamp: vec![0; n],
+            closed_stamp: vec![0; n],
+            stamp: 0,
+            heap: BinaryHeap::new(),
+        }
+    }
+
+    /// Finds a path from `start` to `goal`. On success `out` holds the path
+    /// reversed (next step last, start excluded). Returns the result and the
+    /// number of expanded nodes, which callers charge against a tick budget.
+    pub fn find(
+        &mut self,
+        grid: &Grid,
+        start: (i32, i32),
+        goal: (i32, i32),
+        max_nodes: u32,
+        out: &mut Vec<(i16, i16)>,
+    ) -> (PathResult, u32) {
+        out.clear();
+        if start == goal {
+            return (PathResult::Found, 0);
+        }
+        if !grid.walkable(goal.0, goal.1) || !grid.in_bounds(start.0, start.1) {
+            return (PathResult::Unreachable, 1);
+        }
+        let si = grid.idx(start.0, start.1);
+        let gi = grid.idx(goal.0, goal.1);
+        let rs = grid.region[si];
+        if rs != 0 && rs != grid.region[gi] {
+            return (PathResult::Unreachable, 1);
+        }
+
+        self.stamp = self.stamp.wrapping_add(1);
+        if self.stamp == 0 {
+            self.open_stamp.fill(0);
+            self.closed_stamp.fill(0);
+            self.stamp = 1;
+        }
+        let stamp = self.stamp;
+        self.heap.clear();
+        self.g[si] = 0;
+        self.parent[si] = si as u32;
+        self.open_stamp[si] = stamp;
+        let h0 = octile(start.0, start.1, goal.0, goal.1);
+        self.heap.push(Reverse((h0, si as u32)));
+        let mut best = si;
+        let mut best_h = h0;
+        let mut expanded = 0u32;
+
+        while let Some(Reverse((_, i))) = self.heap.pop() {
+            let i = i as usize;
+            if self.closed_stamp[i] == stamp {
+                continue;
+            }
+            self.closed_stamp[i] = stamp;
+            if i == gi {
+                self.reconstruct(grid, si, gi, out);
+                return (PathResult::Found, expanded);
+            }
+            expanded += 1;
+            if expanded > max_nodes {
+                break;
+            }
+            let (x, y) = grid.xy(i);
+            let hi = octile(x, y, goal.0, goal.1);
+            if hi < best_h {
+                best_h = hi;
+                best = i;
+            }
+            for &(dx, dy, base) in &DIRS {
+                let (nx, ny) = (x + dx, y + dy);
+                if !grid.in_bounds(nx, ny) {
+                    continue;
+                }
+                let ni = grid.idx(nx, ny);
+                if self.closed_stamp[ni] == stamp || !grid.walkable_i(ni) {
+                    continue;
+                }
+                if dx != 0 && dy != 0 && (!grid.walkable(x + dx, y) || !grid.walkable(x, y + dy)) {
+                    continue;
+                }
+                let ng = self.g[i] + base * grid.move_cost_i(ni) / 10;
+                if self.open_stamp[ni] != stamp || ng < self.g[ni] {
+                    self.g[ni] = ng;
+                    self.parent[ni] = i as u32;
+                    self.open_stamp[ni] = stamp;
+                    self.heap.push(Reverse((ng + octile(nx, ny, goal.0, goal.1), ni as u32)));
+                }
+            }
+        }
+        if best != si {
+            self.reconstruct(grid, si, best, out);
+            (PathResult::Partial, expanded)
+        } else {
+            (PathResult::Unreachable, expanded)
+        }
+    }
+
+    fn reconstruct(&self, grid: &Grid, si: usize, end: usize, out: &mut Vec<(i16, i16)>) {
+        let mut cur = end;
+        while cur != si {
+            let (x, y) = grid.xy(cur);
+            out.push((x as i16, y as i16));
+            cur = self.parent[cur] as usize;
+        }
+    }
+}
+
+/// Straight walkable line from `a` to `b` (Bresenham, no corner cutting).
+/// On success `out` holds the reversed path, like `Pathfinder::find`.
+pub fn line_path(grid: &Grid, a: (i32, i32), b: (i32, i32), out: &mut Vec<(i16, i16)>) -> bool {
+    out.clear();
+    let (mut x, mut y) = a;
+    let dx = (b.0 - a.0).abs();
+    let dy = -(b.1 - a.1).abs();
+    let sx = if a.0 < b.0 { 1 } else { -1 };
+    let sy = if a.1 < b.1 { 1 } else { -1 };
+    let mut err = dx + dy;
+    while (x, y) != b {
+        let (px, py) = (x, y);
+        let e2 = 2 * err;
+        if e2 >= dy {
+            err += dy;
+            x += sx;
+        }
+        if e2 <= dx {
+            err += dx;
+            y += sy;
+        }
+        if !grid.walkable(x, y) || (x != px && y != py && (!grid.walkable(x, py) || !grid.walkable(px, y))) {
+            out.clear();
+            return false;
+        }
+        out.push((x as i16, y as i16));
+    }
+    out.reverse();
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terrain::H_LAND;
+
+    fn open_grid(w: i32, h: i32) -> Grid {
+        let mut g = Grid::new(w, h);
+        g.height.fill(H_LAND + 10);
+        g
+    }
+
+    #[test]
+    fn finds_path_around_wall() {
+        let mut g = open_grid(20, 20);
+        for y in 0..15 {
+            let i = g.idx(10, y);
+            g.height[i] = 10; // water wall with a gap at the bottom
+        }
+        g.compute_regions();
+        let mut pf = Pathfinder::new(g.len());
+        let mut out = Vec::new();
+        let (res, _) = pf.find(&g, (2, 2), (18, 2), 10_000, &mut out);
+        assert_eq!(res, PathResult::Found);
+        assert_eq!(out.first().copied(), Some((18, 2)));
+        assert!(out.iter().all(|&(x, y)| g.walkable(x as i32, y as i32)));
+        assert!(out.iter().any(|&(_, y)| y >= 15), "must go around the wall");
+    }
+
+    #[test]
+    fn rejects_other_islands() {
+        let mut g = open_grid(20, 10);
+        for y in 0..10 {
+            let i = g.idx(10, y);
+            g.height[i] = 10;
+        }
+        g.compute_regions();
+        let mut pf = Pathfinder::new(g.len());
+        let mut out = Vec::new();
+        let (res, _) = pf.find(&g, (2, 2), (18, 2), 10_000, &mut out);
+        assert_eq!(res, PathResult::Unreachable);
+        assert!(!line_path(&g, (2, 2), (18, 2), &mut out));
+        assert!(line_path(&g, (2, 2), (8, 7), &mut out));
+        assert_eq!(out.first().copied(), Some((8, 7)));
+    }
+}

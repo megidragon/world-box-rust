@@ -1,0 +1,121 @@
+//! The god-power catalogue shown in the toolbar.
+
+use orbis_sim::powers::Power;
+use orbis_sim::species::{self, SpeciesId};
+use orbis_sim::terrain::Terrain;
+
+use crate::art::{Art, Spr};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Action {
+    Power(Power),
+    War,
+    Peace,
+}
+
+#[derive(Clone, Copy)]
+pub enum Icon {
+    Sprite(Spr),
+    Terrain(Terrain),
+    Species(SpeciesId),
+}
+
+pub struct Tool {
+    pub name: &'static str,
+    pub desc: &'static str,
+    pub action: Action,
+    pub icon: Icon,
+}
+
+impl Tool {
+    pub fn is_brush(&self) -> bool {
+        matches!(self.action, Action::Power(p) if p.is_brush())
+    }
+
+    /// Seconds between applications while the button is held (0 = once per click).
+    pub fn repeat(&self) -> f32 {
+        match self.action {
+            Action::Power(p) if p.is_brush() => 0.05,
+            Action::Power(Power::Spawn(_)) => 0.15,
+            Action::Power(Power::Lightning | Power::Rain) => 0.3,
+            _ => 0.0,
+        }
+    }
+}
+
+pub struct Category {
+    pub name: &'static str,
+    pub tools: Vec<Tool>,
+}
+
+fn tool(name: &'static str, desc: &'static str, action: Action, icon: Icon) -> Tool {
+    Tool { name, desc, action, icon }
+}
+
+pub fn catalog(art: &Art) -> Vec<Category> {
+    let i = &art.icons;
+    let paint = |t: Terrain, name, desc| tool(name, desc, Action::Power(Power::Paint(t)), Icon::Terrain(t));
+    vec![
+        Category {
+            name: "Terreno",
+            tools: vec![
+                tool(
+                    "Elevar",
+                    "Levanta el terreno poco a poco: del mar surgen islas y de las llanuras, montañas.",
+                    Action::Power(Power::Raise),
+                    Icon::Sprite(i.raise),
+                ),
+                tool("Hundir", "Rebaja el terreno hasta formar lagos y mares.", Action::Power(Power::Lower), Icon::Sprite(i.lower)),
+                paint(Terrain::Deep, "Océano", "Aguas profundas que ahogan cuanto cubren."),
+                paint(Terrain::Shallow, "Aguas someras", "Costas y lagunas donde se puede pescar."),
+                paint(Terrain::Sand, "Arena", "Playas y dunas."),
+                paint(Terrain::Land, "Tierra", "Suelo fértil donde crecen la hierba y los bosques."),
+                paint(Terrain::Hills, "Colinas", "Tierras altas, ricas en piedra."),
+                paint(Terrain::Mountain, "Montaña", "Roca escarpada, lenta de cruzar."),
+                paint(Terrain::Peak, "Cumbre", "Picos nevados e infranqueables."),
+                tool("Lava", "Roca fundida que fluye ladera abajo y lo quema todo.", Action::Power(Power::Lava), Icon::Sprite(i.lava)),
+            ],
+        },
+        Category {
+            name: "Naturaleza",
+            tools: vec![
+                tool("Bosque", "Planta árboles adultos.", Action::Power(Power::Forest), Icon::Sprite(i.forest)),
+                tool("Fertilizar", "Hace brotar hierba, bayas y cosechas.", Action::Power(Power::Fertilize), Icon::Sprite(i.fertilize)),
+                tool("Lluvia", "Apaga incendios, enfría la lava y riega la tierra.", Action::Power(Power::Rain), Icon::Sprite(i.rain)),
+                tool("Arrasar", "Elimina plantas y edificios de la zona.", Action::Power(Power::Clear), Icon::Sprite(i.clear)),
+            ],
+        },
+        Category {
+            name: "Criaturas",
+            tools: species::SAPIENTS
+                .iter()
+                .chain(species::ANIMALS.iter())
+                .map(|&s| {
+                    let d = species::def(s);
+                    tool(d.plural, d.description, Action::Power(Power::Spawn(s)), Icon::Species(s))
+                })
+                .collect(),
+        },
+        Category {
+            name: "Catástrofes",
+            tools: vec![
+                tool("Fuego", "Prende fuego a la vegetación y a los edificios.", Action::Power(Power::Fire), Icon::Sprite(i.fire)),
+                tool("Rayo", "Un relámpago que fulmina y provoca incendios.", Action::Power(Power::Lightning), Icon::Sprite(i.lightning)),
+                tool("Meteorito", "Abre un cráter y arrasa todo a su alrededor.", Action::Power(Power::Meteor), Icon::Sprite(i.meteor)),
+                tool("Terremoto", "Sacude la tierra, deforma el relieve y daña edificios.", Action::Power(Power::Earthquake), Icon::Sprite(i.quake)),
+            ],
+        },
+        Category {
+            name: "Reinos",
+            tools: vec![
+                tool(
+                    "Discordia",
+                    "Haz clic en una ciudad: su reino declara la guerra al vecino más cercano.",
+                    Action::War,
+                    Icon::Sprite(i.war),
+                ),
+                tool("Tratado de paz", "Haz clic en una ciudad: su reino firma la paz con todos sus enemigos.", Action::Peace, Icon::Sprite(i.peace)),
+            ],
+        },
+    ]
+}

@@ -1,0 +1,1192 @@
+//! Settlements, realms, diplomacy and war.
+
+use crate::events::{Event, LogKind};
+use crate::grid::{Grid, ring_point};
+use crate::names;
+use crate::rng::hash2;
+use crate::species::{self, STONEBORN, SpeciesId};
+use crate::terrain::*;
+use crate::unit::*;
+use crate::world::{TICKS_PER_YEAR, World};
+
+pub const KINGDOM_COLORS: usize = 16;
+const CITY_THINK: u64 = 60;
+const KINGDOM_THINK: u64 = 120;
+const SIEGE_TO_CAPTURE: u32 = 600;
+const TIER_POP: [u32; 4] = [0, 8, 22, 45];
+pub const TIER_NAMES: [&str; 4] = ["Campamento", "Aldea", "Pueblo", "Ciudad"];
+const TIER_ARTICLE: [&str; 4] = ["un campamento", "una aldea", "un pueblo", "una ciudad"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BuildingKind {
+    Hall,
+    House,
+}
+
+#[derive(Clone, Debug)]
+pub struct Building {
+    pub id: u32,
+    pub kind: BuildingKind,
+    pub city: u32,
+    pub species: SpeciesId,
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub progress: u16,
+    pub needed: u16,
+    pub hp: i32,
+    pub max_hp: i32,
+}
+
+impl Building {
+    #[inline]
+    pub fn done(&self) -> bool {
+        self.progress >= self.needed
+    }
+
+    pub fn center(&self) -> (i32, i32) {
+        (self.x + self.w / 2, self.y + self.h / 2)
+    }
+
+    pub fn door(&self) -> (i32, i32) {
+        (self.x + self.w / 2, self.y + self.h)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct City {
+    pub id: u32,
+    pub name: String,
+    pub kingdom: u32,
+    pub species: SpeciesId,
+    /// Centre tile of the town hall.
+    pub cx: i32,
+    pub cy: i32,
+    pub hall: u32,
+    pub buildings: Vec<u32>,
+    pub food: i32,
+    pub wood: i32,
+    pub stone: i32,
+    pub pop: u32,
+    pub adults: u32,
+    pub housing: u32,
+    pub tiles: u32,
+    pub farms: u32,
+    pub sites: u32,
+    pub jobs: [u32; JOB_COUNT],
+    pub tier: u8,
+    pub founded: u64,
+    pub next_think: u64,
+    pub siege: u32,
+    pub siege_by: Option<u32>,
+    pub last_siege: u64,
+    /// No room left for new houses: claim more land.
+    pub cramped: bool,
+    /// Consecutive reviews with nobody living here.
+    pub empty_reviews: u8,
+}
+
+impl City {
+    pub fn tier_name(&self) -> &'static str {
+        TIER_NAMES[self.tier as usize]
+    }
+
+    /// How far the city may claim land.
+    pub fn radius(&self) -> i32 {
+        [6, 8, 11, 14][self.tier as usize]
+    }
+
+    /// Capture progress in 0..=1.
+    pub fn siege_progress(&self) -> f32 {
+        self.siege as f32 / SIEGE_TO_CAPTURE as f32
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Kingdom {
+    pub id: u32,
+    pub name: String,
+    pub species: SpeciesId,
+    pub color: u8,
+    pub capital: Option<u32>,
+    pub king: Option<UnitId>,
+    pub founded: u64,
+    pub next_think: u64,
+    pub pop: u32,
+    pub army: u32,
+    pub cities: u32,
+    /// Enemy city the armies are marching on.
+    pub target: Option<u32>,
+}
+
+#[derive(Clone, Debug)]
+pub struct War {
+    pub a: u32,
+    pub b: u32,
+    pub since: u64,
+}
+
+pub fn update(w: &mut World) {
+    if w.tick % 30 == 0 {
+        census(w);
+    }
+    let now = w.tick;
+    for cid in 0..w.cities.len() {
+        if matches!(&w.cities[cid], Some(c) if c.next_think <= now) {
+            city_think(w, cid as u32);
+        }
+    }
+    for kid in 0..w.kingdoms.len() {
+        if matches!(&w.kingdoms[kid], Some(k) if k.next_think <= now) {
+            kingdom_think(w, kid as u32);
+        }
+    }
+}
+
+/// Recounts populations, jobs and armies.
+pub fn census(w: &mut World) {
+    let World { units, cities, kingdoms, census, .. } = w;
+    census.species = [0; species::COUNT];
+    census.city_members.resize_with(cities.len(), Vec::new);
+    for m in census.city_members.iter_mut() {
+        m.clear();
+    }
+    for c in cities.iter_mut().flatten() {
+        c.pop = 0;
+        c.adults = 0;
+        c.jobs = [0; JOB_COUNT];
+    }
+    for k in kingdoms.iter_mut().flatten() {
+        k.pop = 0;
+        k.army = 0;
+        k.cities = 0;
+    }
+    for u in units.iter() {
+        census.species[u.species as usize] += 1;
+        let Some(cid) = u.city else { continue };
+        let Some(Some(c)) = cities.get_mut(cid as usize) else { continue };
+        c.pop += 1;
+        if u.is_adult() {
+            c.adults += 1;
+            c.jobs[u.job as usize] += 1;
+        }
+        census.city_members[cid as usize].push(u.id.idx);
+    }
+    for c in cities.iter().flatten() {
+        if let Some(Some(k)) = kingdoms.get_mut(c.kingdom as usize) {
+            k.pop += c.pop;
+            k.army += c.jobs[Job::Warrior as usize];
+            k.cities += 1;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- cities
+
+fn city_think(w: &mut World, cid: u32) {
+    let now = w.tick;
+    let hall = {
+        let c = w.cities[cid as usize].as_mut().unwrap();
+        c.next_think = now + CITY_THINK;
+        c.hall
+    };
+    if w.building(hall).is_none() {
+        destroy_city(w, cid);
+        return;
+    }
+    // A town nobody lives in falls into ruin.
+    let deserted = {
+        let c = w.city_mut(cid).unwrap();
+        c.empty_reviews = if c.pop == 0 { c.empty_reviews.saturating_add(1) } else { 0 };
+        c.empty_reviews >= 4
+    };
+    if deserted {
+        destroy_city(w, cid);
+        return;
+    }
+    if let Some(c) = w.city_mut(cid) {
+        // Storehouses are finite: surplus spoils.
+        c.food = c.food.min(40 + c.pop as i32 * 6);
+        c.wood = c.wood.min(150 + c.pop as i32 * 4);
+        c.stone = c.stone.min(150 + c.pop as i32 * 4);
+    }
+    refresh_buildings(w, cid);
+    survey_land(w, cid);
+    update_tier(w, cid);
+    grow_territory(w, cid);
+    assign_jobs(w, cid);
+    plan_construction(w, cid);
+    plan_farms(w, cid);
+    births(w, cid);
+    expansion(w, cid);
+    if let Some(c) = w.city_mut(cid) {
+        if now.saturating_sub(c.last_siege) > 120 {
+            c.siege = c.siege.saturating_sub(60);
+            if c.siege == 0 {
+                c.siege_by = None;
+            }
+        }
+    }
+}
+
+fn refresh_buildings(w: &mut World, cid: u32) {
+    let World { cities, buildings, .. } = w;
+    let Some(c) = cities[cid as usize].as_mut() else { return };
+    c.buildings.retain(|&b| matches!(buildings.get(b as usize), Some(Some(_))));
+    let (mut housing, mut sites) = (0, 0);
+    for &b in &c.buildings {
+        let Some(b) = buildings[b as usize].as_mut() else { continue };
+        if b.done() {
+            housing += match b.kind {
+                BuildingKind::Hall => 6 + 2 * c.tier as u32,
+                BuildingKind::House => 4,
+            };
+            if b.hp < b.max_hp {
+                b.hp = (b.hp + 4).min(b.max_hp);
+            }
+        } else {
+            sites += 1;
+        }
+    }
+    c.housing = housing;
+    c.sites = sites;
+}
+
+fn survey_land(w: &mut World, cid: u32) {
+    let Some((cx, cy, orchards)) = w.city(cid).map(|c| (c.cx, c.cy, species::def(c.species).orchards)) else { return };
+    let me = cid + 1;
+    let g = &w.grid;
+    let (mut tiles, mut farms) = (0, 0);
+    for y in (cy - 16).max(0)..=(cy + 16).min(g.h - 1) {
+        for x in (cx - 16).max(0)..=(cx + 16).min(g.w - 1) {
+            let i = g.idx(x, y);
+            if g.owner[i] == me {
+                tiles += 1;
+                if g.surface[i] == Surface::Farmland || (orchards && g.flora[i] == Flora::Bush) {
+                    farms += 1;
+                }
+            }
+        }
+    }
+    let c = w.city_mut(cid).unwrap();
+    c.tiles = tiles;
+    c.farms = farms;
+}
+
+fn update_tier(w: &mut World, cid: u32) {
+    let c = w.cities[cid as usize].as_mut().unwrap();
+    let tier = TIER_POP.iter().rposition(|&p| c.pop >= p).unwrap_or(0) as u8;
+    if tier > c.tier {
+        c.tier = tier;
+        let text = format!("{} crece: ahora es {}", c.name, TIER_ARTICLE[tier as usize]);
+        let (x, y) = (c.cx, c.cy);
+        w.log(LogKind::Info, text, x, y);
+    } else if c.tier > 0 && c.pop * 10 < TIER_POP[c.tier as usize] * 6 {
+        c.tier -= 1;
+    }
+}
+
+fn grow_territory(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let r = c.radius();
+    let cap = ((2 * r + 1) * (2 * r + 1)) as u32 * 3 / 4;
+    let target = (40 + c.pop * 5 + c.tier as u32 * 20 + if c.cramped { 30 } else { 0 }).min(cap);
+    if c.tiles >= target {
+        return;
+    }
+    let (cx, cy, me) = (c.cx, c.cy, cid + 1);
+    let g = &w.grid;
+    let mut cands: Vec<(i32, usize)> = Vec::new();
+    for y in (cy - r).max(0)..=(cy + r).min(g.h - 1) {
+        for x in (cx - r).max(0)..=(cx + r).min(g.w - 1) {
+            let i = g.idx(x, y);
+            if g.owner[i] != 0 || g.terrain_i(i) == Terrain::Deep {
+                continue;
+            }
+            let d2 = (x - cx).pow(2) + (y - cy).pow(2);
+            if d2 > r * r {
+                continue;
+            }
+            let adjacent = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .iter()
+                .any(|&(dx, dy)| g.in_bounds(x + dx, y + dy) && g.owner[g.idx(x + dx, y + dy)] == me);
+            if adjacent {
+                cands.push((d2 * 8 + (hash2(x, y, me) % 8) as i32, i));
+            }
+        }
+    }
+    cands.sort_unstable();
+    let n = ((target - c.tiles) as usize).min(4).min(cands.len());
+    for &(_, i) in cands.iter().take(n) {
+        w.grid.owner[i] = me;
+        w.grid.mark_dirty_i(i);
+    }
+    w.city_mut(cid).unwrap().tiles += n as u32;
+}
+
+fn assign_jobs(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let def = species::def(c.species);
+    let adults = c.adults as f32;
+    let at_war = w.wars_of(c.kingdom) > 0;
+    let food_pc = c.food as f32 / c.pop.max(1) as f32;
+    let pressure = if food_pc < 1.0 {
+        1.5
+    } else if food_pc < 3.0 {
+        1.15
+    } else if food_pc < 6.0 {
+        0.85
+    } else {
+        0.5
+    };
+    let share = |s: f32| (adults * s).round() as u32;
+    let mut want = [0u32; JOB_COUNT];
+    want[Job::Warrior as usize] = if c.adults >= 4 { share(if at_war { 0.35 } else { 0.12 }).max(1) } else { 0 };
+    want[Job::Builder as usize] = (c.sites * 2).min(3).min(c.adults / 3 + 1);
+    if def.farms {
+        want[Job::Farmer as usize] = share(0.28 * pressure).max(1);
+        want[Job::Gatherer as usize] = share(0.08 * pressure);
+    } else {
+        want[Job::Gatherer as usize] = share(0.42 * pressure).max(1);
+    }
+    want[Job::Woodcutter as usize] = if c.wood < 40 {
+        share(0.2).max(1)
+    } else if c.wood < 100 {
+        share(0.08)
+    } else {
+        0
+    };
+    want[Job::Miner as usize] = if def.house_stone > 0 {
+        if c.stone < 60 {
+            share(0.18).max(1)
+        } else if c.stone < 150 {
+            share(0.08)
+        } else {
+            0
+        }
+    } else if c.stone < 20 {
+        share(0.05)
+    } else {
+        0
+    };
+    let members = w.census.city_members.get(cid as usize).cloned().unwrap_or_default();
+
+    let mut have = [0u32; JOB_COUNT];
+    for &idx in &members {
+        if let Some(u) = w.units.get_idx(idx) {
+            if u.city == Some(cid) && u.is_adult() {
+                have[u.job as usize] += 1;
+            }
+        }
+    }
+    for &idx in &members {
+        let Some(u) = w.units.get_idx_mut(idx) else { continue };
+        if u.city != Some(cid) || !u.is_adult() {
+            continue;
+        }
+        let j = u.job as usize;
+        if u.job != Job::None && have[j] <= want[j] {
+            continue;
+        }
+        let mut best = None;
+        let mut best_gap = 0i32;
+        for (k, (&wk, &hk)) in want.iter().zip(have.iter()).enumerate().skip(1) {
+            let gap = wk as i32 - hk as i32;
+            if gap > best_gap {
+                best_gap = gap;
+                best = Some(k);
+            }
+        }
+        if best.is_none() && u.job == Job::None {
+            best = (1..JOB_COUNT).max_by_key(|&k| want[k]);
+        }
+        if let Some(k) = best {
+            have[j] -= 1;
+            have[k] += 1;
+            u.job = Job::ALL[k];
+        }
+    }
+}
+
+fn plan_construction(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let def = species::def(c.species);
+    let max_sites = 1 + c.pop / 20;
+    if c.sites >= max_sites || c.pop + 3 < c.housing || c.wood < def.house_wood || c.stone < def.house_stone {
+        return;
+    }
+    let Some((x, y)) = find_site(w, cid, 2, 2, true) else {
+        w.city_mut(cid).unwrap().cramped = true;
+        return;
+    };
+    let c = w.city_mut(cid).unwrap();
+    c.cramped = false;
+    c.wood -= def.house_wood;
+    c.stone -= def.house_stone;
+    c.sites += 1;
+    place_building(w, cid, BuildingKind::House, x, y, 2, 2, 70);
+}
+
+fn find_site(w: &mut World, cid: u32, bw: i32, bh: i32, hills: bool) -> Option<(i32, i32)> {
+    let (cx, cy, r) = {
+        let c = w.city(cid)?;
+        (c.cx, c.cy, c.radius())
+    };
+    let me = cid + 1;
+    let mut found: Vec<(i32, i32)> = Vec::new();
+    for ring in 2..=r {
+        for k in 0..8 * ring {
+            let (dx, dy) = ring_point(ring, k);
+            let (x, y) = (cx + dx, cy + dy);
+            if footprint_ok(&w.grid, x, y, bw, bh, hills, Some(me)) {
+                found.push((x, y));
+            }
+        }
+        if found.len() >= 4 {
+            break;
+        }
+    }
+    if found.is_empty() {
+        return None;
+    }
+    let k = w.rng.below(found.len() as u32) as usize;
+    Some(found[k])
+}
+
+/// Can a `bw`x`bh` building stand with its top-left at (x, y)? Buildings
+/// keep a one-tile gap between them so that streets stay open.
+pub fn footprint_ok(g: &Grid, x: i32, y: i32, bw: i32, bh: i32, hills: bool, owner: Option<u32>) -> bool {
+    for yy in y - 1..=y + bh {
+        for xx in x - 1..=x + bw {
+            if !g.in_bounds(xx, yy) {
+                return false;
+            }
+            let i = g.idx(xx, yy);
+            let inside = xx >= x && xx < x + bw && yy >= y && yy < y + bh;
+            if inside {
+                if !g.buildable_i(i, hills) || g.owner[i] != owner.unwrap_or(0) {
+                    return false;
+                }
+            } else if g.building[i] != 0 {
+                return false;
+            }
+        }
+    }
+    g.walkable(x + bw / 2, y + bh)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32, y: i32, bw: i32, bh: i32, needed: u16) -> u32 {
+    let id = w.buildings.len() as u32;
+    let species = w.city(cid).map(|c| c.species).unwrap_or(0);
+    for yy in y..y + bh {
+        for xx in x..x + bw {
+            let i = w.grid.idx(xx, yy);
+            w.grid.building[i] = id + 1;
+            w.grid.flora[i] = Flora::None;
+            w.grid.flora_stage[i] = 0;
+            w.grid.mark_dirty(xx, yy);
+        }
+    }
+    let max_hp = match kind {
+        BuildingKind::Hall => 200,
+        BuildingKind::House => 60,
+    };
+    w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
+    if let Some(c) = w.city_mut(cid) {
+        c.buildings.push(id);
+    }
+    id
+}
+
+fn plan_farms(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let def = species::def(c.species);
+    if def.orchards {
+        plan_orchards(w, cid);
+        return;
+    }
+    if !def.farms {
+        return;
+    }
+    let want = c.pop / 2 + 2;
+    if c.farms >= want {
+        return;
+    }
+    let (cx, cy, r, me) = (c.cx, c.cy, c.radius(), cid + 1);
+    let terraces = c.species == STONEBORN;
+    let missing = (want - c.farms) as usize;
+    let g = &w.grid;
+    let mut cands: Vec<(i32, usize)> = Vec::new();
+    for y in (cy - r).max(0)..=(cy + r).min(g.h - 1) {
+        for x in (cx - r).max(0)..=(cx + r).min(g.w - 1) {
+            let i = g.idx(x, y);
+            if g.owner[i] != me
+                || g.surface[i] != Surface::Natural
+                || g.building[i] != 0
+                || g.fire[i] != 0
+                || !(g.terrain_i(i) == Terrain::Land || (terraces && g.terrain_i(i) == Terrain::Hills))
+                || g.flora[i] == Flora::Tree
+            {
+                continue;
+            }
+            let d2 = (x - cx).pow(2) + (y - cy).pow(2);
+            if d2 < 20 || (y > 0 && g.building[g.idx(x, y - 1)] != 0) {
+                continue;
+            }
+            let adj = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .iter()
+                .filter(|&&(dx, dy)| g.in_bounds(x + dx, y + dy) && g.surface[g.idx(x + dx, y + dy)] == Surface::Farmland)
+                .count() as i32;
+            cands.push((d2 - 12 * adj, i));
+        }
+    }
+    cands.sort_unstable();
+    for &(_, i) in cands.iter().take(missing.min(2)) {
+        let g = &mut w.grid;
+        g.surface[i] = Surface::Farmland;
+        g.surface_timer[i] = 0;
+        g.flora[i] = Flora::None;
+        g.flora_stage[i] = 0;
+        g.mark_dirty_i(i);
+    }
+}
+
+/// Forest folk tend berry bushes instead of ploughing fields.
+fn plan_orchards(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let want = c.pop * 2 / 3 + 3;
+    if c.farms >= want {
+        return;
+    }
+    let (cx, cy, r, me) = (c.cx, c.cy, c.radius(), cid + 1);
+    let g = &w.grid;
+    let mut cands: Vec<(i32, usize)> = Vec::new();
+    for y in (cy - r).max(0)..=(cy + r).min(g.h - 1) {
+        for x in (cx - r).max(0)..=(cx + r).min(g.w - 1) {
+            let i = g.idx(x, y);
+            let d2 = (x - cx).pow(2) + (y - cy).pow(2);
+            if g.owner[i] == me
+                && g.surface[i] == Surface::Natural
+                && g.building[i] == 0
+                && matches!(g.flora[i], Flora::None | Flora::Grass)
+                && matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills)
+                && d2 >= 9
+                && !(y > 0 && g.building[g.idx(x, y - 1)] != 0)
+            {
+                cands.push((d2 + (hash2(x, y, me) % 6) as i32, i));
+            }
+        }
+    }
+    cands.sort_unstable();
+    for &(_, i) in cands.iter().take(((want - c.farms) as usize).min(2)) {
+        let g = &mut w.grid;
+        g.flora[i] = Flora::Bush;
+        g.flora_stage[i] = 1;
+        g.mark_dirty_i(i);
+    }
+}
+
+fn births(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let ok = c.pop < c.housing && c.food >= 3 + c.pop as i32 / 4 && c.adults >= 2 && !c.buildings.is_empty();
+    let (species, kingdom, cx, cy) = (c.species, c.kingdom, c.cx, c.cy);
+    let homes = c.buildings.clone();
+    if !ok || !w.rng.chance(species::def(species).breed) {
+        return;
+    }
+    let b = homes[w.rng.below(homes.len() as u32) as usize];
+    let (x, y) = w.building(b).filter(|b| b.done()).map(|b| b.door()).unwrap_or((cx, cy + 2));
+    if let Some(id) = w.spawn_unit(species, x, y, 0.0) {
+        let u = w.units.get_mut(id).unwrap();
+        u.city = Some(cid);
+        u.kingdom = Some(kingdom);
+        let (ux, uy) = (u.x, u.y);
+        let c = w.city_mut(cid).unwrap();
+        c.food -= 2;
+        c.pop += 1;
+        w.push_event(Event::Born { x: ux, y: uy });
+    }
+}
+
+fn expansion(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let kcities = w.kingdom(c.kingdom).map(|k| k.cities).unwrap_or(1);
+    let eligible = c.pop >= 16 + 8 * kcities && c.food >= 12 && c.adults >= 10;
+    let (cx, cy, species, name) = (c.cx, c.cy, c.species, c.name.clone());
+    if !eligible || !w.rng.chance(0.06) {
+        return;
+    }
+    let region = w.grid.region[w.grid.idx(cx, cy)];
+    let mut site = None;
+    for _ in 0..50 {
+        let ang = w.rng.f32() * std::f32::consts::TAU;
+        let dist = w.rng.range_f32(14.0, 36.0);
+        let x = cx + (ang.cos() * dist) as i32;
+        let y = cy + (ang.sin() * dist) as i32;
+        if !w.grid.in_bounds(x, y) || w.grid.region[w.grid.idx(x, y)] != region {
+            continue;
+        }
+        if site_ok(w, x, y, species) {
+            site = Some((x, y));
+            break;
+        }
+    }
+    let Some((sx, sy)) = site else { return };
+    let members = w.census.city_members.get(cid as usize).cloned().unwrap_or_default();
+    let mut chosen = 0;
+    for idx in members {
+        if chosen >= 4 {
+            break;
+        }
+        let Some(u) = w.units.get_idx_mut(idx) else { continue };
+        if u.city != Some(cid) || !u.is_adult() || u.is_king() || u.job == Job::Warrior {
+            continue;
+        }
+        u.city = None;
+        u.job = Job::None;
+        u.flags |= FLAG_SETTLER;
+        u.settle = Some((sx, sy));
+        u.task = Task::Idle;
+        u.carry = None;
+        u.path.clear();
+        chosen += 1;
+    }
+    if chosen > 0 {
+        w.city_mut(cid).unwrap().food -= 8;
+        w.log(LogKind::Info, format!("Colonos de {name} parten hacia nuevas tierras"), sx, sy);
+    }
+}
+
+/// Is (x, y) a good spot for a new town hall?
+pub fn site_ok(w: &World, x: i32, y: i32, species: SpeciesId) -> bool {
+    let g = &w.grid;
+    let _ = species;
+    if !footprint_ok(g, x - 1, y - 1, 3, 3, true, None) {
+        return false;
+    }
+    for yy in y - 5..=y + 5 {
+        for xx in x - 5..=x + 5 {
+            if g.in_bounds(xx, yy) && g.owner[g.idx(xx, yy)] != 0 {
+                return false;
+            }
+        }
+    }
+    if g.count_around(x, y, 5, |i| g.walkable_i(i)) < 70 {
+        return false;
+    }
+    !w.cities.iter().flatten().any(|c| (c.cx - x).pow(2) + (c.cy - y).pow(2) < 144)
+}
+
+pub fn find_site_near(w: &World, x: i32, y: i32, r: i32, species: SpeciesId) -> Option<(i32, i32)> {
+    for ring in 1..=r {
+        for k in 0..8 * ring {
+            let (dx, dy) = ring_point(ring, k);
+            if site_ok(w, x + dx, y + dy, species) {
+                return Some((x + dx, y + dy));
+            }
+        }
+    }
+    None
+}
+
+/// Founds a settlement at (x, y). Without a realm the founder starts a new one and is crowned.
+pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Option<u32>) -> Option<u32> {
+    if !site_ok(w, x, y, founder.species) {
+        return None;
+    }
+    let cid = w.cities.len() as u32;
+    let species = founder.species;
+    let name = unique_city_name(w, species);
+    let existing = kingdom.filter(|&k| w.kingdom(k).is_some());
+    let kid = match existing {
+        Some(k) => k,
+        None => {
+            let kid = create_kingdom(w, species, &name);
+            founder.flags |= FLAG_KING;
+            w.kingdom_mut(kid).unwrap().king = Some(founder.id);
+            kid
+        }
+    };
+    let now = w.tick;
+    w.cities.push(Some(City {
+        id: cid,
+        name: name.clone(),
+        kingdom: kid,
+        species,
+        cx: x,
+        cy: y,
+        hall: 0,
+        buildings: Vec::new(),
+        food: 12,
+        wood: 12,
+        stone: if species == STONEBORN { 10 } else { 0 },
+        pop: 1,
+        adults: 1,
+        housing: 4,
+        tiles: 0,
+        farms: 0,
+        sites: 0,
+        jobs: [0; JOB_COUNT],
+        tier: 0,
+        founded: now,
+        next_think: now + 5 + (cid as u64 * 7) % CITY_THINK,
+        siege: 0,
+        siege_by: None,
+        last_siege: 0,
+        cramped: false,
+        empty_reviews: 0,
+    }));
+    w.census.city_members.push(Vec::new());
+    let hall = place_building(w, cid, BuildingKind::Hall, x - 1, y - 1, 3, 3, 0);
+    let me = cid + 1;
+    let mut tiles = 0;
+    for yy in y - 3..=y + 3 {
+        for xx in x - 3..=x + 3 {
+            if !w.grid.in_bounds(xx, yy) || (xx - x).pow(2) + (yy - y).pow(2) > 10 {
+                continue;
+            }
+            let i = w.grid.idx(xx, yy);
+            if w.grid.owner[i] == 0 && w.grid.terrain_i(i) != Terrain::Deep {
+                w.grid.owner[i] = me;
+                w.grid.mark_dirty(xx, yy);
+                tiles += 1;
+            }
+        }
+    }
+    let c = w.city_mut(cid).unwrap();
+    c.hall = hall;
+    c.tiles = tiles;
+    founder.city = Some(cid);
+    founder.kingdom = Some(kid);
+    founder.job = Job::None;
+    founder.flags &= !FLAG_SETTLER;
+    founder.settle = None;
+    let k = w.kingdom_mut(kid).unwrap();
+    if k.capital.is_none() {
+        k.capital = Some(cid);
+    }
+    let realm = k.name.clone();
+    let text = if existing.is_some() {
+        format!("{realm} funda {name}")
+    } else {
+        format!("{} funda {name} y nace {realm}", founder.name)
+    };
+    w.log(LogKind::Civ, text, x, y);
+    Some(cid)
+}
+
+fn unique_city_name(w: &mut World, species: SpeciesId) -> String {
+    let mut name = names::city_name(&mut w.rng, species);
+    for _ in 0..12 {
+        if !w.cities.iter().flatten().any(|c| c.name == name) {
+            return name;
+        }
+        name = names::city_name(&mut w.rng, species);
+    }
+    format!("Nueva {name}")
+}
+
+/// Creates a realm without a ruler; callers crown someone.
+fn create_kingdom(w: &mut World, species: SpeciesId, city: &str) -> u32 {
+    let kid = w.kingdoms.len() as u32;
+    let name = names::kingdom_name(&mut w.rng, species, city);
+    let mut used = [0u32; KINGDOM_COLORS];
+    for k in w.kingdoms.iter().flatten() {
+        used[k.color as usize] += 1;
+    }
+    let min = *used.iter().min().unwrap();
+    let options: Vec<u8> = (0..KINGDOM_COLORS as u8).filter(|&c| used[c as usize] == min).collect();
+    let color = *w.rng.pick(&options);
+    let now = w.tick;
+    w.kingdoms.push(Some(Kingdom {
+        id: kid,
+        name,
+        species,
+        color,
+        capital: None,
+        king: None,
+        founded: now,
+        next_think: now + 30 + (kid as u64 * 13) % KINGDOM_THINK,
+        pop: 1,
+        army: 0,
+        cities: 1,
+        target: None,
+    }));
+    kid
+}
+
+pub fn join_city(w: &World, u: &mut Unit, cid: u32) {
+    if let Some(c) = w.city(cid) {
+        u.city = Some(cid);
+        u.kingdom = Some(c.kingdom);
+        u.job = Job::None;
+        u.flags &= !FLAG_SETTLER;
+        u.settle = None;
+    }
+}
+
+fn remove_building(w: &mut World, bid: u32) {
+    let Some(b) = w.buildings.get_mut(bid as usize).and_then(|b| b.take()) else { return };
+    for yy in b.y..b.y + b.h {
+        for xx in b.x..b.x + b.w {
+            let i = w.grid.idx(xx, yy);
+            if w.grid.building[i] == bid + 1 {
+                w.grid.building[i] = 0;
+                w.grid.mark_dirty(xx, yy);
+            }
+        }
+    }
+    let (cx, cy) = b.center();
+    w.push_event(Event::BuildingLost { x: cx as f32 + 0.5, y: cy as f32 + 0.5 });
+}
+
+/// Destroys a building outright; losing the town hall means losing the city.
+pub fn destroy_building(w: &mut World, bid: u32) {
+    let Some((kind, city)) = w.building(bid).map(|b| (b.kind, b.city)) else { return };
+    if kind == BuildingKind::Hall {
+        destroy_city(w, city);
+    } else {
+        remove_building(w, bid);
+    }
+}
+
+/// Fire and battle damage. Town halls are left as smouldering ruins (1 hp)
+/// and get repaired; houses collapse.
+pub fn damage_building(w: &mut World, bid: u32, dmg: i32) {
+    let Some(b) = w.buildings.get_mut(bid as usize).and_then(|b| b.as_mut()) else { return };
+    b.hp -= dmg;
+    if b.hp > 0 {
+        return;
+    }
+    if b.kind == BuildingKind::Hall {
+        b.hp = 1;
+    } else {
+        remove_building(w, bid);
+    }
+}
+
+pub fn destroy_city(w: &mut World, cid: u32) {
+    let Some(c) = w.cities.get_mut(cid as usize).and_then(|c| c.take()) else { return };
+    for &b in &c.buildings {
+        remove_building(w, b);
+    }
+    let me = cid + 1;
+    for y in (c.cy - 16).max(0)..=(c.cy + 16).min(w.grid.h - 1) {
+        for x in (c.cx - 16).max(0)..=(c.cx + 16).min(w.grid.w - 1) {
+            let i = w.grid.idx(x, y);
+            if w.grid.owner[i] == me {
+                w.grid.owner[i] = 0;
+                w.grid.mark_dirty(x, y);
+            }
+        }
+    }
+    for u in w.units.iter_mut() {
+        if u.city == Some(cid) {
+            u.city = None;
+            u.job = Job::None;
+        }
+    }
+    if let Some(k) = w.kingdom_mut(c.kingdom) {
+        if k.capital == Some(cid) {
+            k.capital = None;
+        }
+    }
+    w.log(LogKind::Disaster, format!("{} ha quedado en ruinas", c.name), c.cx, c.cy);
+}
+
+// ---------------------------------------------------------------- realms
+
+fn kingdom_think(w: &mut World, kid: u32) {
+    let now = w.tick;
+    let cities: Vec<u32> = w.cities.iter().flatten().filter(|c| c.kingdom == kid).map(|c| c.id).collect();
+    {
+        let k = w.kingdoms[kid as usize].as_mut().unwrap();
+        k.next_think = now + KINGDOM_THINK;
+        k.cities = cities.len() as u32;
+    }
+    if cities.is_empty() {
+        dissolve_kingdom(w, kid);
+        return;
+    }
+    let capital_ok = w.kingdom(kid).unwrap().capital.is_some_and(|c| cities.contains(&c));
+    if !capital_ok {
+        let best = cities.iter().copied().max_by_key(|&c| w.city(c).map(|c| c.pop).unwrap_or(0));
+        w.kingdom_mut(kid).unwrap().capital = best;
+    }
+    let king = w.kingdom(kid).unwrap().king;
+    let king_ok = king.and_then(|id| w.units.get(id)).is_some_and(|u| u.kingdom == Some(kid));
+    if !king_ok {
+        if let Some(old) = king.and_then(|id| w.units.get_mut(id)) {
+            old.flags &= !FLAG_KING;
+        }
+        crown(w, kid);
+    }
+    if rebellions(w, kid, &cities) {
+        return;
+    }
+    diplomacy(w, kid);
+    choose_target(w, kid);
+}
+
+/// Large realms risk losing provinces, especially conquered foreign ones.
+/// Keeps any single realm from swallowing the whole world.
+fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
+    if cities.len() < 4 {
+        return false;
+    }
+    let Some(k) = w.kingdom(kid) else { return false };
+    let (capital, ksp) = (k.capital, k.species);
+    for &cid in cities {
+        let Some(c) = w.city(cid) else { continue };
+        if Some(cid) == capital || c.pop < 8 {
+            continue;
+        }
+        let foreign = c.species != ksp;
+        let p = 0.004 * (cities.len() as f32 - 3.0) * if foreign { 3.0 } else { 1.0 };
+        if w.rng.chance(p) {
+            rebel(w, cid, kid);
+            return true;
+        }
+    }
+    false
+}
+
+fn rebel(w: &mut World, cid: u32, old_k: u32) {
+    let Some((species, name, cx, cy)) = w.city(cid).map(|c| (c.species, c.name.clone(), c.cx, c.cy)) else { return };
+    let new_k = create_kingdom(w, species, &name);
+    w.city_mut(cid).unwrap().kingdom = new_k;
+    w.kingdom_mut(new_k).unwrap().capital = Some(cid);
+    for u in w.units.iter_mut() {
+        if u.city == Some(cid) {
+            u.kingdom = Some(new_k);
+            u.flags &= !FLAG_KING;
+        }
+    }
+    crown(w, new_k);
+    mark_territory_dirty(w, cid);
+    let old_name = w.kingdom(old_k).map(|k| k.name.clone()).unwrap_or_default();
+    let new_name = w.kingdom(new_k).map(|k| k.name.clone()).unwrap_or_default();
+    w.log(LogKind::War, format!("{name} se rebela contra {old_name} y proclama {new_name}"), cx, cy);
+    declare_war(w, old_k, new_k);
+}
+
+fn mark_territory_dirty(w: &mut World, cid: u32) {
+    let Some((cx, cy)) = w.city(cid).map(|c| (c.cx, c.cy)) else { return };
+    let me = cid + 1;
+    for y in (cy - 16).max(0)..=(cy + 16).min(w.grid.h - 1) {
+        for x in (cx - 16).max(0)..=(cx + 16).min(w.grid.w - 1) {
+            if w.grid.owner[w.grid.idx(x, y)] == me {
+                w.grid.mark_dirty(x, y);
+            }
+        }
+    }
+}
+
+fn crown(w: &mut World, kid: u32) {
+    let capital = w.kingdom(kid).and_then(|k| k.capital);
+    let mut best: Option<(u32, (bool, u16, u32))> = None;
+    for u in w.units.iter() {
+        if u.kingdom != Some(kid) || !u.is_adult() || u.flags & FLAG_SETTLER != 0 {
+            continue;
+        }
+        // Prefer heirs from the capital, then proven fighters with years ahead of them.
+        let score = (u.city == capital, u.kills.min(5), u.lifespan.saturating_sub(u.age));
+        if best.as_ref().is_none_or(|b| score > b.1) {
+            best = Some((u.id.idx, score));
+        }
+    }
+    let Some((idx, _)) = best else {
+        w.kingdom_mut(kid).unwrap().king = None;
+        return;
+    };
+    let u = w.units.get_idx_mut(idx).unwrap();
+    u.flags |= FLAG_KING;
+    let (id, name, (x, y)) = (u.id, u.name.clone(), u.tile());
+    let k = w.kingdom_mut(kid).unwrap();
+    k.king = Some(id);
+    let text = format!("{name} es coronado en {}", k.name);
+    w.log(LogKind::Info, text, x, y);
+}
+
+fn dissolve_kingdom(w: &mut World, kid: u32) {
+    let Some(k) = w.kingdoms.get_mut(kid as usize).and_then(|k| k.take()) else { return };
+    w.wars.retain(|x| x.a != kid && x.b != kid);
+    for u in w.units.iter_mut() {
+        if u.kingdom == Some(kid) {
+            u.kingdom = None;
+            u.flags &= !FLAG_KING;
+        }
+    }
+    w.log(LogKind::War, format!("{} ha caído", k.name), 0, 0);
+}
+
+fn capital_pos(w: &World, kid: u32) -> Option<(i32, i32)> {
+    let c = w.kingdom(kid)?.capital?;
+    w.city(c).map(|c| (c.cx, c.cy))
+}
+
+fn closest_cities(w: &World, a: u32, b: u32) -> f32 {
+    let mut best = f32::MAX;
+    for ca in w.cities.iter().flatten().filter(|c| c.kingdom == a) {
+        for cb in w.cities.iter().flatten().filter(|c| c.kingdom == b) {
+            let d = (((ca.cx - cb.cx).pow(2) + (ca.cy - cb.cy).pow(2)) as f32).sqrt();
+            best = best.min(d);
+        }
+    }
+    best
+}
+
+fn diplomacy(w: &mut World, kid: u32) {
+    let now = w.tick;
+    let Some(k) = w.kingdom(kid) else { return };
+    let (my_species, my_army, my_pop) = (k.species, k.army, k.pop);
+    let aggression = species::def(my_species).aggression;
+    let others: Vec<(u32, SpeciesId, u32)> =
+        w.kingdoms.iter().flatten().filter(|o| o.id != kid).map(|o| (o.id, o.species, o.army)).collect();
+    for (oid, osp, oarmy) in others {
+        let d = closest_cities(w, kid, oid);
+        if w.at_war(kid, oid) {
+            let since = w.wars.iter().find(|x| (x.a == kid && x.b == oid) || (x.a == oid && x.b == kid)).map_or(now, |x| x.since);
+            let years = (now - since) / TICKS_PER_YEAR;
+            let tired = years >= 4 && w.rng.chance(0.08 + years as f32 * 0.01);
+            let stalemate = my_army == 0 && oarmy == 0 && years >= 1;
+            if tired || stalemate || d > 90.0 {
+                make_peace(w, kid, oid);
+            }
+            continue;
+        }
+        if d > 55.0 || w.wars_of(kid) >= 2 {
+            continue;
+        }
+        let recent_truce = w
+            .truces
+            .iter()
+            .any(|&(a, b, t)| ((a == kid && b == oid) || (a == oid && b == kid)) && now - t < 3 * TICKS_PER_YEAR);
+        if recent_truce {
+            continue;
+        }
+        let mut p = 0.002 + aggression * 0.02;
+        if osp == my_species {
+            p *= 0.35;
+        }
+        if my_army as f32 > oarmy as f32 * 1.2 {
+            p *= 1.6;
+        } else if (my_army as f32) < oarmy as f32 * 0.7 {
+            p *= 0.4;
+        }
+        if d < 30.0 {
+            p *= 1.8;
+        }
+        if my_pop < 10 {
+            p *= 0.2;
+        }
+        if w.rng.chance(p) {
+            declare_war(w, kid, oid);
+        }
+    }
+}
+
+/// Starts a war between two realms (also used by the player's powers).
+pub fn declare_war(w: &mut World, a: u32, b: u32) {
+    if w.at_war(a, b) || w.kingdom(a).is_none() || w.kingdom(b).is_none() {
+        return;
+    }
+    w.wars.push(War { a, b, since: w.tick });
+    let (na, nb) = (w.kingdom(a).unwrap().name.clone(), w.kingdom(b).unwrap().name.clone());
+    let (x, y) = capital_pos(w, b).unwrap_or((0, 0));
+    w.log(LogKind::War, format!("¡Guerra! {na} ataca a {nb}"), x, y);
+}
+
+pub fn make_peace(w: &mut World, a: u32, b: u32) {
+    let before = w.wars.len();
+    w.wars.retain(|x| !((x.a == a && x.b == b) || (x.a == b && x.b == a)));
+    if w.wars.len() == before {
+        return;
+    }
+    w.truces.retain(|&(_, _, t)| w.tick - t < 10 * TICKS_PER_YEAR);
+    w.truces.push((a, b, w.tick));
+    let na = w.kingdom(a).map(|k| k.name.clone()).unwrap_or_default();
+    let nb = w.kingdom(b).map(|k| k.name.clone()).unwrap_or_default();
+    let (x, y) = capital_pos(w, a).unwrap_or((0, 0));
+    w.log(LogKind::Peace, format!("Paz firmada entre {na} y {nb}"), x, y);
+}
+
+fn choose_target(w: &mut World, kid: u32) {
+    let enemies: Vec<u32> =
+        w.wars.iter().filter_map(|x| if x.a == kid { Some(x.b) } else if x.b == kid { Some(x.a) } else { None }).collect();
+    let mut best = None;
+    if let (false, Some((mx, my))) = (enemies.is_empty(), capital_pos(w, kid)) {
+        let home_region = w.grid.region[w.grid.idx(mx, my)];
+        let mut best_d = i32::MAX;
+        for c in w.cities.iter().flatten() {
+            if !enemies.contains(&c.kingdom) || w.grid.region[w.grid.idx(c.cx, c.cy)] != home_region {
+                continue;
+            }
+            let d = (c.cx - mx).pow(2) + (c.cy - my).pow(2);
+            if d < best_d {
+                best_d = d;
+                best = Some(c.id);
+            }
+        }
+    }
+    w.kingdom_mut(kid).unwrap().target = best;
+}
+
+/// Called by besiegers standing at an enemy town hall. Undefended halls
+/// fall after enough pressure.
+pub fn siege_pressure(w: &mut World, cid: u32, attacker: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let (cx, cy, defender) = (c.cx as f32 + 0.5, c.cy as f32 + 0.5, c.kingdom);
+    let mut defended = false;
+    w.spatial.for_each_near(cx, cy, 7.0, |idx| {
+        if let Some(u) = w.units.get_idx(idx) {
+            if u.kingdom == Some(defender) && u.is_adult() && u.dist2(cx, cy) < 49.0 {
+                defended = true;
+            }
+        }
+    });
+    if defended {
+        return;
+    }
+    let now = w.tick;
+    let c = w.city_mut(cid).unwrap();
+    if c.siege_by != Some(attacker) {
+        c.siege = 0;
+        c.siege_by = Some(attacker);
+    }
+    c.siege += 10;
+    c.last_siege = now;
+    if c.siege >= SIEGE_TO_CAPTURE {
+        capture_city(w, cid, attacker);
+    }
+}
+
+fn capture_city(w: &mut World, cid: u32, new_k: u32) {
+    let (old_k, name, cx, cy) = {
+        let c = w.city_mut(cid).unwrap();
+        let old = c.kingdom;
+        c.kingdom = new_k;
+        c.siege = 0;
+        c.siege_by = None;
+        (old, c.name.clone(), c.cx, c.cy)
+    };
+    for u in w.units.iter_mut() {
+        if u.city == Some(cid) {
+            u.kingdom = Some(new_k);
+            u.flags &= !FLAG_KING;
+        }
+    }
+    if let Some(k) = w.kingdom_mut(old_k) {
+        if k.capital == Some(cid) {
+            k.capital = None;
+        }
+    }
+    mark_territory_dirty(w, cid);
+    let winner = w.kingdom(new_k).map(|k| k.name.clone()).unwrap_or_default();
+    w.log(LogKind::War, format!("{winner} conquista {name}"), cx, cy);
+    if !w.cities.iter().flatten().any(|c| c.kingdom == old_k) {
+        dissolve_kingdom(w, old_k);
+    }
+}

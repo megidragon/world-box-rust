@@ -1,0 +1,748 @@
+//! Pixel-art interface: top bar, toolbar, inspector, realm list, chronicle
+//! toasts, city labels and dialogs. Immediate mode: drawn and hit-tested in
+//! the same pass, every frame.
+
+use macroquad::prelude::*;
+use orbis_sim::MapShape;
+use orbis_sim::civ::{BuildingKind, TIER_NAMES};
+use orbis_sim::events::LogKind;
+use orbis_sim::species::{self, Kind};
+use orbis_sim::terrain::Terrain;
+use orbis_sim::unit::{Job, Resource};
+
+use crate::art::Art;
+use crate::game::{Game, SIZES, SPEEDS, Selection};
+use crate::palette::{col, col_a, ui};
+use crate::scene::team_color;
+use crate::text;
+use crate::tools::Icon;
+
+struct Ctx {
+    s: f32,
+    mouse: Vec2,
+    pressed: bool,
+    over: bool,
+}
+
+impl Ctx {
+    fn hit(&self, r: Rect) -> bool {
+        r.contains(self.mouse)
+    }
+
+    fn claim(&mut self, r: Rect) {
+        if self.hit(r) {
+            self.over = true;
+        }
+    }
+}
+
+fn outline(r: Rect, t: f32, c: Color) {
+    draw_rectangle(r.x, r.y, r.w, t, c);
+    draw_rectangle(r.x, r.y + r.h - t, r.w, t, c);
+    draw_rectangle(r.x, r.y, t, r.h, c);
+    draw_rectangle(r.x + r.w - t, r.y, t, r.h, c);
+}
+
+fn panel(r: Rect, s: f32) {
+    draw_rectangle(r.x + s, r.y + s, r.w, r.h, col_a(ui::SHADOW, 0.6));
+    draw_rectangle(r.x, r.y, r.w, r.h, col(ui::BG));
+    outline(r, s, col(ui::BORDER));
+    draw_rectangle(r.x + s, r.y + s, r.w - 2.0 * s, s, col(ui::BG3));
+}
+
+/// Button frame; returns (hovered, clicked).
+fn button(cx: &Ctx, r: Rect, active: bool) -> (bool, bool) {
+    let hovered = cx.hit(r);
+    let bg = if active {
+        ui::BG3
+    } else if hovered {
+        ui::BG2
+    } else {
+        ui::BG
+    };
+    draw_rectangle(r.x, r.y, r.w, r.h, col(bg));
+    let border = if active {
+        ui::ACCENT
+    } else if hovered {
+        ui::HILITE
+    } else {
+        ui::BORDER
+    };
+    outline(r, cx.s, col(border));
+    (hovered, hovered && cx.pressed)
+}
+
+fn text_button(cx: &Ctx, art: &Art, label: &str, x: f32, y: f32, h: f32, active: bool) -> (Rect, bool) {
+    let s = cx.s;
+    let w = text::width(art, label, s) + 8.0 * s;
+    let r = Rect::new(x, y, w, h);
+    let (_, clicked) = button(cx, r, active);
+    let c = if active { col(ui::ACCENT) } else { col(ui::TEXT) };
+    text::draw(art, label, x + 4.0 * s, y + ((h - 7.0 * s) / 2.0).floor(), s, c);
+    (r, clicked)
+}
+
+fn kind_color(k: LogKind) -> u32 {
+    match k {
+        LogKind::War => ui::RED,
+        LogKind::Peace => ui::GREEN,
+        LogKind::Civ => ui::ACCENT,
+        LogKind::Disaster => 0xf08a3a,
+        LogKind::Death => 0x9a94a8,
+        LogKind::Info => ui::BLUE,
+    }
+}
+
+fn terrain_swatch(t: Terrain) -> (u32, u32) {
+    match t {
+        Terrain::Deep => (0x1e4a82, 0x3a6aa6),
+        Terrain::Shallow => (0x4494c0, 0x8ad0e0),
+        Terrain::Sand => (0xe0cf8f, 0xc8b070),
+        Terrain::Land => (0x69a440, 0x4f8a30),
+        Terrain::Hills => (0x7a8a48, 0x5a6a34),
+        Terrain::Mountain => (0x8a8078, 0x625a54),
+        Terrain::Peak => (0xf0f4f7, 0xb0bccc),
+    }
+}
+
+fn draw_icon(game: &Game, icon: Icon, r: Rect, s: f32) {
+    let art = &game.art;
+    match icon {
+        Icon::Sprite(spr) => {
+            let (w, h) = art.size(spr);
+            art.draw(spr, r.x + ((r.w - w * s) / 2.0).floor(), r.y + ((r.h - h * s) / 2.0).floor(), s, false, WHITE);
+        }
+        Icon::Terrain(t) => {
+            let (a, b) = terrain_swatch(t);
+            let (x, y, z) = (r.x + 5.0 * s, r.y + 5.0 * s, r.w - 10.0 * s);
+            draw_rectangle(x, y, z, z, col(a));
+            draw_rectangle(x, y + z - 3.0 * s, z, 3.0 * s, col(b));
+            draw_rectangle(x + 2.0 * s, y + 2.0 * s, 2.0 * s, s, col(0xffffff));
+            outline(Rect::new(x, y, z, z), s, col(ui::SHADOW));
+        }
+        Icon::Species(sp) => {
+            let ua = art.unit(sp);
+            let k = 2.0 * s;
+            let (w, h) = art.size(ua.frames[0]);
+            let (x, y) = (r.x + ((r.w - w * k) / 2.0).floor(), r.y + ((r.h - h * k) / 2.0).floor());
+            art.draw(ua.frames[0], x, y, k, false, WHITE);
+            if let Some(m) = ua.masks[0] {
+                art.draw(m, x, y, k, false, col(ui::ACCENT));
+            }
+        }
+    }
+}
+
+impl Game {
+    pub fn draw_ui(&mut self) {
+        let s = self.ui_scale;
+        let live = self.interactive();
+        let (mx, my) = if live { mouse_position() } else { (-1000.0, -1000.0) };
+        let pressed = live && is_mouse_button_pressed(MouseButton::Left);
+        let mut cx = Ctx { s, mouse: vec2(mx, my), pressed, over: false };
+        self.city_labels(&cx);
+        self.toasts_ui(&mut cx);
+        self.top_bar(&mut cx);
+        self.toolbar(&mut cx);
+        if self.show_kingdoms {
+            self.kingdom_list(&mut cx);
+        }
+        if self.selection != Selection::None {
+            self.inspector(&mut cx);
+        }
+        if self.show_help {
+            self.help(&mut cx);
+        }
+        if self.show_new_world {
+            self.new_world_dialog(&mut cx);
+        }
+        self.mouse_over_ui = cx.over;
+    }
+
+    fn city_labels(&self, cx: &Ctx) {
+        let art = &self.art;
+        let detailed = self.cam.detailed();
+        let ls = if detailed && self.cam.tile_px >= 12.0 { cx.s } else { (cx.s - 1.0).max(1.0) };
+        let (x0, y0, x1, y1) = self.cam.view_tiles(4);
+        for c in self.world.living_cities() {
+            if c.cx < x0 || c.cx > x1 || c.cy < y0 || c.cy > y1 || (!detailed && c.pop < 12 && self.cam.tile_px < 3.0) {
+                continue;
+            }
+            let hall_h = self.world.building(c.hall).filter(|b| b.kind == BuildingKind::Hall).map_or(12.0, |_| match c.tier {
+                0 => 10.0,
+                1 | 2 => 13.0,
+                _ => 13.0,
+            });
+            let (sx, top) = self.cam.world_to_screen(c.cx as f32 + 0.5, (c.cy + 2) as f32);
+            let top = if detailed { top - hall_h * self.cam.tile_px / 4.0 } else { top - 2.0 * self.cam.tile_px };
+            let label = format!("{} {}", c.name, c.pop);
+            let w = text::width(art, &label, ls) + 6.0 * ls;
+            let (x, y) = ((sx - w / 2.0).round(), (top - 12.0 * ls).round());
+            let kc = team_color(&self.world, Some(c.kingdom));
+            draw_rectangle(x + ls, y + ls, w, 10.0 * ls, col_a(ui::SHADOW, 0.6));
+            draw_rectangle(x, y, w, 10.0 * ls, col_a(ui::BG, 0.85));
+            draw_rectangle(x, y, 2.0 * ls, 10.0 * ls, kc);
+            let capital = self.world.kingdom(c.kingdom).is_some_and(|k| k.capital == Some(c.id));
+            let name_c = if capital { col(ui::ACCENT) } else { col(ui::TEXT) };
+            let nw = text::draw(art, &c.name, x + 4.0 * ls, y + 2.0 * ls, ls, name_c);
+            text::draw(art, &c.pop.to_string(), x + 4.0 * ls + nw + 4.0 * ls, y + 2.0 * ls, ls, col(ui::DIM));
+            if c.siege > 0 {
+                let p = c.siege_progress().min(1.0);
+                draw_rectangle(x, y + 10.0 * ls, w, 2.0 * ls, col(ui::SHADOW));
+                draw_rectangle(x, y + 10.0 * ls, w * p, 2.0 * ls, col(ui::RED));
+            }
+        }
+    }
+
+    fn top_bar(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let bar = Rect::new(0.0, 0.0, screen_width(), 16.0 * s);
+        cx.claim(bar);
+        draw_rectangle(bar.x, bar.y, bar.w, bar.h, col(ui::BG));
+        draw_rectangle(0.0, bar.h - s, bar.w, s, col(ui::BORDER));
+        let ty = 5.0 * s;
+        let art = &self.art;
+
+        // right-aligned controls first; the status text gets whatever room is left
+        let h = 12.0 * s;
+        let by = 2.0 * s;
+        let labels: Vec<(String, bool)> = vec![
+            ("?".into(), self.show_help),
+            ("Nuevo".into(), self.show_new_world),
+            ("Fronteras".into(), self.show_territory),
+            ("Reinos".into(), self.show_kingdoms),
+        ];
+        let mut rx = screen_width() - 4.0 * s;
+        let mut clicked: Option<usize> = None;
+        for (i, (label, active)) in labels.iter().enumerate() {
+            let w = text::width(art, label, s) + 8.0 * s;
+            rx -= w;
+            let (_, c) = text_button(cx, art, label, rx, by, h, *active);
+            if c {
+                clicked = Some(i);
+            }
+            rx -= 2.0 * s;
+        }
+        rx -= 6.0 * s;
+        let mut speed_click = None;
+        for i in (0..SPEEDS.len()).rev() {
+            let w = text::width(art, SPEEDS[i].0, s) + 8.0 * s;
+            rx -= w;
+            let (_, c) = text_button(cx, art, SPEEDS[i].0, rx, by, h, !self.paused && self.speed == i);
+            if c {
+                speed_click = Some(i);
+            }
+            rx -= s;
+        }
+        let pause_label = if self.paused { ">" } else { "II" };
+        let w = text::width(art, pause_label, s) + 8.0 * s;
+        rx -= w + s;
+        let (_, pause_click) = text_button(cx, art, pause_label, rx, by, h, self.paused);
+
+        let limit = rx - 8.0 * s;
+        let mut x = 6.0 * s;
+        let put = |x: &mut f32, t: &str, c: Color, gap: f32| {
+            if *x + text::width(art, t, s) <= limit {
+                *x += text::draw(art, t, *x, ty, s, c) + gap;
+                true
+            } else {
+                *x = limit;
+                false
+            }
+        };
+        put(&mut x, "ORBIS", col(ui::ACCENT), 10.0 * s);
+        put(&mut x, &format!("Año {}  Mes {}", self.world.year(), self.world.month() + 1), col(ui::TEXT), 12.0 * s);
+        let stats = [
+            ("Población", self.world.sapient_population()),
+            ("Reinos", self.world.living_kingdoms().count() as u32),
+            ("Guerras", self.world.wars.len() as u32),
+            ("Ciudades", self.world.living_cities().count() as u32),
+        ];
+        for (label, v) in stats {
+            let value = v.to_string();
+            if x + text::width(art, label, s) + text::width(art, &value, s) + 4.0 * s > limit {
+                break;
+            }
+            put(&mut x, label, col(ui::DIM), 4.0 * s);
+            let c = if label == "Guerras" && v > 0 { col(ui::RED) } else { col(ui::TEXT) };
+            put(&mut x, &value, c, 10.0 * s);
+        }
+        let perf = format!("{:.1} ms", self.sim_ms);
+        if x + text::width(art, &perf, s) <= limit {
+            text::draw(art, &perf, limit - text::width(art, &perf, s), ty, s, col_a(ui::DIM, 0.6));
+        }
+        match clicked {
+            Some(0) => self.show_help = !self.show_help,
+            Some(1) => self.show_new_world = !self.show_new_world,
+            Some(2) => self.show_territory = !self.show_territory,
+            Some(3) => self.show_kingdoms = !self.show_kingdoms,
+            _ => {}
+        }
+        if let Some(i) = speed_click {
+            self.speed = i;
+            self.paused = false;
+        }
+        if pause_click {
+            self.paused = !self.paused;
+        }
+    }
+
+    fn toolbar(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let (sw, sh) = (screen_width(), screen_height());
+        let bar_h = 40.0 * s;
+        let bar = Rect::new(0.0, sh - bar_h, sw, bar_h);
+        cx.claim(bar);
+        draw_rectangle(bar.x, bar.y, bar.w, bar.h, col(ui::BG));
+        draw_rectangle(0.0, bar.y, sw, s, col(ui::BORDER));
+
+        // category tabs
+        let mut x = 4.0 * s;
+        let ty = bar.y + 3.0 * s;
+        let mut tab_click = None;
+        for (i, c) in self.cats.iter().enumerate() {
+            let (r, clicked) = text_button(cx, &self.art, c.name, x, ty, 11.0 * s, i == self.cat);
+            if clicked {
+                tab_click = Some(i);
+            }
+            x += r.w + 2.0 * s;
+        }
+        if let Some(i) = tab_click {
+            self.cat = i;
+        }
+
+        // tools
+        let by = bar.y + 16.0 * s;
+        let bs = 22.0 * s;
+        let mut x = 4.0 * s;
+        let inspect = Rect::new(x, by, bs, bs);
+        let (hov, clicked) = button(cx, inspect, self.tool.is_none());
+        draw_icon(self, Icon::Sprite(self.art.icons.inspect), inspect, s);
+        let mut tooltip: Option<(&'static str, &'static str, Rect)> = None;
+        if hov {
+            tooltip = Some(("Inspeccionar", "Haz clic en una criatura o una ciudad para ver sus detalles. Atajo: Esc.", inspect));
+        }
+        if clicked {
+            self.tool = None;
+        }
+        x += bs + 6.0 * s;
+        draw_rectangle(x - 4.0 * s, by + 2.0 * s, s, bs - 4.0 * s, col(ui::BORDER));
+        let mut tool_click = None;
+        for (i, t) in self.cats[self.cat].tools.iter().enumerate() {
+            let r = Rect::new(x, by, bs, bs);
+            let (hov, clicked) = button(cx, r, self.tool == Some((self.cat, i)));
+            draw_icon(self, t.icon, r, s);
+            if hov {
+                tooltip = Some((t.name, t.desc, r));
+            }
+            if clicked {
+                tool_click = Some(i);
+            }
+            x += bs + 2.0 * s;
+        }
+        if let Some(i) = tool_click {
+            self.tool = Some((self.cat, i));
+        }
+
+        // brush size and current tool
+        let art = &self.art;
+        let mut rx = sw - 4.0 * s;
+        let (plus, minus) = {
+            let w = 12.0 * s;
+            rx -= w;
+            let plus = Rect::new(rx, by + 5.0 * s, w, w);
+            let num = self.brush.to_string();
+            let nw = text::width(art, &num, s).max(10.0 * s);
+            rx -= nw + 4.0 * s;
+            text::draw(art, &num, rx + 2.0 * s, by + 8.0 * s, s, col(ui::TEXT));
+            rx -= w;
+            let minus = Rect::new(rx, by + 5.0 * s, w, w);
+            (plus, minus)
+        };
+        let (_, p) = button(cx, plus, false);
+        text::draw(art, "+", plus.x + 3.0 * s, plus.y + 3.0 * s, s, col(ui::TEXT));
+        let (_, m) = button(cx, minus, false);
+        text::draw(art, "-", minus.x + 4.0 * s, minus.y + 3.0 * s, s, col(ui::TEXT));
+        let label = "Pincel";
+        rx -= text::width(art, label, s) + 6.0 * s;
+        text::draw(art, label, rx, by + 8.0 * s, s, col(ui::DIM));
+        if let Some(t) = self.current_tool() {
+            let name = t.name;
+            let nw = text::width(art, name, s);
+            if rx - nw - 12.0 * s > x {
+                text::draw(art, name, rx - nw - 12.0 * s, by + 8.0 * s, s, col(ui::ACCENT));
+            }
+        }
+        if p {
+            self.brush = (self.brush + 1).min(12);
+        }
+        if m {
+            self.brush = (self.brush - 1).max(1);
+        }
+
+        if let Some((name, desc, r)) = tooltip {
+            let max_w = 170.0 * s;
+            let lines = text::wrap(&self.art, desc, s, max_w);
+            let w = lines.iter().map(|l| text::width(&self.art, l, s)).fold(text::width(&self.art, name, s), f32::max) + 10.0 * s;
+            let h = (lines.len() as f32 + 1.0) * 9.0 * s + 9.0 * s;
+            let x = r.x.min(sw - w - 4.0 * s).max(4.0 * s);
+            let y = bar.y - h - 4.0 * s;
+            let tr = Rect::new(x, y, w, h);
+            panel(tr, s);
+            text::draw(&self.art, name, x + 5.0 * s, y + 5.0 * s, s, col(ui::ACCENT));
+            for (k, l) in lines.iter().enumerate() {
+                text::draw(&self.art, l, x + 5.0 * s, y + 5.0 * s + (k as f32 + 1.0) * 9.0 * s + 2.0 * s, s, col(ui::TEXT));
+            }
+        }
+    }
+
+    fn toasts_ui(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let art = &self.art;
+        let base = screen_height() - 44.0 * s;
+        let mut goto = None;
+        let max_w = (screen_width() * 0.5).max(160.0 * s);
+        for (k, t) in self.toasts.iter().rev().enumerate() {
+            let age = (self.time - t.born) as f32;
+            let a = if age > 9.0 { (12.0 - age) / 3.0 } else { 1.0 }.clamp(0.0, 1.0);
+            let line = text::fit(art, &t.text, s, max_w);
+            let w = text::width(art, &line, s) + 10.0 * s;
+            let h = 11.0 * s;
+            let r = Rect::new(4.0 * s, base - (k as f32 + 1.0) * (h + 2.0 * s), w, h);
+            let hovered = cx.hit(r);
+            cx.claim(r);
+            draw_rectangle(r.x, r.y, r.w, r.h, col_a(ui::BG, 0.82 * a));
+            draw_rectangle(r.x, r.y, 2.0 * s, r.h, col_a(kind_color(t.kind), a));
+            let tc = if hovered { ui::ACCENT } else { ui::TEXT };
+            text::draw(art, &line, r.x + 5.0 * s, r.y + 2.0 * s, s, col_a(tc, a));
+            if hovered && cx.pressed && (t.x, t.y) != (0, 0) {
+                goto = Some((t.x as f32 + 0.5, t.y as f32 + 0.5));
+            }
+        }
+        if let Some((x, y)) = goto {
+            self.cam.center_on(x, y);
+            self.follow = false;
+        }
+    }
+
+    fn kingdom_list(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let art = &self.art;
+        let mut realms: Vec<_> = self.world.living_kingdoms().collect();
+        realms.sort_by(|a, b| b.pop.cmp(&a.pop));
+        let row_h = 11.0 * s;
+        let shown = realms.len().min(((screen_height() - 110.0 * s) / row_h).max(1.0) as usize);
+        let w = 160.0 * s;
+        let h = 18.0 * s + shown as f32 * row_h + 4.0 * s;
+        let r = Rect::new(4.0 * s, 20.0 * s, w, h);
+        cx.claim(r);
+        panel(r, s);
+        text::draw(art, &format!("Reinos ({})", realms.len()), r.x + 5.0 * s, r.y + 5.0 * s, s, col(ui::ACCENT));
+        let mut pick = None;
+        for (k, realm) in realms.iter().take(shown).enumerate() {
+            let y = r.y + 16.0 * s + k as f32 * row_h;
+            let row = Rect::new(r.x + 2.0 * s, y, w - 4.0 * s, row_h);
+            let hov = cx.hit(row);
+            if hov {
+                draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+            }
+            draw_rectangle(r.x + 5.0 * s, y + 2.0 * s, 6.0 * s, 6.0 * s, crate::palette::kingdom(realm.color));
+            let at_war = self.world.wars_of(realm.id) > 0;
+            let pop = format!("{}", realm.pop);
+            let pw = text::width(art, &pop, s);
+            let name = text::fit(art, &realm.name, s, w - pw - 30.0 * s);
+            text::draw(art, &name, r.x + 14.0 * s, y + 2.0 * s, s, if hov { col(ui::ACCENT) } else { col(ui::TEXT) });
+            text::draw(art, &pop, r.x + w - pw - 12.0 * s, y + 2.0 * s, s, col(ui::DIM));
+            if at_war {
+                draw_rectangle(r.x + w - 8.0 * s, y + 3.0 * s, 3.0 * s, 4.0 * s, col(ui::RED));
+            }
+            if hov && cx.pressed {
+                pick = realm.capital;
+            }
+        }
+        if let Some(c) = pick {
+            if let Some(city) = self.world.city(c) {
+                self.cam.center_on(city.cx as f32 + 0.5, city.cy as f32 + 0.5);
+            }
+            self.selection = Selection::City(c);
+            self.follow = false;
+        }
+    }
+
+    fn inspector(&mut self, cx: &mut Ctx) {
+        enum Line {
+            Title(String, Color),
+            Text(String, Color),
+            Pair(&'static str, String, Color),
+            Bar(&'static str, f32, Color),
+            Gap,
+        }
+        let mut lines: Vec<Line> = Vec::new();
+        let mut follow_button = false;
+        let w = &self.world;
+        match self.selection {
+            Selection::Unit(id) => {
+                let Some(u) = w.units.get(id) else {
+                    self.selection = Selection::None;
+                    return;
+                };
+                let def = species::def(u.species);
+                let sapient = def.kind == Kind::Sapient;
+                let title = if sapient { u.name.clone() } else { def.name.to_string() };
+                lines.push(Line::Title(title, if u.is_king() { col(ui::ACCENT) } else { col(ui::TEXT) }));
+                let mut role = def.name.to_string();
+                if u.is_king() {
+                    role.push_str(" · soberano");
+                } else if !u.is_adult() {
+                    role.push_str(" · cría");
+                }
+                lines.push(Line::Text(role, col(ui::DIM)));
+                lines.push(Line::Gap);
+                lines.push(Line::Pair("Edad", format!("{} años", u.age_years()), col(ui::TEXT)));
+                lines.push(Line::Bar("Salud", u.hp.max(0) as f32 / u.max_hp as f32, col(ui::GREEN)));
+                let hunger = (u.hunger as f32 / (def.eat_every as f32 * 2.0)).min(1.0);
+                lines.push(Line::Bar("Hambre", hunger, col(0xe0a040)));
+                if sapient {
+                    lines.push(Line::Pair("Oficio", u.job.name().to_string(), col(ui::TEXT)));
+                }
+                lines.push(Line::Pair("Hace", u.activity().to_string(), col(ui::TEXT)));
+                if let Some((res, n)) = u.carry {
+                    let what = match res {
+                        Resource::Food => "comida",
+                        Resource::Wood => "madera",
+                        Resource::Stone => "piedra",
+                    };
+                    lines.push(Line::Pair("Lleva", format!("{n} de {what}"), col(ui::TEXT)));
+                }
+                if u.kills > 0 {
+                    lines.push(Line::Pair("Bajas", u.kills.to_string(), col(ui::RED)));
+                }
+                if sapient {
+                    let city = u.city.and_then(|c| w.city(c)).map_or("Nómada".to_string(), |c| c.name.clone());
+                    lines.push(Line::Pair("Ciudad", city, col(ui::TEXT)));
+                    if let Some(k) = u.kingdom.and_then(|k| w.kingdom(k)) {
+                        lines.push(Line::Pair("Reino", k.name.clone(), crate::palette::kingdom(k.color)));
+                    }
+                }
+                follow_button = true;
+            }
+            Selection::City(cid) => {
+                let Some(c) = w.city(cid) else {
+                    self.selection = Selection::None;
+                    return;
+                };
+                let def = species::def(c.species);
+                lines.push(Line::Title(c.name.clone(), col(ui::ACCENT)));
+                lines.push(Line::Text(format!("{} de {}", TIER_NAMES[c.tier as usize], def.plural), col(ui::DIM)));
+                if let Some(k) = w.kingdom(c.kingdom) {
+                    let capital = if k.capital == Some(c.id) { " (capital)" } else { "" };
+                    lines.push(Line::Text(format!("{}{capital}", k.name), crate::palette::kingdom(k.color)));
+                }
+                lines.push(Line::Gap);
+                lines.push(Line::Pair("Habitantes", format!("{} ({} adultos)", c.pop, c.adults), col(ui::TEXT)));
+                lines.push(Line::Pair("Viviendas", format!("{} plazas", c.housing), col(ui::TEXT)));
+                lines.push(Line::Pair("Comida", c.food.to_string(), col(if c.food < c.pop as i32 { ui::RED } else { ui::TEXT })));
+                lines.push(Line::Pair("Madera", c.wood.to_string(), col(ui::TEXT)));
+                lines.push(Line::Pair("Piedra", c.stone.to_string(), col(ui::TEXT)));
+                lines.push(Line::Pair("Territorio", format!("{} casillas", c.tiles), col(ui::TEXT)));
+                let fields = if def.orchards { "Huertos" } else { "Cultivos" };
+                lines.push(Line::Pair(fields, c.farms.to_string(), col(ui::TEXT)));
+                lines.push(Line::Gap);
+                for j in [Job::Farmer, Job::Gatherer, Job::Woodcutter, Job::Miner, Job::Builder, Job::Warrior] {
+                    let n = c.jobs[j as usize];
+                    if n > 0 {
+                        lines.push(Line::Pair(j.name(), n.to_string(), col(ui::DIM)));
+                    }
+                }
+                if let Some(k) = w.kingdom(c.kingdom) {
+                    lines.push(Line::Gap);
+                    if let Some(king) = k.king.and_then(|id| w.units.get(id)) {
+                        lines.push(Line::Pair("Soberano", king.name.clone(), col(ui::ACCENT)));
+                    }
+                    lines.push(Line::Pair("Ciudades", k.cities.to_string(), col(ui::TEXT)));
+                    lines.push(Line::Pair("Ejército", k.army.to_string(), col(ui::TEXT)));
+                    for war in w.wars.iter().filter(|x| x.a == k.id || x.b == k.id) {
+                        let other = if war.a == k.id { war.b } else { war.a };
+                        if let Some(o) = w.kingdom(other) {
+                            lines.push(Line::Text(format!("En guerra con {}", o.name), col(ui::RED)));
+                        }
+                    }
+                }
+                if c.siege > 0 {
+                    lines.push(Line::Bar("Asedio", c.siege_progress(), col(ui::RED)));
+                }
+            }
+            Selection::None => return,
+        }
+
+        let s = cx.s;
+        let art = &self.art;
+        let pw = 150.0 * s;
+        let line_h = 10.0 * s;
+        let content_w = pw - 12.0 * s;
+        let mut h = 8.0 * s;
+        for l in &lines {
+            h += match l {
+                Line::Title(..) => 12.0 * s,
+                Line::Gap => 4.0 * s,
+                Line::Text(t, _) => text::wrap(art, t, s, content_w).len().max(1) as f32 * line_h,
+                _ => line_h,
+            };
+        }
+        if follow_button {
+            h += 16.0 * s;
+        }
+        let r = Rect::new(screen_width() - pw - 4.0 * s, 20.0 * s, pw, h);
+        cx.claim(r);
+        panel(r, s);
+        let close = Rect::new(r.x + r.w - 12.0 * s, r.y + 3.0 * s, 9.0 * s, 9.0 * s);
+        let (_, close_click) = button(cx, close, false);
+        text::draw(art, "x", close.x + 2.0 * s, close.y + s, s, col(ui::TEXT));
+
+        let mut y = r.y + 5.0 * s;
+        let x = r.x + 6.0 * s;
+        for l in &lines {
+            match l {
+                Line::Title(t, c) => {
+                    text::draw(art, &text::fit(art, t, s, content_w - 12.0 * s), x, y, s, *c);
+                    y += 12.0 * s;
+                }
+                Line::Text(t, c) => {
+                    for part in text::wrap(art, t, s, content_w) {
+                        text::draw(art, &part, x, y, s, *c);
+                        y += line_h;
+                    }
+                }
+                Line::Pair(k, v, c) => {
+                    text::draw(art, k, x, y, s, col(ui::DIM));
+                    let v = text::fit(art, v, s, content_w * 0.6);
+                    let vw = text::width(art, &v, s);
+                    text::draw(art, &v, r.x + r.w - 6.0 * s - vw, y, s, *c);
+                    y += line_h;
+                }
+                Line::Bar(k, f, c) => {
+                    text::draw(art, k, x, y, s, col(ui::DIM));
+                    let bw = content_w * 0.55;
+                    let bx = r.x + r.w - 6.0 * s - bw;
+                    draw_rectangle(bx, y + s, bw, 5.0 * s, col(ui::SHADOW));
+                    draw_rectangle(bx, y + s, bw * f.clamp(0.0, 1.0), 5.0 * s, *c);
+                    y += line_h;
+                }
+                Line::Gap => y += 4.0 * s,
+            }
+        }
+        let mut follow_click = false;
+        if follow_button {
+            let label = if self.follow { "Dejar de seguir" } else { "Seguir (F)" };
+            let (_, c) = text_button(cx, art, label, x, y + 2.0 * s, 12.0 * s, self.follow);
+            follow_click = c;
+        }
+        if close_click {
+            self.selection = Selection::None;
+            self.follow = false;
+        }
+        if follow_click {
+            self.follow = !self.follow;
+        }
+    }
+
+    fn help(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let art = &self.art;
+        let rows = [
+            ("Clic izquierdo", "usar el poder elegido"),
+            ("Clic derecho / rueda + arrastrar", "mover la cámara"),
+            ("Rueda, Q / E", "zoom"),
+            ("WASD / flechas", "desplazarse"),
+            ("Espacio", "pausa"),
+            ("1 - 6", "velocidad del tiempo"),
+            ("[  ]", "tamaño del pincel"),
+            ("Tab", "siguiente categoría"),
+            ("K", "mostrar u ocultar fronteras"),
+            ("R", "lista de reinos"),
+            ("F", "seguir a la criatura elegida"),
+            ("N", "nuevo mundo"),
+            ("Esc", "inspeccionar / cerrar"),
+            ("F12", "captura de pantalla"),
+        ];
+        let kw = rows.iter().map(|r| text::width(art, r.0, s)).fold(0.0, f32::max);
+        let vw = rows.iter().map(|r| text::width(art, r.1, s)).fold(0.0, f32::max);
+        let w = kw + vw + 24.0 * s;
+        let h = 26.0 * s + rows.len() as f32 * 10.0 * s;
+        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
+        cx.over = true;
+        panel(r, s);
+        text::draw(art, "Controles", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        for (k, (a, b)) in rows.iter().enumerate() {
+            let y = r.y + 20.0 * s + k as f32 * 10.0 * s;
+            text::draw(art, a, r.x + 8.0 * s, y, s, col(ui::TEXT));
+            text::draw(art, b, r.x + 16.0 * s + kw, y, s, col(ui::DIM));
+        }
+        if cx.pressed && !cx.hit(r) {
+            self.show_help = false;
+        }
+    }
+
+    fn new_world_dialog(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let w = 230.0 * s;
+        let h = 92.0 * s;
+        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
+        cx.over = true;
+        panel(r, s);
+        let art = &self.art;
+        text::draw(art, "Nuevo mundo", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        let bh = 12.0 * s;
+        let label_w = 70.0 * s;
+        let mut y = r.y + 20.0 * s;
+
+        text::draw(art, "Forma", r.x + 8.0 * s, y + 3.0 * s, s, col(ui::DIM));
+        let mut x = r.x + label_w;
+        let mut new_shape = None;
+        for shape in MapShape::ALL {
+            let (b, c) = text_button(cx, art, shape.name(), x, y, bh, self.new_shape == shape);
+            if c {
+                new_shape = Some(shape);
+            }
+            x += b.w + 2.0 * s;
+        }
+        y += bh + 4.0 * s;
+        text::draw(art, "Tamaño", r.x + 8.0 * s, y + 3.0 * s, s, col(ui::DIM));
+        let mut x = r.x + label_w;
+        let mut new_size = None;
+        for (i, (name, _, _)) in SIZES.iter().enumerate() {
+            let (b, c) = text_button(cx, art, name, x, y, bh, self.new_size == i);
+            if c {
+                new_size = Some(i);
+            }
+            x += b.w + 2.0 * s;
+        }
+        y += bh + 4.0 * s;
+        text::draw(art, "Pueblos", r.x + 8.0 * s, y + 3.0 * s, s, col(ui::DIM));
+        let (b1, yes) = text_button(cx, art, "Con pueblos", r.x + label_w, y, bh, self.new_civs);
+        let (_, no) = text_button(cx, art, "Vacío", r.x + label_w + b1.w + 2.0 * s, y, bh, !self.new_civs);
+        y += bh + 8.0 * s;
+        let (b2, create) = text_button(cx, art, "Crear mundo", r.x + 8.0 * s, y, bh, false);
+        let (_, cancel) = text_button(cx, art, "Cancelar", r.x + 8.0 * s + b2.w + 4.0 * s, y, bh, false);
+
+        if let Some(v) = new_shape {
+            self.new_shape = v;
+        }
+        if let Some(v) = new_size {
+            self.new_size = v;
+        }
+        if yes {
+            self.new_civs = true;
+        }
+        if no {
+            self.new_civs = false;
+        }
+        if cancel || (cx.pressed && !cx.hit(r)) {
+            self.show_new_world = false;
+        }
+        if create {
+            self.show_new_world = false;
+            self.regenerate();
+        }
+    }
+}

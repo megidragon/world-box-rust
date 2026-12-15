@@ -1,0 +1,307 @@
+//! Short-lived visual effects driven by simulation events.
+
+use macroquad::prelude::*;
+use orbis_sim::World;
+use orbis_sim::events::Event;
+use orbis_sim::rng::Rng;
+
+use crate::art::Art;
+use crate::camera::Camera;
+use crate::palette::{col, col_a};
+
+const MAX_PARTICLES: usize = 4000;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    Pixel,
+    Ghost,
+}
+
+#[derive(Clone, Copy)]
+struct Particle {
+    /// Ground position in tiles.
+    x: f32,
+    y: f32,
+    /// Height above the ground in tiles.
+    z: f32,
+    vx: f32,
+    vy: f32,
+    vz: f32,
+    gravity: f32,
+    life: f32,
+    max: f32,
+    /// Size in art pixels.
+    size: f32,
+    color: Color,
+    shape: Shape,
+}
+
+struct Bolt {
+    x: f32,
+    y: f32,
+    /// Offsets in tiles from the strike point, going up into the sky.
+    pts: Vec<(f32, f32)>,
+    life: f32,
+}
+
+struct Ring {
+    x: f32,
+    y: f32,
+    radius: f32,
+    life: f32,
+}
+
+struct Shower {
+    x: f32,
+    y: f32,
+    radius: f32,
+    life: f32,
+}
+
+pub struct Fx {
+    parts: Vec<Particle>,
+    bolts: Vec<Bolt>,
+    rings: Vec<Ring>,
+    showers: Vec<Shower>,
+    flash: f32,
+    shake: f32,
+    rng: Rng,
+}
+
+impl Fx {
+    pub fn new() -> Self {
+        Fx { parts: Vec::new(), bolts: Vec::new(), rings: Vec::new(), showers: Vec::new(), flash: 0.0, shake: 0.0, rng: Rng::new(99) }
+    }
+
+    pub fn clear(&mut self) {
+        self.parts.clear();
+        self.bolts.clear();
+        self.rings.clear();
+        self.showers.clear();
+        self.flash = 0.0;
+        self.shake = 0.0;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn spawn(&mut self, x: f32, y: f32, z: f32, speed: f32, up: f32, life: f32, size: f32, color: u32, gravity: f32) {
+        if self.parts.len() >= MAX_PARTICLES {
+            return;
+        }
+        let a = self.rng.f32() * std::f32::consts::TAU;
+        let v = speed * (0.4 + 0.6 * self.rng.f32());
+        self.parts.push(Particle {
+            x,
+            y,
+            z,
+            vx: a.cos() * v,
+            vy: a.sin() * v * 0.6,
+            vz: up * (0.5 + 0.5 * self.rng.f32()),
+            gravity,
+            life: life * (0.7 + 0.3 * self.rng.f32()),
+            max: life,
+            size,
+            color: col(color),
+            shape: Shape::Pixel,
+        });
+    }
+
+    pub fn event(&mut self, e: &Event) {
+        match *e {
+            Event::Died { x, y, .. } => {
+                if self.parts.len() < MAX_PARTICLES {
+                    self.parts.push(Particle {
+                        x,
+                        y,
+                        z: 0.5,
+                        vx: 0.0,
+                        vy: 0.0,
+                        vz: 0.9,
+                        gravity: 0.0,
+                        life: 1.3,
+                        max: 1.3,
+                        size: 1.0,
+                        color: WHITE,
+                        shape: Shape::Ghost,
+                    });
+                }
+            }
+            Event::Born { x, y } => {
+                for _ in 0..4 {
+                    self.spawn(x, y, 0.6, 0.6, 1.0, 0.6, 1.0, 0xfff0a0, 0.0);
+                }
+            }
+            Event::Hit { x, y } => {
+                for _ in 0..3 {
+                    self.spawn(x, y, 0.4, 2.0, 2.0, 0.25, 1.0, 0xffffff, 6.0);
+                }
+                self.spawn(x, y, 0.4, 1.0, 1.5, 0.35, 1.0, 0xd83a3a, 6.0);
+            }
+            Event::Explosion { x, y, radius } => {
+                if radius <= 0.0 {
+                    // earthquake: dust and a long shake
+                    self.shake = self.shake.max(1.2);
+                    for _ in 0..60 {
+                        let (dx, dy) = (self.rng.range_f32(-5.0, 5.0), self.rng.range_f32(-5.0, 5.0));
+                        self.spawn(x + dx, y + dy, 0.0, 0.5, 1.5, 0.9, 2.0, 0x9a8466, 3.0);
+                    }
+                    return;
+                }
+                self.flash = self.flash.max(0.7);
+                self.shake = self.shake.max(1.0);
+                self.rings.push(Ring { x, y, radius: radius + 2.0, life: 0.6 });
+                for _ in 0..70 {
+                    let c = *self.rng.pick(&[0x5a4a44, 0x8a7060, 0xff8a30, 0xffd050, 0x3a3230]);
+                    self.spawn(x, y, 0.3, radius * 2.2, 6.0, 1.3, 2.0, c, 9.0);
+                }
+                for _ in 0..30 {
+                    self.spawn(x, y, 0.5, radius * 0.8, 2.5, 2.2, 3.0, 0x504848, -0.3);
+                }
+            }
+            Event::Lightning { x, y } => {
+                self.flash = self.flash.max(0.55);
+                self.shake = self.shake.max(0.3);
+                let mut pts = vec![(0.0, 0.0)];
+                let (mut px, mut py) = (0.0f32, 0.0f32);
+                while py > -40.0 {
+                    px += self.rng.range_f32(-1.2, 1.2);
+                    py -= self.rng.range_f32(1.0, 2.5);
+                    pts.push((px, py));
+                }
+                self.bolts.push(Bolt { x, y, pts, life: 0.28 });
+                for _ in 0..10 {
+                    self.spawn(x, y, 0.2, 3.0, 3.0, 0.4, 1.0, 0xfff6a0, 8.0);
+                }
+            }
+            Event::Rain { x, y, radius } => self.showers.push(Shower { x, y, radius, life: 1.6 }),
+            Event::BuildingDone { x, y } => {
+                for _ in 0..10 {
+                    self.spawn(x, y + 0.5, 0.2, 1.2, 0.8, 0.8, 2.0, 0xc8b08a, 1.0);
+                }
+            }
+            Event::BuildingLost { x, y } => {
+                for _ in 0..20 {
+                    let c = *self.rng.pick(&[0x6a4a2a, 0x9a7a5a, 0x5a5a5a]);
+                    self.spawn(x, y, 0.5, 2.0, 2.5, 0.9, 2.0, c, 7.0);
+                }
+            }
+        }
+    }
+
+    pub fn update(&mut self, dt: f32, world: &World, cam: &mut Camera) {
+        for p in &mut self.parts {
+            p.life -= dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vz -= p.gravity * dt;
+            p.z += p.vz * dt;
+            if p.z < 0.0 {
+                p.z = 0.0;
+                p.vz = 0.0;
+                p.vx *= 0.5;
+                p.vy *= 0.5;
+            }
+        }
+        self.parts.retain(|p| p.life > 0.0);
+        self.bolts.iter_mut().for_each(|b| b.life -= dt);
+        self.bolts.retain(|b| b.life > 0.0);
+        self.rings.iter_mut().for_each(|r| r.life -= dt);
+        self.rings.retain(|r| r.life > 0.0);
+
+        // falling rain
+        let mut drops = Vec::new();
+        for s in &mut self.showers {
+            s.life -= dt;
+            let n = (s.radius * s.radius * 0.6) as usize + 4;
+            for _ in 0..n {
+                let (dx, dy) = (self.rng.range_f32(-1.0, 1.0) * s.radius, self.rng.range_f32(-1.0, 1.0) * s.radius);
+                if dx * dx + dy * dy <= s.radius * s.radius {
+                    drops.push((s.x + dx, s.y + dy));
+                }
+            }
+        }
+        self.showers.retain(|s| s.life > 0.0);
+        for (x, y) in drops {
+            if self.parts.len() < MAX_PARTICLES {
+                self.parts.push(Particle {
+                    x,
+                    y,
+                    z: 2.5 + self.rng.f32(),
+                    vx: -0.6,
+                    vy: 0.0,
+                    vz: -14.0,
+                    gravity: 0.0,
+                    life: 0.22,
+                    max: 0.22,
+                    size: 1.0,
+                    color: col_a(0x8ac8ff, 0.85),
+                    shape: Shape::Pixel,
+                });
+            }
+        }
+
+        // smoke rising from fires on screen
+        if !world.fires.is_empty() {
+            let (x0, y0, x1, y1) = cam.view_tiles(0);
+            let tries = world.fires.len().min(12);
+            for _ in 0..tries {
+                let i = world.fires[self.rng.below(world.fires.len() as u32) as usize] as usize;
+                let (x, y) = world.grid.xy(i);
+                if x < x0 || x > x1 || y < y0 || y > y1 || !self.rng.chance(0.35) {
+                    continue;
+                }
+                let c = if self.rng.chance(0.3) { 0xffa040 } else { 0x5a5250 };
+                self.spawn(x as f32 + 0.5, y as f32 + 0.5, 0.8, 0.2, 1.4, 1.6, 2.0, c, -0.2);
+            }
+        }
+
+        self.flash = (self.flash - dt * 2.5).max(0.0);
+        self.shake = (self.shake - dt * 1.8).max(0.0);
+        cam.shake = if self.shake > 0.0 {
+            let a = self.shake * 6.0;
+            (self.rng.range_f32(-a, a), self.rng.range_f32(-a, a))
+        } else {
+            (0.0, 0.0)
+        };
+    }
+
+    pub fn draw(&self, cam: &Camera, art: &Art) {
+        let s = (cam.tile_px / 4.0).max(1.0);
+        for r in &self.rings {
+            let t = 1.0 - r.life / 0.6;
+            let (sx, sy) = cam.world_to_screen(r.x, r.y);
+            draw_circle_lines(sx, sy, r.radius * t * cam.tile_px, 2.0 * s, col_a(0xffe0a0, 1.0 - t));
+        }
+        for p in &self.parts {
+            let (sx, sy) = cam.world_to_screen(p.x, p.y - p.z);
+            let fade = (p.life / p.max).clamp(0.0, 1.0);
+            match p.shape {
+                Shape::Pixel => {
+                    let mut c = p.color;
+                    c.a *= fade.sqrt();
+                    let size = (p.size * s).round().max(1.0);
+                    draw_rectangle(sx.round(), sy.round(), size, size, c);
+                }
+                Shape::Ghost => {
+                    let (w, h) = art.size(art.ghost);
+                    art.draw(art.ghost, (sx - w * s / 2.0).round(), (sy - h * s).round(), s, false, Color::new(1.0, 1.0, 1.0, fade * 0.8));
+                }
+            }
+        }
+        for b in &self.bolts {
+            let a = (b.life / 0.28).clamp(0.0, 1.0);
+            for w in b.pts.windows(2) {
+                let (ax, ay) = cam.world_to_screen(b.x + w[0].0, b.y + w[0].1);
+                let (bx, by) = cam.world_to_screen(b.x + w[1].0, b.y + w[1].1);
+                draw_line(ax, ay, bx, by, 4.0 * s, col_a(0xfff2a0, 0.35 * a));
+                draw_line(ax, ay, bx, by, 1.5 * s, col_a(0xffffff, a));
+            }
+        }
+    }
+
+    /// Full-screen flash, drawn after the world.
+    pub fn draw_flash(&self) {
+        if self.flash > 0.0 {
+            draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(1.0, 1.0, 0.95, self.flash * 0.45));
+        }
+    }
+}

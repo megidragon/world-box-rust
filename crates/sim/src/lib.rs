@@ -1,0 +1,23 @@
+//! Orbis simulation core: a deterministic, headless model of a small world —
+//! terrain, ecology, creatures and civilizations — driven one tick at a time.
+//! The game crate renders it; nothing here depends on graphics.
+
+pub mod ai;
+pub mod civ;
+pub mod ecology;
+pub mod events;
+pub mod grid;
+pub mod names;
+pub mod noise;
+pub mod path;
+pub mod powers;
+pub mod rng;
+pub mod spatial;
+pub mod species;
+pub mod terrain;
+pub mod unit;
+pub mod world;
+pub mod worldgen;
+
+pub use world::{TICKS_PER_MONTH, TICKS_PER_YEAR, World};
+pub use worldgen::{GenParams, MapShape};

@@ -1,0 +1,1042 @@
+//! Creature behaviour: perception, decisions and task execution.
+//!
+//! Each tick a creature updates its vitals, occasionally scans for threats,
+//! picks a new task when idle and then advances its current task.
+
+use crate::civ;
+use crate::events::Event;
+use crate::grid::{Grid, nearest_walkable, search_ring};
+use crate::path::{PathResult, line_path};
+use crate::species::{self, Kind, SpeciesDef};
+use crate::terrain::{Flora, Surface, Terrain};
+use crate::unit::*;
+use crate::world::World;
+
+/// Hunger beyond `eat_every * STARVING` starts to hurt.
+const STARVING: u16 = 4;
+const MELEE: f32 = 1.2;
+const CLAIM_TICKS: u32 = 500;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Nav {
+    Ok,
+    Busy,
+    Unreachable,
+}
+
+pub fn update_unit(w: &mut World, u: &mut Unit) {
+    let def = species::def(u.species);
+    u.px = u.x;
+    u.py = u.y;
+    u.moving = false;
+    u.acting = false;
+
+    u.age += 1;
+    if u.age >= u.lifespan {
+        u.dead = true;
+        return;
+    }
+    u.hunger = u.hunger.saturating_add(1);
+    if u.cooldown > 0 {
+        u.cooldown -= 1;
+    }
+    hazards(w, u);
+    feed(w, u, def);
+    if u.hunger > def.eat_every.saturating_mul(STARVING) && w.tick % 12 == 0 {
+        u.hp -= 1;
+    }
+    if u.hp <= 0 {
+        u.dead = true;
+        return;
+    }
+
+    if u.think > 0 {
+        u.think -= 1;
+    }
+    if u.think == 0 {
+        u.think = 10 + w.rng.below(10) as u16;
+        if !matches!(u.task, Task::Attack { .. } | Task::Flee { .. }) {
+            react(w, u, def);
+        }
+    }
+    if u.task == Task::Idle {
+        decide(w, u, def);
+    }
+    execute(w, u, def);
+}
+
+// ------------------------------------------------------------ vitals
+
+fn hazards(w: &mut World, u: &mut Unit) {
+    let (tx, ty) = u.tile();
+    if !w.grid.in_bounds(tx, ty) {
+        u.hp = 0;
+        return;
+    }
+    let i = w.grid.idx(tx, ty);
+    if w.grid.surface[i] == Surface::Lava {
+        u.hp -= 25;
+    }
+    if w.grid.fire[i] > 0 {
+        u.hp -= 1;
+        if !matches!(u.task, Task::Flee { .. }) {
+            flee_from(w, u, tx as f32 + 0.5, ty as f32 + 0.5, 30);
+        }
+    }
+    let t = w.grid.terrain_i(i);
+    if t.is_water() || t == Terrain::Peak {
+        // Stranded by a terrain change: head for dry land or drown.
+        if u.path.is_empty() {
+            if let Some((x, y)) = nearest_walkable(&w.grid, tx, ty, 3) {
+                u.path.push((x as i16, y as i16));
+                u.task = Task::Move { x, y, tries: 4 };
+            }
+        }
+        if t == Terrain::Deep || t == Terrain::Peak {
+            if w.tick % 4 == 0 {
+                u.hp -= 2;
+            }
+        } else if w.tick % 10 == 0 {
+            u.hp -= 1;
+        }
+    }
+}
+
+fn feed(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if def.kind != Kind::Sapient || u.hunger < def.eat_every {
+        return;
+    }
+    if let Some(c) = u.city.and_then(|c| w.city_mut(c)) {
+        if c.food > 0 {
+            c.food -= 1;
+            u.hunger = 0;
+        }
+    }
+}
+
+// ------------------------------------------------------------ perception
+
+fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    let Some((tid, tx, ty, d2)) = perceive(w, u, def) else { return };
+    let fight = match def.kind {
+        Kind::Sapient => {
+            u.is_adult()
+                && u.hp * 3 > u.max_hp
+                && (u.job == Job::Warrior || u.is_king() || d2 < 6.0 || u.attacker == Some(tid))
+        }
+        Kind::Predator => true,
+        Kind::Grazer => false,
+    };
+    if fight {
+        attack(u, tid);
+    } else {
+        flee_from(w, u, tx, ty, 40);
+    }
+}
+
+fn perceive(w: &World, u: &Unit, def: &SpeciesDef) -> Option<(UnitId, f32, f32, f32)> {
+    let r = def.sight as f32;
+    let mut best: Option<(UnitId, f32, f32, f32)> = None;
+    w.spatial.for_each_near(u.x, u.y, r, |idx| {
+        let Some(o) = w.units.get_idx(idx) else { return };
+        if o.id == u.id {
+            return;
+        }
+        let d2 = u.dist2(o.x, o.y);
+        if d2 > r * r || best.is_some_and(|b| b.3 <= d2) {
+            return;
+        }
+        if threat(w, u, o, d2) {
+            best = Some((o.id, o.x, o.y, d2));
+        }
+    });
+    best
+}
+
+/// Is `o` someone `u` should fight or run from?
+pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
+    if u.attacker == Some(o.id) && w.tick.saturating_sub(u.last_hit) < 120 {
+        return true;
+    }
+    match (species::def(u.species).kind, species::def(o.species).kind) {
+        (Kind::Sapient, Kind::Sapient) => match (u.kingdom, o.kingdom) {
+            (Some(a), Some(b)) => w.at_war(a, b),
+            _ => false,
+        },
+        (Kind::Sapient, Kind::Predator) => d2 < 25.0,
+        (Kind::Grazer, Kind::Predator) => true,
+        _ => false,
+    }
+}
+
+fn attack(u: &mut Unit, target: UnitId) {
+    u.task = Task::Attack { target };
+    u.path.clear();
+}
+
+fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64) {
+    let (dx, dy) = (u.x - ox, u.y - oy);
+    let len = (dx * dx + dy * dy).sqrt().max(0.01);
+    let tx = ((u.x + dx / len * 7.0) as i32).clamp(0, w.grid.w - 1);
+    let ty = ((u.y + dy / len * 7.0) as i32).clamp(0, w.grid.h - 1);
+    u.task = Task::Flee { until: w.tick + dur };
+    match nearest_walkable(&w.grid, tx, ty, 3) {
+        Some((gx, gy)) => {
+            if navigate(w, u, gx, gy, 400) != Nav::Ok {
+                u.path.clear();
+            }
+        }
+        None => u.path.clear(),
+    }
+}
+
+// ------------------------------------------------------------ decisions
+
+fn decide(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    match def.kind {
+        Kind::Sapient => decide_sapient(w, u, def),
+        Kind::Grazer => decide_grazer(w, u, def),
+        Kind::Predator => decide_predator(w, u, def),
+    }
+}
+
+fn decide_sapient(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if u.flags & FLAG_SETTLER != 0 {
+        if let Some((x, y)) = u.settle {
+            u.task = Task::Settle { x, y };
+            return;
+        }
+        u.flags &= !FLAG_SETTLER;
+    }
+    let home = u.city.and_then(|c| w.city(c)).map(|c| (c.id, c.cx, c.cy, c.food));
+    let Some((cid, hx, hy, food)) = home else {
+        u.city = None;
+        nomad(w, u, def);
+        return;
+    };
+    if u.carry.is_some() {
+        u.task = Task::Deliver;
+        return;
+    }
+    if !u.is_adult() {
+        wander_near(w, u, hx, hy + 2, 5);
+        return;
+    }
+    // Starving with empty stores: look after yourself first.
+    if u.hunger > def.eat_every * 2 && food == 0 && (find_forage(w, u, None) || find_hunt(w, u, 10)) {
+        return;
+    }
+    let busy = match u.job {
+        Job::Warrior => {
+            warrior(w, u, hx, hy);
+            true
+        }
+        Job::Farmer => find_farm(w, u, cid) || find_forage(w, u, Some((hx, hy))),
+        Job::Gatherer => find_forage(w, u, Some((hx, hy))) || find_fish(w, u, hx, hy) || find_hunt(w, u, 12),
+        Job::Woodcutter => find_tree(w, u, cid, hx, hy),
+        Job::Miner => find_rock(w, u, hx, hy),
+        Job::Builder => find_build(w, u, cid) || find_tree(w, u, cid, hx, hy),
+        Job::None => false,
+    };
+    if !busy {
+        wander_near(w, u, hx, hy + 2, 6);
+    }
+}
+
+fn nomad(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if u.hunger > def.eat_every && (find_forage(w, u, None) || find_hunt(w, u, 10)) {
+        return;
+    }
+    if !u.is_adult() {
+        wander(w, u, 4);
+        return;
+    }
+    if let Some((cid, cx, cy)) = city_to_join(w, u) {
+        if u.dist2(cx as f32 + 0.5, cy as f32 + 0.5) < 16.0 {
+            civ::join_city(w, u, cid);
+            u.task = Task::Wait { until: w.tick + 5 };
+            return;
+        }
+        if go_to(w, u, cx, cy) {
+            return;
+        }
+    }
+    let (tx, ty) = u.tile();
+    if civ::site_ok(w, tx, ty, u.species) {
+        let kingdom = u.kingdom;
+        if civ::found_city(w, u, tx, ty, kingdom).is_some() {
+            u.task = Task::Wait { until: w.tick + 10 };
+            return;
+        }
+    }
+    wander(w, u, 12);
+}
+
+fn city_to_join(w: &World, u: &Unit) -> Option<(u32, i32, i32)> {
+    let (tx, ty) = u.tile();
+    let region = w.grid.region[w.grid.idx(tx, ty)];
+    let loyal = u.kingdom.is_some_and(|k| w.kingdom(k).is_some());
+    let mut best = None;
+    let mut best_d = f32::MAX;
+    for c in w.cities.iter().flatten() {
+        if c.species != u.species {
+            continue;
+        }
+        let same_realm = u.kingdom == Some(c.kingdom);
+        if loyal && !same_realm {
+            continue;
+        }
+        let d = u.dist2(c.cx as f32 + 0.5, c.cy as f32 + 0.5);
+        let limit = if same_realm { 90.0 } else { 35.0 };
+        if d > limit * limit || (!same_realm && c.pop >= c.housing + 2) {
+            continue;
+        }
+        if region != 0 && w.grid.region[w.grid.idx(c.cx, c.cy)] != region {
+            continue;
+        }
+        if d < best_d {
+            best_d = d;
+            best = Some((c.id, c.cx, c.cy));
+        }
+    }
+    best
+}
+
+fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
+    if let Some(kid) = u.kingdom {
+        let target = w.kingdom(kid).and_then(|k| k.target);
+        // Three in four warriors march; the rest guard home.
+        if let (Some(target), true) = (target, u.id.idx % 4 != 0) {
+            if let Some(tc) = w.city(target) {
+                if w.at_war(kid, tc.kingdom) {
+                    let near = u.dist2(tc.cx as f32 + 0.5, tc.cy as f32 + 0.5) <= 36.0;
+                    u.task = if near { Task::Siege { city: target } } else { Task::March { city: target } };
+                    return;
+                }
+            }
+        }
+    }
+    wander_near(w, u, hx, hy, 9);
+}
+
+fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if u.hunger > def.eat_every {
+        let now = w.tick as u32;
+        let (ux, uy) = u.tile();
+        let found = search_ring(&w.grid, &mut w.rng, ux, uy, 6, |g, i, _, _| {
+            g.flora[i] == Flora::Grass && g.flora_stage[i] >= 1 && g.building[i] == 0 && g.claim[i] <= now && g.walkable_i(i)
+        });
+        if let Some(t) = found {
+            if start_work(w, u, Work::Graze, t, t, 0) {
+                return;
+            }
+        }
+    }
+    if u.is_adult() && u.hunger < def.eat_every && w.rng.chance(def.breed) && breed(w, u, def) {
+        return;
+    }
+    if w.rng.chance(0.5) {
+        u.task = Task::Wait { until: w.tick + 20 + w.rng.below(60) as u64 };
+    } else {
+        wander(w, u, 5);
+    }
+}
+
+fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if u.hunger > def.eat_every {
+        let desperate = u.hunger > def.eat_every * 2;
+        let r = def.sight as f32;
+        let mut best: Option<(UnitId, f32)> = None;
+        w.spatial.for_each_near(u.x, u.y, r, |idx| {
+            let Some(o) = w.units.get_idx(idx) else { return };
+            let kind = species::def(o.species).kind;
+            let prey = kind == Kind::Grazer || (desperate && kind == Kind::Sapient && !o.is_adult());
+            if !prey {
+                return;
+            }
+            let d2 = u.dist2(o.x, o.y);
+            if d2 <= r * r && best.is_none_or(|b| d2 < b.1) {
+                best = Some((o.id, d2));
+            }
+        });
+        if let Some((id, _)) = best {
+            attack(u, id);
+            return;
+        }
+        // Bears make do with berries; everyone else roams further afield.
+        if u.species == species::BEAR && find_forage(w, u, None) {
+            return;
+        }
+        wander(w, u, 16);
+        return;
+    }
+    if u.is_adult() && u.hunger < def.eat_every && w.rng.chance(def.breed) && breed(w, u, def) {
+        return;
+    }
+    if w.rng.chance(0.4) {
+        u.task = Task::Wait { until: w.tick + 20 + w.rng.below(60) as u64 };
+    } else {
+        wander(w, u, 8);
+    }
+}
+
+fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
+    let cap = (def.base_cap as f32 * w.grid.len() as f32 / 50_000.0) as u32;
+    if w.census.species[u.species as usize] >= cap.max(4) {
+        return false;
+    }
+    let mut near = 0;
+    w.spatial.for_each_near(u.x, u.y, 6.0, |idx| {
+        if w.units.get_idx(idx).is_some_and(|o| o.species == u.species) {
+            near += 1;
+        }
+    });
+    let crowd = if def.kind == Kind::Grazer { 10 } else { 4 };
+    if near >= crowd {
+        return false;
+    }
+    let (x, y) = u.tile();
+    if w.spawn_unit(u.species, x, y, 0.0).is_none() {
+        return false;
+    }
+    u.hunger = u.hunger.saturating_add(def.eat_every / 2);
+    w.push_event(Event::Born { x: u.x, y: u.y });
+    u.task = Task::Wait { until: w.tick + 30 };
+    true
+}
+
+// ------------------------------------------------------------ job search
+
+fn start_work(w: &mut World, u: &mut Unit, work: Work, t: (i32, i32), spot: (i32, i32), target: u32) -> bool {
+    match navigate(w, u, spot.0, spot.1, 2500) {
+        Nav::Ok => {
+            if work != Work::Build {
+                let c = if work == Work::Fish { spot } else { t };
+                let i = w.grid.idx(c.0, c.1);
+                w.grid.claim[i] = w.tick as u32 + CLAIM_TICKS;
+            }
+            u.task = Task::Work { work, tx: t.0, ty: t.1, sx: spot.0, sy: spot.1, progress: 0, target };
+            true
+        }
+        Nav::Busy => {
+            u.task = Task::Wait { until: w.tick + 4 };
+            true
+        }
+        Nav::Unreachable => false,
+    }
+}
+
+#[inline]
+fn within(x: i32, y: i32, hx: i32, hy: i32, r: i32) -> bool {
+    (x - hx).pow(2) + (y - hy).pow(2) <= r * r
+}
+
+fn find_tree(w: &mut World, u: &mut Unit, cid: u32, hx: i32, hy: i32) -> bool {
+    let (now, me) = (w.tick as u32, cid + 1);
+    let (ux, uy) = u.tile();
+    let found = search_ring(&w.grid, &mut w.rng, ux, uy, 16, |g, i, x, y| {
+        g.flora[i] == Flora::Tree
+            && g.flora_stage[i] >= 1
+            && g.claim[i] <= now
+            && g.fire[i] == 0
+            && (g.owner[i] == 0 || g.owner[i] == me)
+            && within(x, y, hx, hy, 24)
+    });
+    found.is_some_and(|t| start_work(w, u, Work::Chop, t, t, 0))
+}
+
+fn find_rock(w: &mut World, u: &mut Unit, hx: i32, hy: i32) -> bool {
+    let now = w.tick as u32;
+    let (ux, uy) = u.tile();
+    let found = search_ring(&w.grid, &mut w.rng, ux, uy, 18, |g, i, x, y| {
+        matches!(g.terrain_i(i), Terrain::Hills | Terrain::Mountain)
+            && g.walkable_i(i)
+            && g.building[i] == 0
+            && g.claim[i] <= now
+            && within(x, y, hx, hy, 28)
+    });
+    found.is_some_and(|t| start_work(w, u, Work::Mine, t, t, 0))
+}
+
+fn find_forage(w: &mut World, u: &mut Unit, home: Option<(i32, i32)>) -> bool {
+    let now = w.tick as u32;
+    let (ux, uy) = u.tile();
+    let found = search_ring(&w.grid, &mut w.rng, ux, uy, 14, |g, i, x, y| {
+        g.flora[i] == Flora::Bush
+            && g.flora_stage[i] >= 1
+            && g.claim[i] <= now
+            && g.fire[i] == 0
+            && home.is_none_or(|(hx, hy)| within(x, y, hx, hy, 22))
+    });
+    found.is_some_and(|t| start_work(w, u, Work::Forage, t, t, 0))
+}
+
+fn shallow_neighbor(g: &Grid, x: i32, y: i32) -> Option<(i32, i32)> {
+    [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        .into_iter()
+        .map(|(dx, dy)| (x + dx, y + dy))
+        .find(|&(nx, ny)| g.in_bounds(nx, ny) && g.terrain(nx, ny) == Terrain::Shallow)
+}
+
+fn find_fish(w: &mut World, u: &mut Unit, hx: i32, hy: i32) -> bool {
+    let now = w.tick as u32;
+    let (ux, uy) = u.tile();
+    let found = search_ring(&w.grid, &mut w.rng, ux, uy, 14, |g, i, x, y| {
+        g.walkable_i(i) && g.claim[i] <= now && within(x, y, hx, hy, 22) && shallow_neighbor(g, x, y).is_some()
+    });
+    let Some(spot) = found else { return false };
+    let water = shallow_neighbor(&w.grid, spot.0, spot.1).unwrap();
+    start_work(w, u, Work::Fish, water, spot, 0)
+}
+
+fn find_farm(w: &mut World, u: &mut Unit, cid: u32) -> bool {
+    let (now, me) = (w.tick as u32, cid + 1);
+    let (ux, uy) = u.tile();
+    // Ripe crops first, then any field that needs tending.
+    for pass in 0..2 {
+        let found = search_ring(&w.grid, &mut w.rng, ux, uy, 16, |g, i, _, _| {
+            g.owner[i] == me
+                && g.surface[i] == Surface::Farmland
+                && g.claim[i] <= now
+                && g.fire[i] == 0
+                && if pass == 0 {
+                    g.flora[i] == Flora::Crop && g.flora_stage[i] >= 3
+                } else {
+                    matches!(g.flora[i], Flora::None | Flora::Crop)
+                }
+        });
+        if let Some(t) = found {
+            return start_work(w, u, Work::Farm, t, t, 0);
+        }
+    }
+    false
+}
+
+fn find_build(w: &mut World, u: &mut Unit, cid: u32) -> bool {
+    let Some(c) = w.city(cid) else { return false };
+    let mut best: Option<(u32, (i32, i32), f32)> = None;
+    for &b in &c.buildings {
+        let Some(b) = w.building(b) else { continue };
+        if b.done() {
+            continue;
+        }
+        let (dx, dy) = b.door();
+        let d = u.dist2(dx as f32, dy as f32);
+        if best.is_none_or(|x| d < x.2) {
+            best = Some((b.id, (b.x, b.y), d));
+        }
+    }
+    let Some((bid, pos, _)) = best else { return false };
+    let door = w.building(bid).map(|b| b.door()).unwrap();
+    let Some(spot) = nearest_walkable(&w.grid, door.0, door.1, 2) else { return false };
+    start_work(w, u, Work::Build, pos, spot, bid)
+}
+
+fn find_hunt(w: &mut World, u: &mut Unit, r: i32) -> bool {
+    let rr = (r * r) as f32;
+    let mut best: Option<(UnitId, f32)> = None;
+    w.spatial.for_each_near(u.x, u.y, r as f32, |idx| {
+        let Some(o) = w.units.get_idx(idx) else { return };
+        if species::def(o.species).kind != Kind::Grazer {
+            return;
+        }
+        let d2 = u.dist2(o.x, o.y);
+        if d2 <= rr && best.is_none_or(|b| d2 < b.1) {
+            best = Some((o.id, d2));
+        }
+    });
+    match best {
+        Some((id, _)) => {
+            attack(u, id);
+            true
+        }
+        None => false,
+    }
+}
+
+// ------------------------------------------------------------ movement
+
+/// Plans a path to (gx, gy) into `u.path`.
+pub fn navigate(w: &mut World, u: &mut Unit, gx: i32, gy: i32, max_nodes: u32) -> Nav {
+    let start = u.tile();
+    if start == (gx, gy) {
+        u.path.clear();
+        return Nav::Ok;
+    }
+    if !w.grid.walkable(gx, gy) {
+        return Nav::Unreachable;
+    }
+    let far = (start.0 - gx).abs().max((start.1 - gy).abs());
+    if far <= 14 && line_path(&w.grid, start, (gx, gy), &mut u.path) {
+        return Nav::Ok;
+    }
+    if w.path_budget < 150 {
+        return Nav::Busy;
+    }
+    let (res, used) = w.pathfinder.find(&w.grid, start, (gx, gy), max_nodes.min(w.path_budget), &mut u.path);
+    w.path_budget = w.path_budget.saturating_sub(used.max(1));
+    match res {
+        PathResult::Found | PathResult::Partial => Nav::Ok,
+        PathResult::Unreachable => Nav::Unreachable,
+    }
+}
+
+fn go_to(w: &mut World, u: &mut Unit, x: i32, y: i32) -> bool {
+    match navigate(w, u, x, y, 3000) {
+        Nav::Ok => {
+            u.task = Task::Move { x, y, tries: 0 };
+            true
+        }
+        Nav::Busy => {
+            u.task = Task::Wait { until: w.tick + 3 };
+            true
+        }
+        Nav::Unreachable => false,
+    }
+}
+
+fn wander(w: &mut World, u: &mut Unit, r: i32) {
+    let (x, y) = u.tile();
+    wander_near(w, u, x, y, r);
+}
+
+fn wander_near(w: &mut World, u: &mut Unit, cx: i32, cy: i32, r: i32) {
+    for _ in 0..4 {
+        let x = cx + w.rng.range(-r, r + 1);
+        let y = cy + w.rng.range(-r, r + 1);
+        if !w.grid.walkable(x, y) {
+            continue;
+        }
+        match navigate(w, u, x, y, 300) {
+            Nav::Ok => {
+                u.task = Task::Move { x, y, tries: 1 };
+                return;
+            }
+            Nav::Busy => break,
+            Nav::Unreachable => continue,
+        }
+    }
+    u.task = Task::Wait { until: w.tick + 15 + w.rng.below(30) as u64 };
+}
+
+fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
+    let Some(&(nx, ny)) = u.path.last() else { return };
+    let (nx, ny) = (nx as i32, ny as i32);
+    if !w.grid.walkable(nx, ny) {
+        u.path.clear();
+        return;
+    }
+    let (tx, ty) = (nx as f32 + 0.5, ny as f32 + 0.5);
+    let (dx, dy) = (tx - u.x, ty - u.y);
+    let d = (dx * dx + dy * dy).sqrt();
+    let (cx, cy) = u.tile();
+    let mul = match w.grid.terrain(cx.clamp(0, w.grid.w - 1), cy.clamp(0, w.grid.h - 1)) {
+        Terrain::Hills => 0.75,
+        Terrain::Mountain => 0.5,
+        Terrain::Sand => 0.9,
+        t if t.is_water() => 0.5,
+        _ => 1.0,
+    };
+    let speed = def.speed * mul * if u.is_adult() { 1.0 } else { 0.8 };
+    if d <= speed {
+        u.x = tx;
+        u.y = ty;
+        u.path.pop();
+    } else {
+        u.x += dx / d * speed;
+        u.y += dy / d * speed;
+    }
+    if dx.abs() > 0.01 {
+        u.facing_left = dx < 0.0;
+    }
+    u.moving = true;
+}
+
+// ------------------------------------------------------------ execution
+
+fn execute(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    match u.task.clone() {
+        Task::Idle => {}
+        Task::Wait { until } => {
+            if w.tick >= until {
+                u.task = Task::Idle;
+            }
+        }
+        Task::Move { x, y, tries } => {
+            if u.path.is_empty() {
+                if u.tile() == (x, y) || tries >= 4 {
+                    u.task = Task::Idle;
+                    return;
+                }
+                match navigate(w, u, x, y, 1500) {
+                    Nav::Ok if !u.path.is_empty() => u.task = Task::Move { x, y, tries: tries + 1 },
+                    Nav::Busy => return,
+                    _ => {
+                        u.task = Task::Idle;
+                        return;
+                    }
+                }
+            }
+            step(w, u, def);
+        }
+        Task::Work { work, tx, ty, sx, sy, progress, target } => {
+            do_work(w, u, def, work, (tx, ty), (sx, sy), progress, target)
+        }
+        Task::Deliver => deliver(w, u, def),
+        Task::Attack { target } => fight(w, u, def, target),
+        Task::Flee { until } => {
+            if w.tick >= until || u.path.is_empty() {
+                u.task = Task::Idle;
+            } else {
+                step(w, u, def);
+            }
+        }
+        Task::Settle { x, y } => settle(w, u, def, x, y),
+        Task::March { city } => march(w, u, def, city),
+        Task::Siege { city } => siege(w, u, def, city),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i32), spot: (i32, i32), progress: u16, target: u32) {
+    if !u.path.is_empty() {
+        step(w, u, def);
+        return;
+    }
+    if u.tile() != spot {
+        match navigate(w, u, spot.0, spot.1, 2000) {
+            Nav::Ok if !u.path.is_empty() => step(w, u, def),
+            Nav::Busy => {}
+            _ => u.task = Task::Idle,
+        }
+        return;
+    }
+    if !work_valid(w, work, t, target) {
+        u.task = Task::Idle;
+        return;
+    }
+    u.acting = true;
+    if t.0 != spot.0 {
+        u.facing_left = t.0 < spot.0;
+    }
+    if work == Work::Build {
+        let done_at = match w.buildings.get_mut(target as usize).and_then(|b| b.as_mut()) {
+            Some(b) => {
+                b.progress += 1;
+                b.done().then(|| b.center())
+            }
+            None => {
+                u.task = Task::Idle;
+                return;
+            }
+        };
+        if let Some((x, y)) = done_at {
+            u.task = Task::Idle;
+            w.push_event(Event::BuildingDone { x: x as f32 + 0.5, y: y as f32 + 0.5 });
+        }
+        return;
+    }
+    let p = progress + 1;
+    if p >= work.duration() {
+        complete_work(w, u, def, work, t);
+    } else {
+        u.task = Task::Work { work, tx: t.0, ty: t.1, sx: spot.0, sy: spot.1, progress: p, target };
+    }
+}
+
+fn work_valid(w: &World, work: Work, (tx, ty): (i32, i32), target: u32) -> bool {
+    let g = &w.grid;
+    if !g.in_bounds(tx, ty) {
+        return false;
+    }
+    let i = g.idx(tx, ty);
+    if g.fire[i] > 0 {
+        return false;
+    }
+    match work {
+        Work::Chop => g.flora[i] == Flora::Tree,
+        Work::Mine => matches!(g.terrain_i(i), Terrain::Hills | Terrain::Mountain),
+        Work::Forage => g.flora[i] == Flora::Bush && g.flora_stage[i] > 0,
+        Work::Fish => g.terrain_i(i) == Terrain::Shallow,
+        Work::Farm => g.surface[i] == Surface::Farmland && matches!(g.flora[i], Flora::None | Flora::Crop),
+        Work::Graze => g.flora[i] == Flora::Grass && g.flora_stage[i] > 0,
+        Work::Build => w.building(target).is_some_and(|b| !b.done()),
+    }
+}
+
+fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx, ty): (i32, i32)) {
+    let i = w.grid.idx(tx, ty);
+    w.grid.claim[i] = 0;
+    u.task = Task::Idle;
+    match work {
+        Work::Chop => {
+            let amount = 2 + w.grid.flora_stage[i];
+            w.grid.flora[i] = Flora::Grass;
+            w.grid.flora_stage[i] = 1;
+            w.grid.mark_dirty(tx, ty);
+            u.carry = Some((Resource::Wood, amount));
+            if def.plants_trees {
+                replant(w, tx, ty);
+            }
+        }
+        Work::Mine => u.carry = Some((Resource::Stone, 2 + w.rng.below(2) as u8)),
+        Work::Forage => {
+            let berries = w.grid.flora_stage[i];
+            w.grid.flora_stage[i] = 0;
+            w.grid.mark_dirty(tx, ty);
+            give_food(u, def, berries + 1);
+        }
+        Work::Fish => {
+            let n = 3 + w.rng.below(2) as u8;
+            give_food(u, def, n);
+        }
+        Work::Farm => {
+            let g = &mut w.grid;
+            match g.flora[i] {
+                Flora::Crop if g.flora_stage[i] >= 3 => {
+                    g.flora_stage[i] = 0;
+                    give_food(u, def, 10);
+                }
+                Flora::Crop => g.flora_stage[i] += 1,
+                _ => {
+                    g.flora[i] = Flora::Crop;
+                    g.flora_stage[i] = 0;
+                }
+            }
+            g.mark_dirty(tx, ty);
+        }
+        Work::Graze => {
+            let g = &mut w.grid;
+            if g.flora_stage[i] > 1 {
+                g.flora_stage[i] -= 1;
+            } else {
+                g.flora[i] = Flora::None;
+                g.flora_stage[i] = 0;
+            }
+            g.mark_dirty(tx, ty);
+            u.hunger = 0;
+        }
+        Work::Build => {}
+    }
+}
+
+/// Eats part of a harvest when hungry and carries the rest home.
+fn give_food(u: &mut Unit, def: &SpeciesDef, mut amount: u8) {
+    if u.hunger > def.eat_every / 2 && amount > 0 {
+        u.hunger = 0;
+        amount -= 1;
+    }
+    if amount > 0 && u.city.is_some() {
+        u.carry = Some((Resource::Food, amount));
+    }
+}
+
+fn replant(w: &mut World, x: i32, y: i32) {
+    for _ in 0..4 {
+        let (px, py) = (x + w.rng.range(-2, 3), y + w.rng.range(-2, 3));
+        if !w.grid.in_bounds(px, py) {
+            continue;
+        }
+        let i = w.grid.idx(px, py);
+        let g = &mut w.grid;
+        if g.flora[i] == Flora::Grass && g.building[i] == 0 && g.surface[i] == Surface::Natural && g.terrain_i(i) == Terrain::Land {
+            g.flora[i] = Flora::Sapling;
+            g.flora_stage[i] = 0;
+            g.mark_dirty(px, py);
+            return;
+        }
+    }
+}
+
+fn deliver(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    let Some((cx, cy)) = u.city.and_then(|c| w.city(c)).map(|c| (c.cx, c.cy)) else {
+        u.carry = None;
+        u.task = Task::Idle;
+        return;
+    };
+    if u.dist2(cx as f32 + 0.5, cy as f32 + 0.5) <= 3.3 {
+        if let (Some((res, n)), Some(c)) = (u.carry.take(), u.city.and_then(|c| w.city_mut(c))) {
+            match res {
+                Resource::Food => c.food += n as i32,
+                Resource::Wood => c.wood += n as i32,
+                Resource::Stone => c.stone += n as i32,
+            }
+        }
+        u.task = Task::Idle;
+        return;
+    }
+    if u.path.is_empty() {
+        match navigate(w, u, cx, cy, 3000) {
+            Nav::Ok if !u.path.is_empty() => {}
+            Nav::Busy => return,
+            _ => {
+                u.carry = None;
+                u.task = Task::Idle;
+                return;
+            }
+        }
+    }
+    step(w, u, def);
+}
+
+fn fight(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
+    let Some((ox, oy)) = w.units.get(target).map(|t| (t.x, t.y)) else {
+        u.task = Task::Idle;
+        return;
+    };
+    let d2 = u.dist2(ox, oy);
+    let sight = def.sight as f32 * 1.6;
+    if d2 > sight * sight {
+        u.task = Task::Idle;
+        return;
+    }
+    if d2 > MELEE * MELEE {
+        if u.path.is_empty() || (w.tick + u.id.idx as u64) % 12 == 0 {
+            let (gx, gy) = (ox.floor() as i32, oy.floor() as i32);
+            if navigate(w, u, gx, gy, 700) == Nav::Unreachable {
+                u.task = Task::Idle;
+                u.think = 30;
+                return;
+            }
+        }
+        step(w, u, def);
+        return;
+    }
+    u.facing_left = ox < u.x;
+    u.acting = true;
+    if u.cooldown == 0 {
+        strike(w, u, def, target);
+    }
+}
+
+fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
+    u.cooldown = def.attack_cooldown;
+    let mut dmg = def.damage + w.rng.range(-1, 3);
+    if u.job == Job::Warrior {
+        dmg += 2 + (u.kills.min(12) / 3) as i32;
+    }
+    if !u.is_adult() {
+        dmg /= 2;
+    }
+    let dmg = dmg.max(1);
+    let now = w.tick;
+    let Some(t) = w.units.get_mut(target) else { return };
+    t.hp -= dmg;
+    t.last_hit = now;
+    t.attacker = Some(u.id);
+    t.think = 0;
+    if t.hp <= 0 {
+        t.dead = true;
+    }
+    let (tx, ty, killed, prey) = (t.x, t.y, t.dead, t.species);
+    w.push_event(Event::Hit { x: tx, y: ty });
+    if !killed {
+        return;
+    }
+    u.kills = u.kills.saturating_add(1);
+    u.task = Task::Idle;
+    let pd = species::def(prey);
+    match def.kind {
+        Kind::Predator => u.hunger = 0,
+        Kind::Sapient if pd.kind != Kind::Sapient => give_food(u, def, pd.food_value as u8),
+        _ => {}
+    }
+}
+
+fn settle(w: &mut World, u: &mut Unit, def: &SpeciesDef, x: i32, y: i32) {
+    if u.dist2(x as f32 + 0.5, y as f32 + 0.5) > 2.5 {
+        if u.path.is_empty() {
+            match navigate(w, u, x, y, 4000) {
+                Nav::Ok if !u.path.is_empty() => {}
+                Nav::Busy => return,
+                _ => {
+                    give_up_settling(u);
+                    return;
+                }
+            }
+        }
+        step(w, u, def);
+        return;
+    }
+    // A fellow settler may already have founded the colony.
+    let colony = w
+        .cities
+        .iter()
+        .flatten()
+        .find(|c| Some(c.kingdom) == u.kingdom && (c.cx - x).abs() <= 6 && (c.cy - y).abs() <= 6)
+        .map(|c| c.id);
+    if let Some(cid) = colony {
+        civ::join_city(w, u, cid);
+        u.task = Task::Idle;
+        return;
+    }
+    let kingdom = u.kingdom;
+    if civ::site_ok(w, x, y, u.species) && civ::found_city(w, u, x, y, kingdom).is_some() {
+        u.task = Task::Idle;
+        return;
+    }
+    if let Some((sx, sy)) = civ::find_site_near(w, x, y, 6, u.species) {
+        u.settle = Some((sx, sy));
+        u.task = Task::Settle { x: sx, y: sy };
+        return;
+    }
+    give_up_settling(u);
+}
+
+fn give_up_settling(u: &mut Unit) {
+    u.flags &= !FLAG_SETTLER;
+    u.settle = None;
+    u.task = Task::Idle;
+}
+
+fn enemy_city(w: &World, u: &Unit, city: u32) -> Option<(i32, i32, u32)> {
+    let c = w.city(city)?;
+    let k = u.kingdom?;
+    w.at_war(k, c.kingdom).then_some((c.cx, c.cy, k))
+}
+
+fn march(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32) {
+    let Some((cx, cy, _)) = enemy_city(w, u, city) else {
+        u.task = Task::Idle;
+        return;
+    };
+    if u.dist2(cx as f32 + 0.5, cy as f32 + 0.5) <= 36.0 {
+        u.task = Task::Siege { city };
+        return;
+    }
+    if u.path.is_empty() {
+        match navigate(w, u, cx, cy, 5000) {
+            Nav::Ok if !u.path.is_empty() => {}
+            Nav::Busy => return,
+            _ => {
+                u.task = Task::Wait { until: w.tick + 120 };
+                return;
+            }
+        }
+    }
+    step(w, u, def);
+}
+
+fn siege(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32) {
+    let Some((cx, cy, k)) = enemy_city(w, u, city) else {
+        u.task = Task::Idle;
+        return;
+    };
+    if u.dist2(cx as f32 + 0.5, cy as f32 + 0.5) > 100.0 {
+        u.task = Task::March { city };
+        return;
+    }
+    if !u.path.is_empty() {
+        step(w, u, def);
+    } else if w.rng.chance(0.04) {
+        let (x, y) = (cx + w.rng.range(-3, 4), cy + w.rng.range(-3, 4));
+        if w.grid.walkable(x, y) {
+            navigate(w, u, x, y, 200);
+        }
+    } else {
+        u.acting = true;
+    }
+    if (w.tick + u.id.idx as u64) % 10 == 0 {
+        civ::siege_pressure(w, city, k);
+    }
+}

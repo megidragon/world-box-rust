@@ -1,0 +1,61 @@
+//! Orbis: a pixel-art god simulation sandbox.
+
+mod art;
+mod camera;
+mod font_data;
+mod fx;
+mod game;
+mod palette;
+mod scene;
+mod terrain_view;
+mod text;
+mod tools;
+mod ui;
+
+use macroquad::prelude::*;
+
+fn window_conf() -> Conf {
+    Conf {
+        window_title: "Orbis".to_owned(),
+        window_width: 1280,
+        window_height: 800,
+        window_resizable: true,
+        high_dpi: false,
+        sample_count: 1,
+        ..Default::default()
+    }
+}
+
+const USAGE: &str = "Uso: orbis [opciones]
+  --seed N              semilla del mundo
+  --size small|medium|large
+  --shape continents|pangea|archipelago
+  --empty               mundo sin pueblos iniciales
+  --years N             simula N años antes de empezar
+  --speed 0-5           velocidad inicial
+  --zoom 0-8            nivel de zoom inicial
+  --at X,Y              centra la cámara en la casilla X,Y
+  --select-city         selecciona la ciudad más grande
+  --kingdoms            abre la lista de reinos
+  --tool NOMBRE         herramienta inicial (p. ej. Rayo)
+  --ui-scale N          escala de la interfaz
+  --apply PODER:X,Y[:R] aplica un poder al empezar (fire, meteor, lava, human...)
+  --screenshot RUTA     guarda una captura y sale (tras --frames N)";
+
+#[macroquad::main(window_conf)]
+async fn main() {
+    let opts = match game::Options::parse() {
+        Ok(o) => o,
+        Err(e) => {
+            if !e.is_empty() {
+                eprintln!("{e}\n");
+            }
+            eprintln!("{USAGE}");
+            return;
+        }
+    };
+    let mut game = game::Game::new(opts);
+    while game.frame() {
+        next_frame().await;
+    }
+}

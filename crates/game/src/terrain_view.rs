@@ -1,0 +1,493 @@
+//! Bakes the tile map into textures: detailed chunks (4 texels per tile)
+//! for close views, a one-texel-per-tile overview for far ones, and
+//! matching translucent overlays that paint realm territories.
+
+use macroquad::prelude::*;
+use orbis_sim::World;
+use orbis_sim::grid::{CHUNK, Grid};
+use orbis_sim::rng::hash2;
+use orbis_sim::terrain::*;
+
+use crate::camera::Camera;
+use crate::palette::KINGDOM;
+
+/// Texels per tile side in the detailed map.
+pub const TILE_TEX: i32 = 4;
+
+type Rgb = [f32; 3];
+
+#[inline]
+fn hex(h: u32) -> Rgb {
+    [((h >> 16) & 255) as f32, ((h >> 8) & 255) as f32, (h & 255) as f32]
+}
+
+#[inline]
+fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+#[inline]
+fn mul(a: Rgb, k: f32) -> Rgb {
+    [a[0] * k, a[1] * k, a[2] * k]
+}
+
+#[inline]
+fn px(c: Rgb) -> [u8; 4] {
+    [c[0].clamp(0.0, 255.0) as u8, c[1].clamp(0.0, 255.0) as u8, c[2].clamp(0.0, 255.0) as u8, 255]
+}
+
+#[inline]
+fn rgb(p: [u8; 4]) -> Rgb {
+    [p[0] as f32, p[1] as f32, p[2] as f32]
+}
+
+const DEEP_DARK: u32 = 0x153060;
+const DEEP_LIGHT: u32 = 0x285c96;
+const SHALLOW_DARK: u32 = 0x3478b0;
+const SHALLOW_LIGHT: u32 = 0x5cb2cc;
+const FOAM: u32 = 0xc2eaf0;
+// by biome: temperate, arid, cold, lush
+const SAND: [u32; 4] = [0xe0cf8f, 0xe4c27c, 0xd8d6c0, 0xdccc8a];
+const SOIL: [u32; 4] = [0x8a6a42, 0xc49a5c, 0x8e8a7e, 0x6e5a38];
+const GRASS: [[u32; 3]; 4] = [
+    [0x86b24e, 0x69a440, 0x519236],
+    [0xc0b25c, 0xaca852, 0x969c48],
+    [0xb0c6ae, 0x98b89c, 0x82a88c],
+    [0x64ac44, 0x4e9e3c, 0x3c8e36],
+];
+const HILL_TINT: [u32; 4] = [0x76844a, 0xa8865a, 0xc4ccc8, 0x4c7838];
+const ROCK: [u32; 4] = [0x8a8078, 0x9c806a, 0x9ca2aa, 0x7a786e];
+const SNOW: u32 = 0xf0f4f7;
+const SNOW_SHADE: u32 = 0xbac6d6;
+const LAVA: [u32; 4] = [0xf05a1e, 0xff9a2e, 0xffd860, 0x7a2412];
+const ASH: [u32; 3] = [0x4a4542, 0x36322f, 0xa83c1c];
+const FARM_SOIL: u32 = 0x7d5433;
+const FARM_FURROW: u32 = 0x5e3e28;
+const CROP: [u32; 4] = [0x7dbb4a, 0x62a83c, 0xb0b84a, 0xe8c64a];
+const PLAZA: u32 = 0xa08058;
+const FLOWERS: [u32; 4] = [0xf6f2e4, 0xf4d24a, 0xea82aa, 0xa884e4];
+const TREE_TOP: [u32; 4] = [0x2f7430, 0x6a8a30, 0x2e6a4c, 0x2f8a3a];
+const ROOF: u32 = 0xa0502e;
+const FIRE: u32 = 0xff7a28;
+
+/// Hills get a little mound per tile, lit from the top-left.
+const MOUND: [f32; 16] = [1.05, 1.08, 1.05, 1.0, 1.05, 1.06, 1.02, 0.97, 1.0, 1.0, 0.97, 0.94, 0.95, 0.94, 0.93, 0.92];
+/// Mountains get a sharper ridge.
+const RIDGE: [f32; 16] = [1.08, 1.06, 1.0, 0.95, 1.06, 1.0, 0.96, 0.92, 1.0, 0.96, 0.92, 0.9, 0.95, 0.92, 0.9, 0.88];
+
+fn hillshade(g: &Grid, x: i32, y: i32) -> f32 {
+    let h = |dx: i32, dy: i32| {
+        let (xx, yy) = ((x + dx).clamp(0, g.w - 1), (y + dy).clamp(0, g.h - 1));
+        g.height[g.idx(xx, yy)] as f32
+    };
+    let s = (h(1, 0) - h(-1, 0) + h(0, 1) - h(0, -1)) * 0.006;
+    1.0 + s.clamp(-0.2, 0.2)
+}
+
+/// The 4x4 texels of one tile.
+pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, out: &mut [[u8; 4]; 16]) {
+    let i = g.idx(x, y);
+    let t = g.terrain_i(i);
+    let b = g.biome[i] as usize;
+    let h = g.height[i] as f32;
+    let noise = |tx: i32, ty: i32| hash2(x * TILE_TEX + tx, y * TILE_TEX + ty, seed);
+
+    if t.is_water() {
+        let base = if t == Terrain::Deep {
+            mix(hex(DEEP_DARK), hex(DEEP_LIGHT), (h / 70.0).powf(1.5))
+        } else {
+            mix(hex(SHALLOW_DARK), hex(SHALLOW_LIGHT), (h - 70.0) / 30.0)
+        };
+        for k in 0..16 {
+            let n = noise(k % 4, k / 4);
+            let c = if n % 41 == 0 {
+                mix(base, hex(FOAM), 0.25)
+            } else if n % 5 == 0 {
+                mul(base, 0.97)
+            } else {
+                base
+            };
+            out[k as usize] = px(c);
+        }
+        // foam where the water meets the land
+        for (edge, (dx, dy)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
+            let (nx, ny) = (x + dx, y + dy);
+            if !g.in_bounds(nx, ny) || g.terrain(nx, ny).is_water() {
+                continue;
+            }
+            for k in 0..4 {
+                let ((ex, ey), (ix, iy)) = match edge {
+                    0 => ((k, 0), (k, 1)),
+                    1 => ((3, k), (2, k)),
+                    2 => ((k, 3), (k, 2)),
+                    _ => ((0, k), (1, k)),
+                };
+                let o = (ey * 4 + ex) as usize;
+                if noise(ex, ey) % 4 != 0 {
+                    out[o] = px(mix(rgb(out[o]), hex(FOAM), 0.75));
+                }
+                let o = (iy * 4 + ix) as usize;
+                out[o] = px(mix(rgb(out[o]), hex(SHALLOW_LIGHT), 0.35));
+            }
+        }
+        return;
+    }
+
+    let shade = hillshade(g, x, y);
+    match g.surface[i] {
+        Surface::Lava => {
+            for k in 0..16 {
+                let n = noise(k % 4, k / 4);
+                let c = if n % 7 == 0 { LAVA[3] } else { LAVA[(n % 3) as usize] };
+                out[k as usize] = px(hex(c));
+            }
+            return;
+        }
+        Surface::Ash => {
+            for k in 0..16 {
+                let n = noise(k % 4, k / 4);
+                let c = if n % 29 == 0 && g.surface_timer[i] < 2 { ASH[2] } else { ASH[(n % 2) as usize] };
+                out[k as usize] = px(mul(hex(c), shade));
+            }
+            return;
+        }
+        Surface::Farmland => {
+            let crop = (g.flora[i] == Flora::Crop).then(|| g.flora_stage[i].min(3) as usize);
+            for k in 0..16 {
+                let (tx, ty) = (k % 4, k / 4);
+                let furrow = ty % 2 == 1;
+                let mut c = if furrow { hex(FARM_FURROW) } else { hex(FARM_SOIL) };
+                if let (Some(s), false) = (crop, furrow) {
+                    if s > 0 || tx % 2 == 0 {
+                        c = hex(CROP[s]);
+                        if noise(tx, ty) % 5 == 0 {
+                            c = mul(c, 0.88);
+                        }
+                    }
+                }
+                out[k as usize] = px(mul(c, shade));
+            }
+            return;
+        }
+        Surface::Natural => {}
+    }
+    if g.building[i] != 0 {
+        for k in 0..16 {
+            let n = noise(k % 4, k / 4);
+            out[k as usize] = px(mul(hex(PLAZA), if n % 4 == 0 { 0.93 } else { 1.0 }));
+        }
+        return;
+    }
+
+    match t {
+        Terrain::Sand => {
+            let base = mul(hex(SAND[b]), shade);
+            for k in 0..16 {
+                let n = noise(k % 4, k / 4);
+                let c = if n % 7 == 0 {
+                    mul(base, 0.92)
+                } else if n % 11 == 0 {
+                    mul(base, 1.05)
+                } else {
+                    base
+                };
+                out[k as usize] = px(c);
+            }
+        }
+        Terrain::Land | Terrain::Hills => {
+            let stage = match g.flora[i] {
+                Flora::Grass => g.flora_stage[i].clamp(1, 3) as usize,
+                Flora::Tree | Flora::Sapling | Flora::Bush => 2,
+                _ => 0,
+            };
+            let mut base = if stage == 0 { hex(SOIL[b]) } else { hex(GRASS[b][stage - 1]) };
+            if t == Terrain::Hills {
+                base = mix(base, hex(HILL_TINT[b]), 0.4);
+            }
+            let base = mul(base, shade);
+            let flowery = stage == 3 && matches!(g.biome[i], Biome::Temperate | Biome::Lush);
+            for k in 0..16 {
+                let n = noise(k % 4, k / 4);
+                let mut c = if n % 9 == 0 {
+                    mul(base, 1.1)
+                } else if n % 13 == 0 {
+                    mul(base, 0.88)
+                } else if n % 3 == 0 {
+                    mul(base, 0.97)
+                } else {
+                    base
+                };
+                if t == Terrain::Hills {
+                    c = mul(c, MOUND[k as usize]);
+                }
+                if flowery && n % 97 == 0 {
+                    c = hex(FLOWERS[(n / 97 % 4) as usize]);
+                }
+                if g.biome[i] == Biome::Cold && n % 7 == 0 {
+                    c = mix(c, hex(SNOW), 0.6);
+                }
+                out[k as usize] = px(c);
+            }
+        }
+        Terrain::Mountain => {
+            let base = mul(hex(ROCK[b]), shade.powf(2.2));
+            for k in 0..16 {
+                let n = noise(k % 4, k / 4);
+                let mut c = mul(base, RIDGE[k as usize]);
+                c = match n % 9 {
+                    0 => mul(c, 1.12),
+                    1 | 2 => mul(c, 0.9),
+                    _ => c,
+                };
+                if g.biome[i] == Biome::Cold && k < 6 && n % 3 != 0 {
+                    c = mix(c, hex(SNOW), 0.75);
+                }
+                out[k as usize] = px(c);
+            }
+        }
+        Terrain::Peak => {
+            for k in 0..16 {
+                let n = noise(k % 4, k / 4);
+                let lit = mul(hex(SNOW), shade.powf(1.2));
+                let c = mix(lit, hex(SNOW_SHADE), (1.0 - RIDGE[k as usize]) * 3.0 + if n % 5 == 0 { 0.3 } else { 0.0 });
+                out[k as usize] = px(c);
+            }
+        }
+        _ => {}
+    }
+
+    // shadow along drops: cliffs and river banks
+    if y + 1 < g.h {
+        let below = g.terrain(x, y + 1);
+        let cliff = (t as i32 - below as i32) >= 1 && matches!(t, Terrain::Hills | Terrain::Mountain | Terrain::Peak);
+        if cliff || below.is_water() {
+            for k in 12..16 {
+                out[k] = px(mul(rgb(out[k]), 0.8));
+            }
+        }
+    }
+    if g.fire[i] > 0 {
+        for p in out.iter_mut() {
+            *p = px(mix(mul(rgb(*p), 0.55), hex(0x502010), 0.3));
+        }
+    }
+}
+
+/// Average colour of a tile plus whatever stands on it, for the far view.
+fn overview_texel(g: &Grid, x: i32, y: i32, texels: &[[u8; 4]; 16]) -> [u8; 4] {
+    let mut c = [0.0; 3];
+    for p in texels {
+        for k in 0..3 {
+            c[k] += p[k] as f32 / 16.0;
+        }
+    }
+    let i = g.idx(x, y);
+    let b = g.biome[i] as usize;
+    if g.fire[i] > 0 {
+        c = mix(c, hex(FIRE), 0.75);
+    } else if g.building[i] != 0 {
+        c = mix(c, hex(ROOF), 0.75);
+    } else {
+        match g.flora[i] {
+            Flora::Tree => c = mix(c, hex(TREE_TOP[b]), 0.7),
+            Flora::Bush | Flora::Sapling => c = mix(c, hex(TREE_TOP[b]), 0.3),
+            _ => {}
+        }
+    }
+    px(c)
+}
+
+/// City index -> realm id and realm id -> banner colour, for one bake pass.
+struct Realms {
+    city_kingdom: Vec<i32>,
+    colors: Vec<u8>,
+}
+
+impl Realms {
+    fn new(w: &World) -> Self {
+        Realms {
+            city_kingdom: w.cities.iter().map(|c| c.as_ref().map_or(-1, |c| c.kingdom as i32)).collect(),
+            colors: w.kingdoms.iter().map(|k| k.as_ref().map_or(0, |k| k.color)).collect(),
+        }
+    }
+
+    #[inline]
+    fn of(&self, owner: u32) -> i32 {
+        if owner == 0 { -1 } else { self.city_kingdom.get(owner as usize - 1).copied().unwrap_or(-1) }
+    }
+}
+
+/// Territory texels of a tile; returns the overview overlay texel.
+fn overlay_texels(g: &Grid, realms: &Realms, x: i32, y: i32, out: &mut [[u8; 4]; 16]) -> [u8; 4] {
+    *out = [[0; 4]; 16];
+    let i = g.idx(x, y);
+    let k = realms.of(g.owner[i]);
+    if k < 0 {
+        return [0; 4];
+    }
+    let c = KINGDOM[realms.colors.get(k as usize).copied().unwrap_or(0) as usize % KINGDOM.len()];
+    let rgbc = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
+    let with_a = |a: u8| [rgbc[0], rgbc[1], rgbc[2], a];
+    for p in out.iter_mut() {
+        *p = with_a(40);
+    }
+    let mut border = false;
+    for (edge, (dx, dy)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
+        let (nx, ny) = (x + dx, y + dy);
+        let n_owner = if g.in_bounds(nx, ny) { g.owner[g.idx(nx, ny)] } else { 0 };
+        let nk = realms.of(n_owner);
+        let (outer, inner): (u8, u8) = if nk != k {
+            border = true;
+            (235, 110)
+        } else if n_owner != g.owner[i] {
+            (120, 0)
+        } else {
+            continue;
+        };
+        for m in 0..4 {
+            let ((ex, ey), (ix, iy)) = match edge {
+                0 => ((m, 0), (m, 1)),
+                1 => ((3, m), (2, m)),
+                2 => ((m, 3), (m, 2)),
+                _ => ((0, m), (1, m)),
+            };
+            if inner == 0 && m % 2 == 1 {
+                continue; // dotted line between cities of one realm
+            }
+            out[(ey * 4 + ex) as usize] = with_a(outer);
+            if inner > 0 {
+                let o = (iy * 4 + ix) as usize;
+                out[o] = with_a(out[o][3].max(inner));
+            }
+        }
+    }
+    with_a(if border { 230 } else { 80 })
+}
+
+pub struct TerrainView {
+    chunks_x: i32,
+    chunks_y: i32,
+    chunks: Vec<Texture2D>,
+    overlays: Vec<Texture2D>,
+    overview: Texture2D,
+    overview_img: Image,
+    overview_ov: Texture2D,
+    overview_ov_img: Image,
+    scratch: Image,
+    scratch_ov: Image,
+    seed: u32,
+}
+
+impl TerrainView {
+    pub fn new(world: &mut World) -> Self {
+        let g = &world.grid;
+        let size = (CHUNK * TILE_TEX) as u16;
+        let blank = Image::gen_image_color(size, size, Color::new(0.0, 0.0, 0.0, 0.0));
+        let make = |img: &Image| {
+            let t = Texture2D::from_image(img);
+            t.set_filter(FilterMode::Nearest);
+            t
+        };
+        let n = (g.chunks_x * g.chunks_y) as usize;
+        let overview_img = Image::gen_image_color(g.w as u16, g.h as u16, Color::new(0.0, 0.0, 0.0, 1.0));
+        let overview_ov_img = Image::gen_image_color(g.w as u16, g.h as u16, Color::new(0.0, 0.0, 0.0, 0.0));
+        let mut view = TerrainView {
+            chunks_x: g.chunks_x,
+            chunks_y: g.chunks_y,
+            chunks: (0..n).map(|_| make(&blank)).collect(),
+            overlays: (0..n).map(|_| make(&blank)).collect(),
+            overview: make(&overview_img),
+            overview_ov: make(&overview_ov_img),
+            overview_img,
+            overview_ov_img,
+            scratch: blank.clone(),
+            scratch_ov: blank,
+            seed: world.seed as u32 ^ 0x7A11,
+        };
+        world.grid.mark_all_dirty();
+        view.update(world, usize::MAX, None);
+        view
+    }
+
+    /// Re-bakes dirty chunks, nearest to the camera first, at most `budget` per call.
+    pub fn update(&mut self, world: &mut World, budget: usize, cam: Option<&Camera>) {
+        let mut dirty: Vec<usize> = (0..world.grid.dirty.len()).filter(|&c| world.grid.dirty[c]).collect();
+        if dirty.is_empty() {
+            return;
+        }
+        if let Some(cam) = cam {
+            let (cx, cy) = (cam.x / CHUNK as f32, cam.y / CHUNK as f32);
+            let cw = self.chunks_x;
+            dirty.sort_by_key(|&c| {
+                let (x, y) = ((c as i32 % cw) as f32 + 0.5, (c as i32 / cw) as f32 + 0.5);
+                ((x - cx).powi(2) + (y - cy).powi(2)) as i32
+            });
+        }
+        let realms = Realms::new(world);
+        for &c in dirty.iter().take(budget) {
+            world.grid.dirty[c] = false;
+            self.bake(&world.grid, &realms, c);
+        }
+        self.overview.update(&self.overview_img);
+        self.overview_ov.update(&self.overview_ov_img);
+    }
+
+    fn bake(&mut self, g: &Grid, realms: &Realms, c: usize) {
+        let (ccx, ccy) = (c as i32 % self.chunks_x, c as i32 / self.chunks_x);
+        let size = (CHUNK * TILE_TEX) as usize;
+        self.scratch.bytes.fill(0);
+        self.scratch_ov.bytes.fill(0);
+        let mut tex = [[0u8; 4]; 16];
+        let mut ov = [[0u8; 4]; 16];
+        for ty in 0..CHUNK {
+            for tx in 0..CHUNK {
+                let (x, y) = (ccx * CHUNK + tx, ccy * CHUNK + ty);
+                if !g.in_bounds(x, y) {
+                    continue;
+                }
+                tile_texels(g, x, y, self.seed, &mut tex);
+                let ov_px = overlay_texels(g, realms, x, y, &mut ov);
+                for k in 0..16 {
+                    let (kx, ky) = ((k % 4) as usize, (k / 4) as usize);
+                    let o = ((ty as usize * 4 + ky) * size + tx as usize * 4 + kx) * 4;
+                    self.scratch.bytes[o..o + 4].copy_from_slice(&tex[k]);
+                    self.scratch_ov.bytes[o..o + 4].copy_from_slice(&ov[k]);
+                }
+                let o = ((y * g.w + x) * 4) as usize;
+                self.overview_img.bytes[o..o + 4].copy_from_slice(&overview_texel(g, x, y, &tex));
+                self.overview_ov_img.bytes[o..o + 4].copy_from_slice(&ov_px);
+            }
+        }
+        self.chunks[c].update(&self.scratch);
+        self.overlays[c].update(&self.scratch_ov);
+    }
+
+    pub fn draw(&self, cam: &Camera, w: i32, h: i32, territory: bool) {
+        let tp = cam.tile_px;
+        if !cam.detailed() {
+            let (sx, sy) = cam.world_to_screen(0.0, 0.0);
+            let params = || DrawTextureParams { dest_size: Some(vec2(w as f32 * tp, h as f32 * tp)), ..Default::default() };
+            draw_texture_ex(&self.overview, sx, sy, WHITE, params());
+            if territory {
+                draw_texture_ex(&self.overview_ov, sx, sy, WHITE, params());
+            }
+            return;
+        }
+        let (x0, y0, x1, y1) = cam.view_tiles(0);
+        let c0x = (x0.max(0) / CHUNK).min(self.chunks_x - 1);
+        let c0y = (y0.max(0) / CHUNK).min(self.chunks_y - 1);
+        let c1x = (x1.max(0) / CHUNK).min(self.chunks_x - 1);
+        let c1y = (y1.max(0) / CHUNK).min(self.chunks_y - 1);
+        let size = CHUNK as f32 * tp;
+        for layer in 0..if territory { 2 } else { 1 } {
+            let textures = if layer == 0 { &self.chunks } else { &self.overlays };
+            for cy in c0y..=c1y {
+                for cx in c0x..=c1x {
+                    let (sx, sy) = cam.world_to_screen((cx * CHUNK) as f32, (cy * CHUNK) as f32);
+                    let tex = &textures[(cy * self.chunks_x + cx) as usize];
+                    draw_texture_ex(tex, sx, sy, WHITE, DrawTextureParams { dest_size: Some(vec2(size, size)), ..Default::default() });
+                }
+            }
+        }
+    }
+}

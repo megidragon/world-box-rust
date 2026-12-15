@@ -1,0 +1,9 @@
+[package]
+name = "orbis"
+description = "Orbis: a pixel-art god simulation sandbox."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+orbis-sim = { path = "../sim" }
+macroquad = { version = "0.4.16", default-features = false }

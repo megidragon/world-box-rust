@@ -1,0 +1,308 @@
+//! God powers: how the player's tools reshape the world.
+
+use crate::civ;
+use crate::ecology;
+use crate::events::Event;
+use crate::rng::hash2;
+use crate::species::{self, Kind, SpeciesId};
+use crate::terrain::*;
+use crate::world::World;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Power {
+    Raise,
+    Lower,
+    Paint(Terrain),
+    Lava,
+    Forest,
+    Fertilize,
+    Clear,
+    Spawn(SpeciesId),
+    Fire,
+    Lightning,
+    Meteor,
+    Rain,
+    Earthquake,
+}
+
+impl Power {
+    /// Brush powers are applied continuously while the mouse is held down;
+    /// the others fire once per click (or at a slow repeat rate).
+    pub fn is_brush(self) -> bool {
+        matches!(
+            self,
+            Power::Raise | Power::Lower | Power::Paint(_) | Power::Lava | Power::Forest | Power::Fertilize | Power::Clear | Power::Fire
+        )
+    }
+}
+
+pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
+    match power {
+        Power::Raise | Power::Lower => {
+            let sign = if power == Power::Raise { 1 } else { -1 };
+            let r = radius as f32 + 1.0;
+            for_circle(w, cx, cy, radius, |w, x, y, d| {
+                let delta = (2.0 + 5.0 * (1.0 - d / r)).round() as i32 * sign;
+                let i = w.grid.idx(x, y);
+                let h = (w.grid.height[i] as i32 + delta).clamp(0, 255) as u8;
+                set_height(w, i, h);
+            });
+        }
+        Power::Paint(t) => {
+            let (lo, hi) = t.band();
+            let span = (hi - lo) as u32;
+            for_circle(w, cx, cy, radius, |w, x, y, _| {
+                let i = w.grid.idx(x, y);
+                if w.grid.terrain_i(i) != t {
+                    let h = lo as u32 + span / 6 + hash2(x, y, 77) % (span * 2 / 3 + 1);
+                    set_height(w, i, h.min(255) as u8);
+                }
+            });
+        }
+        Power::Lava => for_circle(w, cx, cy, radius, |w, x, y, _| {
+            let i = w.grid.idx(x, y);
+            ecology::set_lava(w, i, 0);
+        }),
+        Power::Forest => for_circle(w, cx, cy, radius, |w, x, y, _| {
+            let i = w.grid.idx(x, y);
+            let g = &mut w.grid;
+            if matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills)
+                && g.surface[i] == Surface::Natural
+                && g.building[i] == 0
+                && g.flora[i] != Flora::Tree
+                && w.rng.chance(0.55)
+            {
+                g.flora[i] = Flora::Tree;
+                g.flora_stage[i] = w.rng.range(0, 2) as u8;
+                g.mark_dirty(x, y);
+            }
+        }),
+        Power::Fertilize => for_circle(w, cx, cy, radius, |w, x, y, _| fertilize(w, x, y)),
+        Power::Clear => for_circle(w, cx, cy, radius, |w, x, y, _| {
+            let i = w.grid.idx(x, y);
+            let b = w.grid.building[i];
+            if b != 0 {
+                civ::destroy_building(w, b - 1);
+            }
+            let g = &mut w.grid;
+            g.flora[i] = Flora::None;
+            g.flora_stage[i] = 0;
+            g.fire[i] = 0;
+            if g.surface[i] != Surface::Natural {
+                g.surface[i] = Surface::Natural;
+                g.surface_timer[i] = 0;
+                w.regions_dirty = true;
+            }
+            g.mark_dirty(x, y);
+        }),
+        Power::Spawn(sp) => {
+            let def = species::def(sp);
+            let age = def.adult_age as f32
+                + if def.kind == Kind::Sapient { 2.0 + w.rng.f32() * 10.0 } else { w.rng.f32() * 2.0 };
+            w.spawn_unit(sp, cx, cy, age);
+        }
+        Power::Fire => for_circle(w, cx, cy, radius.min(3), |w, x, y, _| {
+            let i = w.grid.idx(x, y);
+            ecology::ignite(&mut w.grid, &mut w.fires, i);
+        }),
+        Power::Lightning => lightning(w, cx, cy),
+        Power::Meteor => meteor(w, cx, cy, radius.clamp(3, 8)),
+        Power::Rain => rain(w, cx, cy, radius.max(4)),
+        Power::Earthquake => quake(w, cx, cy, radius.max(5)),
+    }
+    w.remove_dead();
+}
+
+fn for_circle(w: &mut World, cx: i32, cy: i32, r: i32, mut f: impl FnMut(&mut World, i32, i32, f32)) {
+    for y in cy - r..=cy + r {
+        for x in cx - r..=cx + r {
+            if !w.grid.in_bounds(x, y) {
+                continue;
+            }
+            let d = (((x - cx).pow(2) + (y - cy).pow(2)) as f32).sqrt();
+            if d <= r as f32 + 0.5 {
+                f(w, x, y, d);
+            }
+        }
+    }
+}
+
+/// Changes a tile's height and cleans up whatever no longer fits the new terrain.
+pub fn set_height(w: &mut World, i: usize, h: u8) {
+    let old = w.grid.terrain_i(i);
+    w.grid.height[i] = h;
+    let new = w.grid.terrain_i(i);
+    w.grid.mark_dirty_i(i);
+    if old == new {
+        return;
+    }
+    w.regions_dirty = true;
+    {
+        let g = &mut w.grid;
+        if new.is_water() || matches!(new, Terrain::Mountain | Terrain::Peak) {
+            g.flora[i] = Flora::None;
+            g.flora_stage[i] = 0;
+        }
+        if new.is_water() || new == Terrain::Peak {
+            g.fire[i] = 0;
+            g.surface[i] = Surface::Natural;
+            g.surface_timer[i] = 0;
+        }
+        if new == Terrain::Deep {
+            g.owner[i] = 0;
+        }
+        if old.is_water() && !new.is_water() {
+            g.flora[i] = Flora::None;
+        }
+    }
+    let b = w.grid.building[i];
+    if b != 0 && !matches!(new, Terrain::Land | Terrain::Sand | Terrain::Hills) {
+        civ::destroy_building(w, b - 1);
+    }
+}
+
+fn fertilize(w: &mut World, x: i32, y: i32) {
+    let i = w.grid.idx(x, y);
+    let g = &mut w.grid;
+    if g.surface[i] == Surface::Ash {
+        g.surface[i] = Surface::Natural;
+        g.surface_timer[i] = 0;
+    }
+    if !matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills) || g.building[i] != 0 {
+        return;
+    }
+    match g.flora[i] {
+        Flora::None if g.surface[i] == Surface::Natural => {
+            g.flora[i] = Flora::Grass;
+            g.flora_stage[i] = 2;
+        }
+        Flora::Grass => g.flora_stage[i] = 3,
+        Flora::Bush => g.flora_stage[i] = 3,
+        Flora::Crop | Flora::Sapling => g.flora_stage[i] = (g.flora_stage[i] + 1).min(3),
+        _ => {}
+    }
+    g.mark_dirty(x, y);
+}
+
+fn damage_units(w: &mut World, x: f32, y: f32, r: f32, dmg: i32) {
+    let now = w.tick;
+    for u in w.units.iter_mut() {
+        if u.dist2(x, y) <= r * r {
+            u.hp -= dmg;
+            u.last_hit = now;
+            u.think = 0;
+            if u.hp <= 0 {
+                u.dead = true;
+            }
+        }
+    }
+}
+
+fn lightning(w: &mut World, x: i32, y: i32) {
+    let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+    w.push_event(Event::Lightning { x: fx, y: fy });
+    damage_units(w, fx, fy, 2.2, 60);
+    for_circle(w, x, y, 1, |w, xx, yy, _| {
+        let i = w.grid.idx(xx, yy);
+        ecology::ignite(&mut w.grid, &mut w.fires, i);
+        let b = w.grid.building[i];
+        if b != 0 {
+            civ::damage_building(w, b - 1, 40);
+        }
+    });
+}
+
+fn meteor(w: &mut World, cx: i32, cy: i32, r: i32) {
+    let (fx, fy) = (cx as f32 + 0.5, cy as f32 + 0.5);
+    w.push_event(Event::Explosion { x: fx, y: fy, radius: r as f32 });
+    let rf = r as f32 + 0.5;
+    for_circle(w, cx, cy, r + 2, |w, x, y, d| {
+        let i = w.grid.idx(x, y);
+        if d <= rf {
+            let b = w.grid.building[i];
+            if b != 0 {
+                civ::destroy_building(w, b - 1);
+            }
+            let depth = ((1.0 - d / rf) * 45.0) as i32 + 8;
+            let h = (w.grid.height[i] as i32 - depth).clamp(5, 255) as u8;
+            set_height(w, i, h);
+            let g = &mut w.grid;
+            if !g.terrain_i(i).is_water() {
+                g.flora[i] = Flora::None;
+                g.flora_stage[i] = 0;
+                g.surface[i] = Surface::Ash;
+                g.surface_timer[i] = 0;
+            }
+        } else if w.rng.chance(0.5) {
+            ecology::ignite(&mut w.grid, &mut w.fires, i);
+        }
+    });
+    damage_units(w, fx, fy, r as f32 + 1.5, 150);
+}
+
+fn rain(w: &mut World, cx: i32, cy: i32, r: i32) {
+    w.push_event(Event::Rain { x: cx as f32 + 0.5, y: cy as f32 + 0.5, radius: r as f32 });
+    for_circle(w, cx, cy, r, |w, x, y, _| {
+        let i = w.grid.idx(x, y);
+        w.grid.fire[i] = 0;
+        if w.grid.surface[i] == Surface::Lava {
+            w.grid.surface[i] = Surface::Ash;
+            w.grid.surface_timer[i] = 0;
+            w.regions_dirty = true;
+        }
+        if w.rng.chance(0.6) {
+            fertilize(w, x, y);
+        }
+        w.grid.mark_dirty(x, y);
+    });
+}
+
+fn quake(w: &mut World, cx: i32, cy: i32, r: i32) {
+    w.push_event(Event::Explosion { x: cx as f32 + 0.5, y: cy as f32 + 0.5, radius: 0.0 });
+    for_circle(w, cx, cy, r, |w, x, y, _| {
+        let i = w.grid.idx(x, y);
+        // the ground buckles, but the shoreline stays where it was
+        if w.rng.chance(0.45) && !w.grid.terrain_i(i).is_water() {
+            let delta = w.rng.range(-9, 10);
+            let h = (w.grid.height[i] as i32 + delta).clamp(H_SAND as i32, 255) as u8;
+            set_height(w, i, h);
+        }
+        let b = w.grid.building[i];
+        if b != 0 && w.rng.chance(0.3) {
+            civ::damage_building(w, b - 1, 25);
+        }
+    });
+    damage_units(w, cx as f32 + 0.5, cy as f32 + 0.5, r as f32, 4);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::GenParams;
+
+    #[test]
+    fn painting_ocean_drowns_buildings_and_land() {
+        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 5, ..Default::default() });
+        for _ in 0..400 {
+            w.step();
+        }
+        let city = w.living_cities().next().map(|c| (c.cx, c.cy));
+        if let Some((cx, cy)) = city {
+            apply(&mut w, Power::Paint(Terrain::Deep), cx, cy, 4);
+            for _ in 0..20 {
+                w.step();
+            }
+            assert!(w.grid.terrain(cx, cy).is_water());
+            assert!(w.living_cities().all(|c| (c.cx, c.cy) != (cx, cy)), "hall under the sea is gone");
+        }
+    }
+
+    #[test]
+    fn meteor_leaves_a_crater() {
+        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 6, civilizations: false, ..Default::default() });
+        let (x, y) = (48, 32);
+        let before = w.grid.height[w.grid.idx(x, y)];
+        apply(&mut w, Power::Meteor, x, y, 4);
+        assert!(w.grid.height[w.grid.idx(x, y)] < before);
+    }
+}

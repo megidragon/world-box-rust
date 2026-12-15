@@ -1,0 +1,686 @@
+//! Game state and the per-frame loop: input, simulation, rendering.
+
+use std::time::Instant;
+
+use macroquad::prelude::*;
+use orbis_sim::civ;
+use orbis_sim::events::LogKind;
+use orbis_sim::powers::{self, Power};
+use orbis_sim::species;
+use orbis_sim::terrain::Terrain;
+use orbis_sim::unit::UnitId;
+use orbis_sim::{GenParams, MapShape, World};
+
+use crate::art::Art;
+use crate::camera::Camera;
+use crate::fx::Fx;
+use crate::palette::{col, ui};
+use crate::scene::{Scene, SceneCtx};
+use crate::terrain_view::TerrainView;
+use crate::tools::{self, Action, Category, Tool};
+
+/// Simulation speeds: label and ticks (days) per second.
+pub const SPEEDS: [(&str, f32); 6] = [("x1", 20.0), ("x2", 40.0), ("x4", 80.0), ("x8", 160.0), ("x16", 320.0), ("x32", 640.0)];
+pub const SIZES: [(&str, i32, i32); 3] = [("Pequeño", 160, 120), ("Mediano", 256, 192), ("Grande", 384, 256)];
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub seed: Option<u64>,
+    pub size: usize,
+    pub shape: MapShape,
+    pub empty: bool,
+    pub years: u32,
+    pub screenshot: Option<String>,
+    pub frames: u64,
+    pub zoom: Option<usize>,
+    pub at: Option<(f32, f32)>,
+    pub select_city: bool,
+    pub kingdoms: bool,
+    pub tool: Option<String>,
+    pub ui_scale: Option<f32>,
+    pub speed: usize,
+    /// Powers applied at start-up, for testing: (power, x, y, radius).
+    pub apply: Vec<(String, i32, i32, i32)>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            seed: None,
+            size: 1,
+            shape: MapShape::Continents,
+            empty: false,
+            years: 0,
+            screenshot: None,
+            frames: 4,
+            zoom: None,
+            at: None,
+            select_city: false,
+            kingdoms: false,
+            tool: None,
+            ui_scale: None,
+            speed: 1,
+            apply: Vec::new(),
+        }
+    }
+}
+
+impl Options {
+    pub fn parse() -> Result<Options, String> {
+        let mut o = Options::default();
+        let mut args = std::env::args().skip(1);
+        while let Some(a) = args.next() {
+            let mut val = |name: &str| args.next().ok_or_else(|| format!("{name} necesita un valor"));
+            match a.as_str() {
+                "--seed" => o.seed = Some(val("--seed")?.parse().map_err(|_| "semilla inválida")?),
+                "--size" => {
+                    o.size = match val("--size")?.as_str() {
+                        "small" | "pequeño" => 0,
+                        "medium" | "mediano" => 1,
+                        "large" | "grande" => 2,
+                        s => return Err(format!("tamaño desconocido: {s}")),
+                    }
+                }
+                "--shape" => {
+                    o.shape = match val("--shape")?.as_str() {
+                        "continents" => MapShape::Continents,
+                        "pangea" => MapShape::Pangea,
+                        "archipelago" => MapShape::Archipelago,
+                        s => return Err(format!("forma desconocida: {s}")),
+                    }
+                }
+                "--empty" => o.empty = true,
+                "--years" => o.years = val("--years")?.parse().map_err(|_| "años inválidos")?,
+                "--screenshot" => o.screenshot = Some(val("--screenshot")?),
+                "--frames" => o.frames = val("--frames")?.parse().map_err(|_| "frames inválidos")?,
+                "--zoom" => o.zoom = Some(val("--zoom")?.parse().map_err(|_| "zoom inválido")?),
+                "--at" => {
+                    let v = val("--at")?;
+                    let (x, y) = v.split_once(',').ok_or("usa --at X,Y")?;
+                    o.at = Some((x.parse().map_err(|_| "X inválida")?, y.parse().map_err(|_| "Y inválida")?));
+                }
+                "--select-city" => o.select_city = true,
+                "--kingdoms" => o.kingdoms = true,
+                "--tool" => o.tool = Some(val("--tool")?),
+                "--ui-scale" => o.ui_scale = Some(val("--ui-scale")?.parse().map_err(|_| "escala inválida")?),
+                "--speed" => o.speed = val("--speed")?.parse::<usize>().map_err(|_| "velocidad inválida")?.min(SPEEDS.len() - 1),
+                "--apply" => {
+                    let v = val("--apply")?;
+                    let mut parts = v.split(':');
+                    let name = parts.next().unwrap_or_default().to_string();
+                    let (x, y) = parts.next().and_then(|p| p.split_once(',')).ok_or("usa --apply poder:X,Y[:radio]")?;
+                    let r = parts.next().map_or(Ok(3), |r| r.parse()).map_err(|_| "radio inválido")?;
+                    let (x, y) = (x.parse().map_err(|_| "X inválida")?, y.parse().map_err(|_| "Y inválida")?);
+                    if action_by_name(&name).is_none() {
+                        return Err(format!("poder desconocido: {name}"));
+                    }
+                    o.apply.push((name, x, y, r));
+                }
+                "-h" | "--help" => return Err(String::new()),
+                s => return Err(format!("opción desconocida: {s}")),
+            }
+        }
+        Ok(o)
+    }
+}
+
+/// Command-line names for the god powers.
+fn action_by_name(n: &str) -> Option<Action> {
+    let p = match n {
+        "war" => return Some(Action::War),
+        "peace" => return Some(Action::Peace),
+        "raise" => Power::Raise,
+        "lower" => Power::Lower,
+        "ocean" => Power::Paint(Terrain::Deep),
+        "shallow" => Power::Paint(Terrain::Shallow),
+        "sand" => Power::Paint(Terrain::Sand),
+        "land" => Power::Paint(Terrain::Land),
+        "hills" => Power::Paint(Terrain::Hills),
+        "mountain" => Power::Paint(Terrain::Mountain),
+        "peak" => Power::Paint(Terrain::Peak),
+        "lava" => Power::Lava,
+        "forest" => Power::Forest,
+        "fertilize" => Power::Fertilize,
+        "clear" => Power::Clear,
+        "rain" => Power::Rain,
+        "fire" => Power::Fire,
+        "lightning" => Power::Lightning,
+        "meteor" => Power::Meteor,
+        "quake" => Power::Earthquake,
+        "human" => Power::Spawn(species::HUMAN),
+        "sylvan" => Power::Spawn(species::SYLVAN),
+        "stoneborn" => Power::Spawn(species::STONEBORN),
+        "saurian" => Power::Spawn(species::SAURIAN),
+        "sheep" => Power::Spawn(species::SHEEP),
+        "rabbit" => Power::Spawn(species::RABBIT),
+        "wolf" => Power::Spawn(species::WOLF),
+        "bear" => Power::Spawn(species::BEAR),
+        _ => return None,
+    };
+    Some(Action::Power(p))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Selection {
+    None,
+    Unit(UnitId),
+    City(u32),
+}
+
+pub struct Toast {
+    pub text: String,
+    pub kind: LogKind,
+    pub x: i32,
+    pub y: i32,
+    pub born: f64,
+}
+
+pub struct Game {
+    pub world: World,
+    pub params: GenParams,
+    pub art: Art,
+    pub terrain: TerrainView,
+    pub scene: Scene,
+    pub fx: Fx,
+    pub cam: Camera,
+    pub cats: Vec<Category>,
+    pub cat: usize,
+    /// Selected tool in the current category; None = inspect.
+    pub tool: Option<(usize, usize)>,
+    pub brush: i32,
+    pub speed: usize,
+    pub paused: bool,
+    acc: f32,
+    alpha: f32,
+    pub time: f64,
+    pub selection: Selection,
+    pub follow: bool,
+    pub show_territory: bool,
+    pub show_kingdoms: bool,
+    pub show_help: bool,
+    pub show_new_world: bool,
+    pub new_shape: MapShape,
+    pub new_size: usize,
+    pub new_civs: bool,
+    pub toasts: Vec<Toast>,
+    log_seen: u64,
+    last_apply: f64,
+    last_tile: Option<(i32, i32)>,
+    drag: Option<(f32, f32)>,
+    pub mouse_over_ui: bool,
+    pub ui_scale: f32,
+    pub sim_ms: f32,
+    pub frames: u64,
+    pub opts: Options,
+}
+
+fn random_seed() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) & 0xFFFF_FFFF
+}
+
+impl Game {
+    pub fn new(opts: Options) -> Game {
+        let (_, w, h) = SIZES[opts.size.min(2)];
+        let params = GenParams {
+            width: w,
+            height: h,
+            seed: opts.seed.unwrap_or_else(random_seed),
+            shape: opts.shape,
+            animals: true,
+            civilizations: !opts.empty,
+        };
+        let mut world = World::new(&params);
+        for _ in 0..opts.years as u64 * orbis_sim::TICKS_PER_YEAR {
+            world.step();
+            world.events.clear();
+        }
+        let art = Art::load();
+        let terrain = TerrainView::new(&mut world);
+        let cats = tools::catalog(&art);
+        let (cx, cy) = opts.at.unwrap_or((w as f32 / 2.0, h as f32 / 2.0));
+        let mut game = Game {
+            cam: Camera::new(cx, cy, opts.zoom.unwrap_or(4)),
+            log_seen: world.log_seq,
+            world,
+            params,
+            art,
+            terrain,
+            scene: Scene::default(),
+            fx: Fx::new(),
+            cats,
+            cat: 0,
+            tool: None,
+            brush: 3,
+            speed: opts.speed,
+            paused: false,
+            acc: 0.0,
+            alpha: 1.0,
+            time: 0.0,
+            selection: Selection::None,
+            follow: false,
+            show_territory: true,
+            show_kingdoms: opts.kingdoms,
+            show_help: false,
+            show_new_world: false,
+            new_shape: opts.shape,
+            new_size: opts.size.min(2),
+            new_civs: !opts.empty,
+            toasts: Vec::new(),
+            last_apply: 0.0,
+            last_tile: None,
+            drag: None,
+            mouse_over_ui: false,
+            ui_scale: 2.0,
+            sim_ms: 0.0,
+            frames: 0,
+            opts,
+        };
+        if game.opts.select_city {
+            if let Some(c) = game.world.living_cities().max_by_key(|c| c.pop) {
+                game.selection = Selection::City(c.id);
+                if game.opts.at.is_none() {
+                    game.cam.center_on(c.cx as f32 + 0.5, c.cy as f32 + 0.5);
+                }
+            }
+        }
+        if let Some(name) = game.opts.tool.clone() {
+            game.select_tool_by_name(&name);
+        }
+        game
+    }
+
+    pub fn regenerate(&mut self) {
+        let (_, w, h) = SIZES[self.new_size];
+        self.params = GenParams {
+            width: w,
+            height: h,
+            seed: random_seed(),
+            shape: self.new_shape,
+            animals: true,
+            civilizations: self.new_civs,
+        };
+        self.world = World::new(&self.params);
+        self.terrain = TerrainView::new(&mut self.world);
+        self.cam = Camera::new(w as f32 / 2.0, h as f32 / 2.0, self.cam.level.min(4));
+        self.fx.clear();
+        self.selection = Selection::None;
+        self.follow = false;
+        self.toasts.clear();
+        self.log_seen = self.world.log_seq;
+    }
+
+    fn select_tool_by_name(&mut self, name: &str) {
+        for (ci, c) in self.cats.iter().enumerate() {
+            if let Some(ti) = c.tools.iter().position(|t| t.name.eq_ignore_ascii_case(name)) {
+                self.cat = ci;
+                self.tool = Some((ci, ti));
+            }
+        }
+    }
+
+    /// Screenshot runs ignore the keyboard and mouse entirely.
+    pub fn interactive(&self) -> bool {
+        self.opts.screenshot.is_none()
+    }
+
+    pub fn current_tool(&self) -> Option<&Tool> {
+        self.tool.map(|(c, t)| &self.cats[c].tools[t])
+    }
+
+    /// One frame. Returns false when the game should exit.
+    pub fn frame(&mut self) -> bool {
+        let dt = get_frame_time().min(0.1);
+        self.time += dt as f64;
+        self.ui_scale = self.opts.ui_scale.unwrap_or_else(|| (screen_height() / 380.0).floor().clamp(1.0, 4.0));
+        if self.frames == 2 {
+            for (name, x, y, r) in std::mem::take(&mut self.opts.apply) {
+                if let Some(a) = action_by_name(&name) {
+                    self.run_action(a, x, y, r);
+                }
+            }
+        }
+
+        if self.interactive() {
+            self.keyboard(dt);
+        }
+        self.cam.update(dt);
+        self.follow_selection();
+        self.cam.clamp(self.world.grid.w, self.world.grid.h);
+        self.simulate(dt);
+        for e in self.world.events.drain(..) {
+            self.fx.event(&e);
+        }
+        self.collect_toasts();
+        self.fx.update(dt, &self.world, &mut self.cam);
+
+        clear_background(col(0x10243e));
+        self.terrain.update(&mut self.world, 12, Some(&self.cam));
+        self.terrain.draw(&self.cam, self.world.grid.w, self.world.grid.h, self.show_territory);
+        let (selected_unit, selected_city) = match self.selection {
+            Selection::Unit(id) => (Some(id), None),
+            Selection::City(c) => (None, Some(c)),
+            Selection::None => (None, None),
+        };
+        let ctx = SceneCtx {
+            world: &self.world,
+            art: &self.art,
+            cam: &self.cam,
+            alpha: self.alpha,
+            time: self.time,
+            selected_unit,
+            selected_city,
+        };
+        self.scene.draw(&ctx);
+        self.fx.draw(&self.cam, &self.art);
+        self.fx.draw_flash();
+        self.draw_brush();
+        self.draw_ui();
+        if self.interactive() {
+            self.mouse_world();
+        }
+
+        self.frames += 1;
+        if let Some(path) = self.opts.screenshot.clone() {
+            if self.frames >= self.opts.frames {
+                get_screen_data().export_png(&path);
+                println!("captura guardada en {path} ({:.0} fps de media)", self.frames as f64 / self.time.max(1e-3));
+                return false;
+            }
+        }
+        true
+    }
+
+    fn simulate(&mut self, dt: f32) {
+        if self.paused {
+            self.alpha = 1.0;
+            return;
+        }
+        self.acc += dt * SPEEDS[self.speed].1;
+        let t0 = Instant::now();
+        let mut steps = 0;
+        while self.acc >= 1.0 && steps < 64 {
+            self.world.step();
+            self.acc -= 1.0;
+            steps += 1;
+        }
+        if steps == 64 {
+            self.acc = self.acc.min(1.0);
+        }
+        if steps > 0 {
+            self.sim_ms = self.sim_ms * 0.9 + t0.elapsed().as_secs_f32() * 1000.0 * 0.1;
+        }
+        self.alpha = self.acc.clamp(0.0, 1.0);
+    }
+
+    fn collect_toasts(&mut self) {
+        for e in self.world.chronicle.iter().filter(|e| e.seq > self.log_seen) {
+            self.toasts.push(Toast { text: e.text.clone(), kind: e.kind, x: e.x, y: e.y, born: self.time });
+        }
+        self.log_seen = self.world.log_seq;
+        let now = self.time;
+        self.toasts.retain(|t| now - t.born < 12.0);
+        let excess = self.toasts.len().saturating_sub(7);
+        self.toasts.drain(..excess);
+    }
+
+    pub fn toast(&mut self, text: String) {
+        self.toasts.push(Toast { text, kind: LogKind::Info, x: 0, y: 0, born: self.time });
+    }
+
+    fn follow_selection(&mut self) {
+        if !self.follow {
+            return;
+        }
+        match self.selection {
+            Selection::Unit(id) => match self.world.units.get(id) {
+                Some(u) => {
+                    let (x, y) = (u.px + (u.x - u.px) * self.alpha, u.py + (u.y - u.py) * self.alpha);
+                    self.cam.center_on(x, y);
+                }
+                None => self.follow = false,
+            },
+            _ => self.follow = false,
+        }
+    }
+
+    fn keyboard(&mut self, dt: f32) {
+        if is_key_pressed(KeyCode::Space) {
+            self.paused = !self.paused;
+        }
+        let digits = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4, KeyCode::Key5, KeyCode::Key6];
+        for (i, k) in digits.iter().enumerate() {
+            if is_key_pressed(*k) {
+                self.speed = i;
+                self.paused = false;
+            }
+        }
+        let pan = 700.0 * dt;
+        let (mut dx, mut dy) = (0.0, 0.0);
+        if is_key_down(KeyCode::A) || is_key_down(KeyCode::Left) {
+            dx += pan;
+        }
+        if is_key_down(KeyCode::D) || is_key_down(KeyCode::Right) {
+            dx -= pan;
+        }
+        if is_key_down(KeyCode::W) || is_key_down(KeyCode::Up) {
+            dy += pan;
+        }
+        if is_key_down(KeyCode::S) || is_key_down(KeyCode::Down) {
+            dy -= pan;
+        }
+        if dx != 0.0 || dy != 0.0 {
+            self.cam.pan_pixels(dx, dy);
+            self.follow = false;
+        }
+        let (cx, cy) = (screen_width() / 2.0, screen_height() / 2.0);
+        if is_key_pressed(KeyCode::E) || is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd) {
+            self.cam.zoom_at(1, cx, cy);
+        }
+        if is_key_pressed(KeyCode::Q) || is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract) {
+            self.cam.zoom_at(-1, cx, cy);
+        }
+        if is_key_pressed(KeyCode::LeftBracket) {
+            self.brush = (self.brush - 1).max(1);
+        }
+        if is_key_pressed(KeyCode::RightBracket) {
+            self.brush = (self.brush + 1).min(12);
+        }
+        if is_key_pressed(KeyCode::K) {
+            self.show_territory = !self.show_territory;
+        }
+        if is_key_pressed(KeyCode::R) {
+            self.show_kingdoms = !self.show_kingdoms;
+        }
+        if is_key_pressed(KeyCode::H) || is_key_pressed(KeyCode::F1) {
+            self.show_help = !self.show_help;
+        }
+        if is_key_pressed(KeyCode::N) {
+            self.show_new_world = !self.show_new_world;
+        }
+        if is_key_pressed(KeyCode::F) {
+            self.follow = matches!(self.selection, Selection::Unit(_)) && !self.follow;
+        }
+        if is_key_pressed(KeyCode::Tab) {
+            self.cat = (self.cat + 1) % self.cats.len();
+        }
+        if is_key_pressed(KeyCode::Escape) {
+            if self.show_help || self.show_new_world {
+                self.show_help = false;
+                self.show_new_world = false;
+            } else if self.tool.is_some() {
+                self.tool = None;
+            } else {
+                self.selection = Selection::None;
+                self.follow = false;
+            }
+        }
+        if is_key_pressed(KeyCode::F12) {
+            let path = format!("orbis-{}.png", random_seed());
+            get_screen_data().export_png(&path);
+            self.toast(format!("Captura guardada: {path}"));
+        }
+    }
+
+    fn mouse_world(&mut self) {
+        let (mx, my) = mouse_position();
+        let dragging = is_mouse_button_down(MouseButton::Right) || is_mouse_button_down(MouseButton::Middle);
+        if dragging {
+            if let Some((px, py)) = self.drag {
+                if (mx, my) != (px, py) {
+                    self.cam.pan_pixels(mx - px, my - py);
+                    self.follow = false;
+                }
+            }
+            self.drag = Some((mx, my));
+        } else {
+            self.drag = None;
+        }
+        if self.mouse_over_ui {
+            self.last_tile = None;
+            return;
+        }
+        let wheel = mouse_wheel().1;
+        if wheel != 0.0 {
+            self.cam.zoom_at(if wheel > 0.0 { 1 } else { -1 }, mx, my);
+        }
+        let (wx, wy) = self.cam.screen_to_world(mx, my);
+        let tile = (wx.floor() as i32, wy.floor() as i32);
+        if is_mouse_button_pressed(MouseButton::Left) {
+            self.click(wx, wy, tile);
+            self.last_apply = self.time;
+            self.last_tile = Some(tile);
+        } else if is_mouse_button_down(MouseButton::Left) {
+            let repeat = self.current_tool().map_or(0.0, |t| t.repeat());
+            if repeat > 0.0 && self.time - self.last_apply >= repeat as f64 {
+                let brush = self.current_tool().is_some_and(|t| t.is_brush());
+                let from = self.last_tile.unwrap_or(tile);
+                if brush {
+                    // fill the gap between mouse samples so strokes are continuous
+                    let steps = (from.0 - tile.0).abs().max((from.1 - tile.1).abs()).max(1);
+                    let stride = (self.brush / 2).max(1);
+                    let mut k = stride.min(steps);
+                    while k <= steps {
+                        let t = k as f32 / steps as f32;
+                        let p = (
+                            (from.0 as f32 + (tile.0 - from.0) as f32 * t).round() as i32,
+                            (from.1 as f32 + (tile.1 - from.1) as f32 * t).round() as i32,
+                        );
+                        self.apply(p);
+                        k += stride;
+                    }
+                    if steps % stride != 0 || from == tile {
+                        self.apply(tile);
+                    }
+                } else {
+                    self.apply(tile);
+                }
+                self.last_apply = self.time;
+                self.last_tile = Some(tile);
+            }
+        } else {
+            self.last_tile = None;
+        }
+    }
+
+    fn click(&mut self, wx: f32, wy: f32, tile: (i32, i32)) {
+        if self.tool.is_none() {
+            let reach = 0.8 + 6.0 / self.cam.tile_px;
+            self.selection = if let Some(id) = self.world.unit_near(wx, wy, reach) {
+                Selection::Unit(id)
+            } else if let Some(c) = self.world.city_at(tile.0, tile.1) {
+                Selection::City(c)
+            } else {
+                Selection::None
+            };
+            self.follow = false;
+            return;
+        }
+        self.apply(tile);
+    }
+
+    fn apply(&mut self, (x, y): (i32, i32)) {
+        let Some(action) = self.current_tool().map(|t| t.action) else { return };
+        self.run_action(action, x, y, self.brush);
+    }
+
+    fn run_action(&mut self, action: Action, x: i32, y: i32, brush: i32) {
+        if !self.world.grid.in_bounds(x, y) {
+            return;
+        }
+        match action {
+            Action::Power(p) => {
+                let r = match p {
+                    Power::Meteor => brush.clamp(3, 8),
+                    Power::Rain => brush.max(4),
+                    Power::Earthquake => brush.max(5),
+                    _ => brush - 1,
+                };
+                powers::apply(&mut self.world, p, x, y, r);
+            }
+            Action::War => self.sow_discord(x, y),
+            Action::Peace => self.broker_peace(x, y),
+        }
+    }
+
+    fn sow_discord(&mut self, x: i32, y: i32) {
+        let Some(k) = self.world.city_at(x, y).and_then(|c| self.world.city(c)).map(|c| c.kingdom) else {
+            self.toast("Haz clic sobre el territorio de una ciudad".into());
+            return;
+        };
+        let Some(home) = self.world.city_at(x, y).and_then(|c| self.world.city(c)).map(|c| (c.cx, c.cy)) else { return };
+        let target = self
+            .world
+            .living_cities()
+            .filter(|c| c.kingdom != k && !self.world.at_war(k, c.kingdom))
+            .min_by_key(|c| (c.cx - home.0).pow(2) + (c.cy - home.1).pow(2))
+            .map(|c| c.kingdom);
+        match target {
+            Some(t) => civ::declare_war(&mut self.world, k, t),
+            None => self.toast("Este reino no tiene vecinos con los que pelear".into()),
+        }
+    }
+
+    fn broker_peace(&mut self, x: i32, y: i32) {
+        let Some(k) = self.world.city_at(x, y).and_then(|c| self.world.city(c)).map(|c| c.kingdom) else {
+            self.toast("Haz clic sobre el territorio de una ciudad".into());
+            return;
+        };
+        let enemies: Vec<u32> =
+            self.world.wars.iter().filter_map(|w| if w.a == k { Some(w.b) } else if w.b == k { Some(w.a) } else { None }).collect();
+        if enemies.is_empty() {
+            self.toast("Este reino ya está en paz".into());
+        }
+        for e in enemies {
+            civ::make_peace(&mut self.world, k, e);
+        }
+    }
+
+    fn draw_brush(&self) {
+        if self.mouse_over_ui {
+            return;
+        }
+        let Some(tool) = self.current_tool() else { return };
+        let (mx, my) = mouse_position();
+        let (wx, wy) = self.cam.screen_to_world(mx, my);
+        let (tx, ty) = (wx.floor() + 0.5, wy.floor() + 0.5);
+        let (sx, sy) = self.cam.world_to_screen(tx, ty);
+        let c = Color::new(1.0, 1.0, 1.0, 0.55);
+        if tool.is_brush() {
+            let r = (self.brush as f32 - 0.5).max(0.5) * self.cam.tile_px;
+            draw_circle_lines(sx, sy, r, 1.5, c);
+        } else {
+            let r = match tool.action {
+                Action::Power(Power::Meteor) => self.brush.clamp(3, 8) as f32,
+                Action::Power(Power::Rain) => self.brush.max(4) as f32,
+                Action::Power(Power::Earthquake) => self.brush.max(5) as f32,
+                _ => 0.0,
+            } * self.cam.tile_px;
+            if r > 0.0 {
+                draw_circle_lines(sx, sy, r, 1.5, Color::new(1.0, 0.8, 0.5, 0.5));
+            }
+            let a = (4.0 * self.ui_scale).max(self.cam.tile_px * 0.6);
+            draw_line(sx - a, sy, sx + a, sy, 1.5, col(ui::ACCENT));
+            draw_line(sx, sy - a, sx, sy + a, 1.5, col(ui::ACCENT));
+        }
+    }
+}

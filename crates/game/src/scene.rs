@@ -1,0 +1,249 @@
+//! World objects drawn over the terrain: plants, buildings, creatures and
+//! flames, row by row so that nearer things overlap farther ones.
+
+use macroquad::prelude::*;
+use orbis_sim::World;
+use orbis_sim::civ::{Building, BuildingKind};
+use orbis_sim::rng::hash2;
+use orbis_sim::species::{self, Kind};
+use orbis_sim::terrain::Flora;
+use orbis_sim::unit::{Resource, Unit, UnitId};
+
+use crate::art::Art;
+use crate::camera::Camera;
+use crate::palette::{self, NEUTRAL_TEAM, col, col_a, ui};
+
+pub struct SceneCtx<'a> {
+    pub world: &'a World,
+    pub art: &'a Art,
+    pub cam: &'a Camera,
+    /// Interpolation between the previous and the current tick.
+    pub alpha: f32,
+    pub time: f64,
+    pub selected_unit: Option<UnitId>,
+    pub selected_city: Option<u32>,
+}
+
+#[derive(Default)]
+pub struct Scene {
+    unit_rows: Vec<Vec<u32>>,
+    building_rows: Vec<Vec<u32>>,
+}
+
+#[inline]
+fn unit_pos(u: &Unit, alpha: f32) -> (f32, f32) {
+    (u.px + (u.x - u.px) * alpha, u.py + (u.y - u.py) * alpha)
+}
+
+pub fn team_color(world: &World, kingdom: Option<u32>) -> Color {
+    kingdom.and_then(|k| world.kingdom(k)).map(|k| palette::kingdom(k.color)).unwrap_or(col(NEUTRAL_TEAM))
+}
+
+impl Scene {
+    pub fn draw(&mut self, ctx: &SceneCtx) {
+        if !ctx.cam.detailed() {
+            draw_far(ctx);
+            return;
+        }
+        let g = &ctx.world.grid;
+        let (x0, y0, x1, y1) = ctx.cam.view_tiles(2);
+        let (x0, y0, x1, y1) = (x0.max(0), y0.max(0), x1.min(g.w - 1), (y1 + 3).min(g.h - 1));
+        if x1 < x0 || y1 < y0 {
+            return;
+        }
+        let rows = (y1 - y0 + 1) as usize;
+        for v in [&mut self.unit_rows, &mut self.building_rows] {
+            if v.len() < rows {
+                v.resize_with(rows, Vec::new);
+            }
+            v.iter_mut().for_each(Vec::clear);
+        }
+        for u in ctx.world.units.iter() {
+            let (ux, uy) = unit_pos(u, ctx.alpha);
+            let (tx, ty) = (ux.floor() as i32, uy.floor() as i32);
+            if tx >= x0 - 1 && tx <= x1 + 1 && ty >= y0 && ty <= y1 {
+                self.unit_rows[(ty - y0) as usize].push(u.id.idx);
+            }
+        }
+        for b in ctx.world.buildings.iter().flatten() {
+            let by = b.y + b.h - 1;
+            if by >= y0 && by <= y1 && b.x + b.w >= x0 && b.x <= x1 {
+                self.building_rows[(by - y0) as usize].push(b.id);
+            }
+        }
+        let s = ctx.cam.tile_px / 4.0;
+        let mut row_units: Vec<&Unit> = Vec::new();
+        for row in 0..rows {
+            let y = y0 + row as i32;
+            for x in x0..=x1 {
+                let i = g.idx(x, y);
+                match g.flora[i] {
+                    Flora::Tree | Flora::Sapling | Flora::Bush => draw_plant(ctx, x, y, s),
+                    _ => {}
+                }
+                if g.fire[i] > 0 {
+                    draw_flame(ctx, x, y, s, g.flora[i] == Flora::Tree || g.building[i] != 0);
+                }
+            }
+            for &bid in &self.building_rows[row] {
+                if let Some(b) = ctx.world.building(bid) {
+                    draw_building(ctx, b, s);
+                }
+            }
+            row_units.clear();
+            row_units.extend(self.unit_rows[row].iter().filter_map(|&idx| ctx.world.units.get_idx(idx)));
+            row_units.sort_by(|a, b| unit_pos(a, ctx.alpha).1.total_cmp(&unit_pos(b, ctx.alpha).1));
+            for u in &row_units {
+                draw_unit(ctx, u, s);
+            }
+        }
+    }
+}
+
+fn draw_plant(ctx: &SceneCtx, x: i32, y: i32, s: f32) {
+    let g = &ctx.world.grid;
+    let i = g.idx(x, y);
+    let art = ctx.art;
+    let stage = g.flora_stage[i];
+    let spr = match g.flora[i] {
+        Flora::Tree => art.trees[g.biome[i] as usize][stage.min(2) as usize],
+        Flora::Sapling => art.sapling,
+        _ => art.bush[(stage >= 2) as usize],
+    };
+    let (w, h) = art.size(spr);
+    let hsh = hash2(x, y, 0x77);
+    let jitter = (hsh % 3) as f32 - 1.0;
+    let (bx, by) = ctx.cam.world_to_screen(x as f32 + 0.5, y as f32 + 1.0);
+    let sx = bx - (w / 2.0).floor() * s + jitter * s;
+    let tint = if g.fire[i] > 0 { col(0x6a4a3a) } else { WHITE };
+    art.draw(spr, sx, by - h * s, s, hsh & 8 == 0, tint);
+}
+
+fn draw_flame(ctx: &SceneCtx, x: i32, y: i32, s: f32, big: bool) {
+    let art = ctx.art;
+    let seed = hash2(x, y, 0x51);
+    let (bx, by) = ctx.cam.world_to_screen(x as f32 + 0.5, y as f32 + 1.0);
+    let n = if big { 2 } else { 1 };
+    for k in 0..n {
+        let f = (((ctx.time * 9.0) as u32).wrapping_add(seed).wrapping_add(k * 2) % 3) as usize;
+        let ox = if big { (k as f32 * 3.0 - 2.0) * s } else { -s };
+        let oy = if big && k == 0 { -3.0 * s } else { 0.0 };
+        art.draw(art.flame[f], bx + ox, by - 4.0 * s + oy, s, (seed >> 4) & 1 == 0, WHITE);
+    }
+}
+
+fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
+    let art = ctx.art;
+    let w = ctx.world;
+    let city = w.city(b.city);
+    let sp = (b.species as usize).min(3);
+    let (spr, mask) = match b.kind {
+        BuildingKind::Hall => {
+            let lvl = match city.map_or(0, |c| c.tier) {
+                0 => 0,
+                1 | 2 => 1,
+                _ => 2,
+            };
+            (art.halls[sp][lvl], art.hall_masks[sp][lvl])
+        }
+        BuildingKind::House if b.done() => (art.houses[sp], None),
+        BuildingKind::House => (art.scaffold, None),
+    };
+    let (sw, sh) = art.size(spr);
+    let (fx, fy) = ctx.cam.world_to_screen(b.x as f32, (b.y + b.h) as f32);
+    let sx = fx + ((b.w as f32 * 4.0 - sw) / 2.0).floor() * s;
+    let sy = fy - (sh - 1.0) * s;
+    let ruined = b.hp * 3 < b.max_hp;
+    let tint = if ruined { col(0x8a7a7a) } else { WHITE };
+    art.draw(spr, sx, sy, s, false, tint);
+    if let Some(m) = mask {
+        art.draw(m, sx, sy, s, false, team_color(w, city.map(|c| c.kingdom)));
+    }
+    if !b.done() {
+        let p = b.progress as f32 / b.needed.max(1) as f32;
+        draw_rectangle(sx, fy + s, sw * s, s.max(1.0), col(ui::SHADOW));
+        draw_rectangle(sx, fy + s, sw * s * p, s.max(1.0), col(ui::ACCENT));
+    }
+    if Some(b.city) == ctx.selected_city && b.kind == BuildingKind::Hall {
+        let pulse = 0.5 + 0.5 * (ctx.time * 4.0).sin() as f32;
+        draw_rectangle_lines(sx - s, sy - s, (sw + 2.0) * s, (sh + 2.0) * s, s.max(1.0), col_a(ui::ACCENT, 0.4 + 0.6 * pulse));
+    }
+}
+
+fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
+    let art = ctx.art;
+    let ua = art.unit(u.species);
+    let sapient = species::def(u.species).kind == Kind::Sapient;
+    let frame = if u.moving { (((ctx.time * 7.0) as u32).wrapping_add(u.id.idx) % 2) as usize } else { 0 };
+    let (spr, mask) = if u.is_adult() || !sapient { (ua.frames[frame], ua.masks[frame]) } else { (ua.child[frame], ua.child_masks[frame]) };
+    let (ux, uy) = unit_pos(u, ctx.alpha);
+    let (bx, by) = ctx.cam.world_to_screen(ux, uy);
+    let (w, h) = art.size(spr);
+    let sx = (bx - (w / 2.0).floor() * s).round();
+    let sy = (by - (h - 2.0) * s).round();
+    let flip = u.facing_left;
+
+    if Some(u.id) == ctx.selected_unit {
+        let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;
+        draw_ellipse_lines(bx, by + s * 0.5, (w * 0.5 + 1.5) * s, 1.5 * s, 0.0, s.max(1.0), col_a(ui::ACCENT, 0.5 + 0.5 * pulse));
+    }
+    art.draw(spr, sx, sy, s, flip, WHITE);
+    if let Some(m) = mask {
+        art.draw(m, sx, sy, s, flip, team_color(ctx.world, u.kingdom));
+    }
+    if u.is_king() {
+        art.draw(art.crown, sx + ((w - 5.0) / 2.0).floor() * s, sy - 3.0 * s, s, false, WHITE);
+    }
+    if let Some((res, _)) = u.carry {
+        let c = art.carry[match res {
+            Resource::Food => 0,
+            Resource::Wood => 1,
+            Resource::Stone => 2,
+        }];
+        let cx = if flip { sx - 2.0 * s } else { sx + w * s };
+        art.draw(c, cx, sy + 2.0 * s, s, false, WHITE);
+    }
+    if u.acting && ((ctx.time * 6.0) as u32).wrapping_add(u.id.idx) % 2 == 0 {
+        let fx = if flip { sx - s } else { sx + w * s };
+        draw_rectangle(fx, sy + s, s, s, col(0xf4f4f4));
+    }
+    if u.hp < u.max_hp && ctx.world.tick.saturating_sub(u.last_hit) < 90 {
+        let frac = (u.hp.max(0) as f32 / u.max_hp as f32).clamp(0.0, 1.0);
+        let (bw, bh) = (w.max(4.0) * s, s.max(1.0));
+        let top = sy - if u.is_king() { 5.0 } else { 2.0 } * s;
+        draw_rectangle(sx, top, bw, bh, col(ui::SHADOW));
+        draw_rectangle(sx, top, bw * frac, bh, if frac > 0.5 { col(ui::GREEN) } else { col(ui::RED) });
+    }
+}
+
+/// Far zoom: the terrain comes from the overview texture; creatures are dots.
+fn draw_far(ctx: &SceneCtx) {
+    let cam = ctx.cam;
+    let tp = cam.tile_px;
+    let (x0, y0, x1, y1) = cam.view_tiles(1);
+    for b in ctx.world.buildings.iter().flatten() {
+        if b.kind != BuildingKind::Hall || b.x > x1 || b.y > y1 || b.x + b.w < x0 || b.y + b.h < y0 {
+            continue;
+        }
+        let (sx, sy) = cam.world_to_screen(b.x as f32, b.y as f32);
+        let kc = team_color(ctx.world, ctx.world.city(b.city).map(|c| c.kingdom));
+        draw_rectangle(sx - 1.0, sy - 1.0, b.w as f32 * tp + 2.0, b.h as f32 * tp + 2.0, col(ui::SHADOW));
+        draw_rectangle(sx, sy, b.w as f32 * tp, b.h as f32 * tp, kc);
+    }
+    let dot = (tp * 0.75).max(1.0);
+    for u in ctx.world.units.iter() {
+        let (ux, uy) = unit_pos(u, ctx.alpha);
+        if (ux as i32) < x0 || (ux as i32) > x1 || (uy as i32) < y0 || (uy as i32) > y1 {
+            continue;
+        }
+        let c = match u.species {
+            species::SHEEP => col(0xf4f2ea),
+            species::RABBIT => col(0xc0a888),
+            species::WOLF => col(0x8a8a96),
+            species::BEAR => col(0x6a4426),
+            _ => team_color(ctx.world, u.kingdom),
+        };
+        let (sx, sy) = cam.world_to_screen(ux, uy);
+        draw_rectangle((sx - dot / 2.0).round(), (sy - dot / 2.0).round(), dot, dot, c);
+    }
+}
