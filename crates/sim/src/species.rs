@@ -12,16 +12,20 @@ pub const SHEEP: SpeciesId = 4;
 pub const RABBIT: SpeciesId = 5;
 pub const WOLF: SpeciesId = 6;
 pub const BEAR: SpeciesId = 7;
-pub const COUNT: usize = 8;
+pub const GOLEM: SpeciesId = 8;
+pub const SERPENT: SpeciesId = 9;
+pub const COUNT: usize = 10;
 
 pub const SAPIENTS: [SpeciesId; 4] = [HUMAN, SYLVAN, STONEBORN, SAURIAN];
 pub const ANIMALS: [SpeciesId; 4] = [SHEEP, RABBIT, WOLF, BEAR];
+pub const MONSTERS: [SpeciesId; 2] = [GOLEM, SERPENT];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Sapient,
     Grazer,
     Predator,
+    Monster,
 }
 
 /// Preferred surroundings, used when picking spawn and settlement sites.
@@ -31,6 +35,8 @@ pub enum Habitat {
     Forest,
     Highland,
     Arid,
+    /// Open water: swimmers only.
+    Sea,
 }
 
 #[derive(Debug)]
@@ -282,6 +288,58 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         fem: false,
         genes: &[(Trait::Giant, 2.0), (Trait::Robust, 1.5), (Trait::Albino, 1.5)],
     },
+    SpeciesDef {
+        name: "Gólem",
+        plural: "Gólems",
+        description: "Coloso de roca que dormita en las montañas. Cuando despierta, baja a arrasar la ciudad más cercana.",
+        kind: Kind::Monster,
+        hp: 260,
+        damage: 16,
+        attack_cooldown: 30,
+        speed: 0.05,
+        lifespan: (400, 600),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 1.0,
+        sight: 7,
+        habitat: Habitat::Highland,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[],
+    },
+    SpeciesDef {
+        name: "Sierpe marina",
+        plural: "Sierpes marinas",
+        description: "Bestia de los mares profundos que acecha y hunde barcas y naves.",
+        kind: Kind::Monster,
+        hp: 180,
+        damage: 14,
+        attack_cooldown: 24,
+        speed: 0.1,
+        lifespan: (200, 300),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 1.0,
+        sight: 9,
+        habitat: Habitat::Sea,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: true,
+        genes: &[],
+    },
 ];
 
 #[inline]
@@ -292,4 +350,10 @@ pub fn def(id: SpeciesId) -> &'static SpeciesDef {
 #[inline]
 pub fn is_sapient(id: SpeciesId) -> bool {
     def(id).kind == Kind::Sapient
+}
+
+/// Lives in the water and moves only through it.
+#[inline]
+pub fn swims(id: SpeciesId) -> bool {
+    def(id).habitat == Habitat::Sea
 }

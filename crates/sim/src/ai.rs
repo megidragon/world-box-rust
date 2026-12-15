@@ -8,9 +8,9 @@ use crate::defense;
 use crate::era;
 use crate::events::Event;
 use crate::genetics::Heritage;
-use crate::grid::{Grid, nearest_walkable, search_ring};
+use crate::grid::{Grid, nearest_walkable, nearest_water, search_ring};
 use crate::laws::Law;
-use crate::path::{PathResult, line_path};
+use crate::path::{Medium, PathResult, line_path};
 use crate::religion::{self, Tenet};
 use crate::sea;
 use crate::society::{self, Custom};
@@ -60,6 +60,9 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     } else {
         u.hunger = 0;
     }
+    if def.kind == Kind::Monster {
+        u.hunger = 0;
+    }
     if u.cooldown > 0 {
         u.cooldown -= 1;
     }
@@ -101,6 +104,21 @@ fn hazards(w: &mut World, u: &mut Unit) {
     let (tx, ty) = u.tile();
     if !w.grid.in_bounds(tx, ty) {
         u.hp = 0;
+        return;
+    }
+    if species::swims(u.species) {
+        // beached: crawl back to the water or dry out
+        if !w.grid.is_water_i(w.grid.idx(tx, ty)) {
+            if w.tick % 4 == 0 {
+                u.hp -= 2;
+            }
+            if u.path.is_empty() {
+                if let Some((x, y)) = nearest_water(&w.grid, tx, ty, 4) {
+                    u.path.push((x as i16, y as i16));
+                    u.task = Task::Move { x, y, tries: 4 };
+                }
+            }
+        }
         return;
     }
     let i = w.grid.idx(tx, ty);
@@ -158,6 +176,7 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         }
     }
     let Some((tid, tx, ty, d2)) = perceive(w, u) else { return };
+    let monster = w.units.get(tid).is_some_and(|o| species::def(o.species).kind == Kind::Monster);
     let fight = match def.kind {
         Kind::Sapient => {
             let brave = u.has(Trait::Brave);
@@ -171,7 +190,9 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             };
             u.is_adult() && healthy && (brave || u.job == Job::Warrior || u.is_king() || d2 < 6.0 || u.attacker == Some(tid))
         }
-        Kind::Predator => true,
+        // beasts know better than to take on a monster
+        Kind::Predator => !monster,
+        Kind::Monster => true,
         Kind::Grazer => false,
     };
     if fight {
@@ -212,6 +233,9 @@ pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
         },
         (Kind::Sapient, Kind::Predator) => d2 < 25.0,
         (Kind::Grazer, Kind::Predator) => true,
+        // a waking golem hunts people; a dozing one only swats the nosy
+        (Kind::Monster, Kind::Sapient) => !species::swims(u.species) && d2 < if u.flags & FLAG_AWAKE != 0 { 49.0 } else { 4.0 },
+        (Kind::Sapient | Kind::Grazer | Kind::Predator, Kind::Monster) => !species::swims(o.species) && d2 < 36.0,
         _ => false,
     }
 }
@@ -244,7 +268,151 @@ fn decide(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         Kind::Sapient => decide_sapient(w, u),
         Kind::Grazer => decide_grazer(w, u, def),
         Kind::Predator => decide_predator(w, u, def),
+        Kind::Monster if species::swims(u.species) => decide_serpent(w, u),
+        Kind::Monster => decide_golem(w, u),
     }
+}
+
+/// A golem dozes among the rocks; now and then it wakes and goes to smash
+/// the nearest town, then lumbers back to its lair.
+fn decide_golem(w: &mut World, u: &mut Unit) {
+    if u.flags & FLAG_AWAKE != 0 {
+        if let Some(city) = nearest_town(w, u, 70) {
+            u.task = Task::Rampage { city, until: w.tick + 900 };
+            return;
+        }
+        u.flags &= !FLAG_AWAKE;
+    } else if w.rng.chance(0.0004) {
+        u.flags |= FLAG_AWAKE;
+        return;
+    }
+    if let Some((lx, ly)) = u.settle {
+        if u.dist2(lx as f32 + 0.5, ly as f32 + 0.5) > 64.0 && navigate(w, u, lx, ly, 5000) == Nav::Ok && !u.path.is_empty() {
+            u.task = Task::Move { x: lx, y: ly, tries: 0 };
+            return;
+        }
+    }
+    if w.rng.chance(0.75) {
+        u.task = Task::Wait { until: w.tick + 120 + w.rng.below(240) as u64 };
+    } else {
+        wander(w, u, 4);
+    }
+}
+
+/// The closest living town reachable on foot, within `r` tiles.
+fn nearest_town(w: &World, u: &Unit, r: i32) -> Option<u32> {
+    let (x, y) = u.tile();
+    let here = w.grid.region[w.grid.idx(x.clamp(0, w.grid.w - 1), y.clamp(0, w.grid.h - 1))];
+    w.living_cities()
+        .filter(|c| w.grid.region[w.grid.idx(c.cx, c.cy)] == here)
+        .map(|c| (c.id, (c.cx - x).pow(2) + (c.cy - y).pow(2)))
+        .filter(|&(_, d)| d <= r * r)
+        .min_by_key(|&(_, d)| d)
+        .map(|(id, _)| id)
+}
+
+/// A golem in town: it smashes buildings until it is driven off or tires.
+fn rampage(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32, until: u64) {
+    let target = w.city(city).map(|c| (c.cx, c.cy));
+    let Some((cx, cy)) = target.filter(|_| w.tick < until) else {
+        // done (or nothing left): back to the mountains
+        u.flags &= !FLAG_AWAKE;
+        u.task = Task::Idle;
+        return;
+    };
+    if u.dist2(cx as f32 + 0.5, cy as f32 + 0.5) > 20.0 {
+        if u.path.is_empty() {
+            match navigate(w, u, cx, cy, 6000) {
+                Nav::Ok if !u.path.is_empty() => {}
+                Nav::Busy => return,
+                _ => {
+                    u.flags &= !FLAG_AWAKE;
+                    u.task = Task::Idle;
+                    return;
+                }
+            }
+        }
+        step(w, u, def);
+        return;
+    }
+    if !u.path.is_empty() {
+        step(w, u, def);
+        return;
+    }
+    u.acting = true;
+    if u.cooldown > 0 {
+        return;
+    }
+    u.cooldown = def.attack_cooldown;
+    let (ux, uy) = u.tile();
+    let mut hit = None;
+    'look: for r in 0..=2 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let (x, y) = (ux + dx, uy + dy);
+                if w.grid.in_bounds(x, y) && w.grid.building[w.grid.idx(x, y)] != 0 {
+                    hit = Some((w.grid.building[w.grid.idx(x, y)] - 1, x, y));
+                    break 'look;
+                }
+            }
+        }
+    }
+    match hit {
+        Some((b, x, y)) => {
+            u.facing_left = x < ux;
+            civ::damage_building(w, b, 35);
+            w.push_event(Event::Hit { x: x as f32 + 0.5, y: y as f32 + 0.5 });
+        }
+        None => {
+            let (x, y) = (cx + w.rng.range(-4, 5), cy + w.rng.range(-4, 5));
+            if w.grid.walkable(x, y) {
+                navigate(w, u, x, y, 300);
+            }
+        }
+    }
+}
+
+/// A sea serpent roams its sea and goes for any boat it sights.
+fn decide_serpent(w: &mut World, u: &mut Unit) {
+    let r = u.sight();
+    let prey = w
+        .boats
+        .iter()
+        .flatten()
+        .map(|b| (b.id, b.x, b.y, u.dist2(b.x, b.y)))
+        .filter(|b| b.3 <= r * r)
+        .min_by(|a, b| a.3.total_cmp(&b.3));
+    if let Some((id, bx, by, d2)) = prey {
+        if d2 <= 2.2 {
+            let (kind, city) = w.boats[id as usize].as_ref().map(|b| (b.name(), b.city)).unwrap();
+            let town = w.city(city).map(|c| c.name.clone()).unwrap_or_default();
+            sea::sink_near(w, bx, by, 0.9);
+            let article = if kind == "Nave" { "una nave" } else { "una barca de pesca" };
+            w.log(crate::events::LogKind::Disaster, format!("Una sierpe marina hunde {article} de {town}"), bx as i32, by as i32);
+            u.acting = true;
+            u.task = Task::Wait { until: w.tick + 240 };
+            return;
+        }
+        let (tx, ty) = (bx.floor() as i32, by.floor() as i32);
+        if navigate(w, u, tx, ty, 3000) == Nav::Ok && !u.path.is_empty() {
+            u.task = Task::Move { x: tx, y: ty, tries: 2 };
+            return;
+        }
+    }
+    // roam: somewhere else in its sea
+    let (x, y) = u.tile();
+    let sea = w.grid.sea.get(w.grid.idx(x.clamp(0, w.grid.w - 1), y.clamp(0, w.grid.h - 1))).copied().unwrap_or(0);
+    for _ in 0..10 {
+        let (tx, ty) = (x + w.rng.range(-12, 13), y + w.rng.range(-12, 13));
+        if w.grid.in_bounds(tx, ty) && w.grid.sea[w.grid.idx(tx, ty)] == sea && sea != 0 {
+            if navigate(w, u, tx, ty, 2000) == Nav::Ok && !u.path.is_empty() {
+                u.task = Task::Move { x: tx, y: ty, tries: 0 };
+                return;
+            }
+            break;
+        }
+    }
+    u.task = Task::Wait { until: w.tick + 60 + w.rng.below(120) as u64 };
 }
 
 fn decide_sapient(w: &mut World, u: &mut Unit) {
@@ -646,6 +814,18 @@ pub fn navigate(w: &mut World, u: &mut Unit, gx: i32, gy: i32, max_nodes: u32) -
         u.path.clear();
         return Nav::Ok;
     }
+    if species::swims(u.species) {
+        if w.path_budget < 150 {
+            return Nav::Busy;
+        }
+        let World { pathfinder, grid, path_budget, .. } = w;
+        let (res, used) = pathfinder.find_in(grid, Medium::Water, start, (gx, gy), max_nodes.min(*path_budget), &mut u.path);
+        *path_budget = path_budget.saturating_sub(used.max(1));
+        return match res {
+            PathResult::Found | PathResult::Partial => Nav::Ok,
+            PathResult::Unreachable => Nav::Unreachable,
+        };
+    }
     if !w.grid.walkable(gx, gy) {
         return Nav::Unreachable;
     }
@@ -705,7 +885,9 @@ fn wander_near(w: &mut World, u: &mut Unit, cx: i32, cy: i32, r: i32) {
 fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
     let Some(&(nx, ny)) = u.path.last() else { return };
     let (nx, ny) = (nx as i32, ny as i32);
-    if !w.grid.walkable(nx, ny) {
+    let swimmer = species::swims(u.species);
+    let open = if swimmer { w.grid.in_bounds(nx, ny) && w.grid.is_water_i(w.grid.idx(nx, ny)) } else { w.grid.walkable(nx, ny) };
+    if !open {
         u.path.clear();
         return;
     }
@@ -717,7 +899,7 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
         Terrain::Hills => 0.75,
         Terrain::Mountain => 0.5,
         Terrain::Sand => 0.9,
-        t if t.is_water() => 0.5,
+        t if t.is_water() => if swimmer { 1.0 } else { 0.5 },
         _ => 1.0,
     };
     let sick = if u.illness > 0 { 0.7 } else { 1.0 };
@@ -780,6 +962,7 @@ fn execute(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         Task::Siege { city } => siege(w, u, def, city),
         Task::Embark { boat } => embark(w, u, def, boat),
         Task::Aboard { .. } => {}
+        Task::Rampage { city, until } => rampage(w, u, def, city, until),
     }
 }
 
@@ -1092,6 +1275,11 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
         u.add_trait(Trait::Veteran);
     }
     let pd = species::def(prey);
+    if pd.kind == Kind::Monster && def.kind == Kind::Sapient {
+        let what = if pd.fem { "una" } else { "un" };
+        let text = format!("{} abate a {what} {}", u.name, pd.name.to_lowercase());
+        w.log(crate::events::LogKind::War, text, tx as i32, ty as i32);
+    }
     match def.kind {
         Kind::Predator => u.hunger = 0,
         Kind::Sapient if pd.kind != Kind::Sapient => give_food(u, pd.food_value as u8),

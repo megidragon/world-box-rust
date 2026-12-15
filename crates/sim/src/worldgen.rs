@@ -206,6 +206,7 @@ pub fn habitat_ok(g: &Grid, x: i32, y: i32, habitat: Habitat) -> bool {
         Habitat::Arid => {
             t == Terrain::Land && (b == Biome::Arid || g.count_around(x, y, 4, |j| g.biome[j] == Biome::Arid) >= 10)
         }
+        Habitat::Sea => false,
     }
 }
 

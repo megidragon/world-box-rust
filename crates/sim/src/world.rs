@@ -12,7 +12,7 @@ use crate::ecology;
 use crate::era::{self, EraState};
 use crate::events::{Event, LogEntry, LogKind};
 use crate::genetics::{self, Heritage, Lineage};
-use crate::grid::{CHUNK, Grid, nearest_walkable};
+use crate::grid::{CHUNK, Grid, nearest_walkable, nearest_water};
 use crate::health::{self, Disease};
 use crate::laws::Laws;
 use crate::names;
@@ -256,7 +256,9 @@ impl World {
     /// kind, or a gift of the gods) on or next to a tile. `age_years` may be
     /// fractional.
     pub fn spawn_unit(&mut self, species: SpeciesId, x: i32, y: i32, age_years: f32) -> Option<UnitId> {
-        let genes = genetics::founder_genes(&mut self.rng, species);
+        // monsters are one of a kind: no genes worth speaking of
+        let monster = species::def(species).kind == Kind::Monster;
+        let genes = if monster { [0; 2] } else { genetics::founder_genes(&mut self.rng, species) };
         let mut traits = genetics::express(genes);
         let mut clan = NO_CLAN;
         if species::is_sapient(species) {
@@ -284,7 +286,7 @@ impl World {
         generation: u16,
         clan: u32,
     ) -> Option<UnitId> {
-        let (x, y) = nearest_walkable(&self.grid, x, y, 3)?;
+        let (x, y) = if species::swims(species) { nearest_water(&self.grid, x, y, 6)? } else { nearest_walkable(&self.grid, x, y, 3)? };
         let def = species::def(species);
         let year = TICKS_PER_YEAR as u32;
         let life_years = self.rng.range(def.lifespan.0 as i32, def.lifespan.1 as i32 + 1) as u32;
@@ -301,6 +303,10 @@ impl World {
         u.age = ((age_years.max(0.0) * year as f32) as u32).min(u.lifespan.saturating_sub(2 * year));
         u.think = self.rng.below(20) as u16;
         u.hunger = self.rng.below(u.eat_every() as u32 / 2) as u16;
+        if def.kind == Kind::Monster {
+            // monsters remember their lair
+            u.settle = Some((x, y));
+        }
         self.census.species[species as usize] += 1;
         if let Some(l) = self.lineages.get_mut(lineage as usize) {
             // the gods can bring a species back from extinction

@@ -253,6 +253,10 @@ pub fn census(w: &mut World) {
             (l.species, l.name.clone(), l.peak, l.is_root(), l.x, l.y)
         };
         let species_alive = w.lineages.iter().any(|l| l.species == sp && l.alive > 0);
+        // a slain monster is news of its own, not an extinction
+        if species::def(sp).kind == species::Kind::Monster {
+            continue;
+        }
         if !species_alive {
             if !species_done[sp as usize] {
                 species_done[sp as usize] = true;

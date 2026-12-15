@@ -103,10 +103,14 @@ pub enum Task {
     Embark { boat: u32 },
     /// At sea: the ship carries the creature.
     Aboard { boat: u32 },
+    /// A monster on the loose, smashing a town until `until`.
+    Rampage { city: u32, until: u64 },
 }
 
 pub const FLAG_KING: u8 = 1;
 pub const FLAG_SETTLER: u8 = 2;
+/// A monster awake and on the move.
+pub const FLAG_AWAKE: u8 = 4;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Unit {
@@ -320,6 +324,7 @@ impl Unit {
             Task::Siege { .. } => "Asediando",
             Task::Embark { .. } => "Esperando para embarcar",
             Task::Aboard { .. } => "Navegando",
+            Task::Rampage { .. } => "Arrasando una ciudad",
         }
     }
 }

@@ -113,7 +113,11 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
             let def = species::def(sp);
             let age = def.adult_age as f32
                 + if def.kind == Kind::Sapient { 2.0 + w.rng.f32() * 10.0 } else { w.rng.f32() * 2.0 };
-            w.spawn_unit(sp, cx, cy, age);
+            let id = w.spawn_unit(sp, cx, cy, age);
+            // a monster sent by the gods comes awake and angry
+            if let Some(u) = id.and_then(|id| w.units.get_mut(id)).filter(|_| def.kind == Kind::Monster) {
+                u.flags |= crate::unit::FLAG_AWAKE;
+            }
         }
         Power::Fire => for_circle(w, cx, cy, radius.min(3), |w, x, y, _| {
             let i = w.grid.idx(x, y);

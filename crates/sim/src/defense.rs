@@ -179,6 +179,7 @@ pub fn update(w: &mut World) {
             let hostile = match species::def(u.species).kind {
                 Kind::Sapient => u.kingdom.is_some_and(|k| w.at_war(k, realm)),
                 Kind::Predator => matches!(u.task, Task::Attack { .. }),
+                Kind::Monster => true,
                 Kind::Grazer => false,
             };
             let d = u.dist2(x, y);

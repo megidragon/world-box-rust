@@ -387,6 +387,8 @@ fn draw_far(ctx: &SceneCtx) {
             species::RABBIT => col(0xc0a888),
             species::WOLF => col(0x8a8a96),
             species::BEAR => col(0x6a4426),
+            species::GOLEM => col(0x8a8478),
+            species::SERPENT => col(0x3aa08e),
             _ => team_color(ctx.world, u.kingdom),
         };
         let (sx, sy) = cam.world_to_screen(ux, uy);

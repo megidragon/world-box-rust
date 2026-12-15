@@ -235,6 +235,19 @@ const HALL_PALS: [Pal; 4] = [
 const SCAFFOLD: Rows = &["p......p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp"];
 const SCAFFOLD_PAL: Pal = &[('p', 0x8a5a30), ('P', 0xc0904a)];
 
+// ------------------------------------------------------------ monsters
+
+const GOLEM: [Rows; 2] = [
+    &["..rrr..", ".rRRRr.", ".rYrYr.", "rrRRRrr", "rRrrrRr", "r.RRR.r", "..r.r..", ".rr.rr."],
+    &["..rrr..", ".rRRRr.", ".rYrYr.", "rrRRRrr", "rRrrrRr", "r.RRR.r", ".r...r.", "rr...rr"],
+];
+const GOLEM_PAL: Pal = &[('r', 0x8a8478), ('R', 0x5e5a52), ('Y', 0xffb040)];
+const SERPENT: [Rows; 2] = [
+    &[".....ss..", "....sSsy.", ".ss.s....", "sSSss...."],
+    &[".....ss..", ".ss.sSsy.", "sSSss....", "........."],
+];
+const SERPENT_PAL: Pal = &[('s', 0x3aa08e), ('S', 0x236a5e), ('y', 0xfff070)];
+
 // ------------------------------------------------------------ the sea
 
 /// A pier with a shed and the realm's pennant.
@@ -710,7 +723,7 @@ impl Art {
             b.unit(STONEBORN, STONEBORN_CHILD, pals[2]),
             b.unit(SAURIAN, SAURIAN_CHILD, pals[3]),
         ];
-        for (rows, pal) in [(SHEEP, SHEEP_PAL), (RABBIT, RABBIT_PAL), (WOLF, WOLF_PAL), (BEAR, BEAR_PAL)] {
+        for (rows, pal) in [(SHEEP, SHEEP_PAL), (RABBIT, RABBIT_PAL), (WOLF, WOLF_PAL), (BEAR, BEAR_PAL), (GOLEM, GOLEM_PAL), (SERPENT, SERPENT_PAL)] {
             units.push(b.unit(rows, rows, pal));
         }
         debug_assert_eq!(units.len(), species::COUNT);

@@ -295,6 +295,23 @@ pub fn search_ring(
 }
 
 /// Nearest walkable tile within `max_r` of (x, y).
+/// Closest water tile to (x, y) within `max_r`, for swimmers.
+pub fn nearest_water(g: &Grid, x: i32, y: i32, max_r: i32) -> Option<(i32, i32)> {
+    let wet = |x: i32, y: i32| g.in_bounds(x, y) && g.is_water_i(g.idx(x, y));
+    if wet(x, y) {
+        return Some((x, y));
+    }
+    for r in 1..=max_r {
+        for k in 0..8 * r {
+            let (dx, dy) = ring_point(r, k);
+            if wet(x + dx, y + dy) {
+                return Some((x + dx, y + dy));
+            }
+        }
+    }
+    None
+}
+
 pub fn nearest_walkable(g: &Grid, x: i32, y: i32, max_r: i32) -> Option<(i32, i32)> {
     if g.walkable(x, y) {
         return Some((x, y));

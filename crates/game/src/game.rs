@@ -188,6 +188,8 @@ fn disaster_by_name(n: &str) -> Option<Disaster> {
         "wildfire" => Disaster::Wildfire,
         "eruption" => Disaster::Eruption,
         "locusts" => Disaster::Locusts,
+        "golem" => Disaster::Golem,
+        "serpent" => Disaster::Serpent,
         _ => return None,
     })
 }
@@ -229,6 +231,8 @@ fn action_by_name(n: &str) -> Option<Action> {
         "rabbit" => Power::Spawn(species::RABBIT),
         "wolf" => Power::Spawn(species::WOLF),
         "bear" => Power::Spawn(species::BEAR),
+        "golem-spawn" => Power::Spawn(species::GOLEM),
+        "serpent-spawn" => Power::Spawn(species::SERPENT),
         "bless" => Power::Bless,
         "curse" => Power::Curse,
         "mutate" => Power::Mutate,

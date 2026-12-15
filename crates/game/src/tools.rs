@@ -92,6 +92,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
             tools: species::SAPIENTS
                 .iter()
                 .chain(species::ANIMALS.iter())
+                .chain(species::MONSTERS.iter())
                 .map(|&s| {
                     let d = species::def(s);
                     tool(d.plural, d.description, Action::Power(Power::Spawn(s)), Icon::Species(s))

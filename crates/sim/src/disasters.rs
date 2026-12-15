@@ -8,7 +8,9 @@ use crate::era;
 use crate::events::{Event, LogKind};
 use crate::laws::Law;
 use crate::powers::{self, Power};
+use crate::species;
 use crate::terrain::{Flora, Terrain};
+use crate::unit::FLAG_AWAKE;
 use crate::world::{TICKS_PER_YEAR, World};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -19,10 +21,21 @@ pub enum Disaster {
     Wildfire,
     Eruption,
     Locusts,
+    Golem,
+    Serpent,
 }
 
 /// In the order of `EraDef::weights`.
-pub const ALL: [Disaster; 6] = [Disaster::Storm, Disaster::Meteors, Disaster::Quake, Disaster::Wildfire, Disaster::Eruption, Disaster::Locusts];
+pub const ALL: [Disaster; 8] = [
+    Disaster::Storm,
+    Disaster::Meteors,
+    Disaster::Quake,
+    Disaster::Wildfire,
+    Disaster::Eruption,
+    Disaster::Locusts,
+    Disaster::Golem,
+    Disaster::Serpent,
+];
 
 impl Disaster {
     pub fn law(self) -> Law {
@@ -33,6 +46,7 @@ impl Disaster {
             Disaster::Wildfire => Law::Wildfires,
             Disaster::Eruption => Law::Eruptions,
             Disaster::Locusts => Law::Locusts,
+            Disaster::Golem | Disaster::Serpent => Law::Monsters,
         }
     }
 
@@ -44,6 +58,8 @@ impl Disaster {
             Disaster::Wildfire => "Incendio forestal",
             Disaster::Eruption => "Erupción volcánica",
             Disaster::Locusts => "Plaga de langosta",
+            Disaster::Golem => "Despierta un gólem",
+            Disaster::Serpent => "Aparece una sierpe marina",
         }
     }
 }
@@ -135,6 +151,22 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
             w.ongoing.push(Ongoing { kind, x, y, radius: 3, left, next: tick, every: 10 });
             announce(w, kind, x, y);
         }
+        Disaster::Golem => {
+            let crag = |w: &World, i: usize| w.grid.terrain_i(i) == Terrain::Mountain && w.grid.walkable_i(i);
+            let Some((x, y)) = target(w, crag) else { return false };
+            let Some(id) = w.spawn_unit(species::GOLEM, x, y, 0.0) else { return false };
+            if let Some(u) = w.units.get_mut(id) {
+                u.flags |= FLAG_AWAKE;
+            }
+            announce(w, kind, x, y);
+        }
+        Disaster::Serpent => {
+            let Some((x, y)) = open_sea(w) else { return false };
+            if w.spawn_unit(species::SERPENT, x, y, 0.0).is_none() {
+                return false;
+            }
+            announce(w, kind, x, y);
+        }
         Disaster::Eruption => {
             let vent = |w: &World, i: usize| {
                 matches!(w.grid.terrain_i(i), Terrain::Mountain | Terrain::Peak) && {
@@ -183,7 +215,7 @@ fn run_ongoing(w: &mut World) {
                 let (nx, ny) = swarm(w, o.x, o.y, o.radius);
                 (w.ongoing[k].x, w.ongoing[k].y) = (nx, ny);
             }
-            Disaster::Quake | Disaster::Wildfire => {}
+            Disaster::Quake | Disaster::Wildfire | Disaster::Golem | Disaster::Serpent => {}
         }
         let o = &mut w.ongoing[k];
         o.left = o.left.saturating_sub(1);
@@ -250,6 +282,27 @@ fn erupt(w: &mut World, vx: i32, vy: i32) {
     w.push_event(Event::Eruption { x: vx as f32 + 0.5, y: vy as f32 + 0.5 });
 }
 
+/// Deep water of a large sea, preferably off a port where boats sail.
+fn open_sea(w: &mut World) -> Option<(i32, i32)> {
+    let docks: Vec<(i32, i32)> = w.boats.iter().flatten().map(|b| b.tile()).collect();
+    for attempt in 0..400 {
+        let (x, y) = if attempt % 3 == 0 && !docks.is_empty() {
+            let (bx, by) = docks[w.rng.below(docks.len() as u32) as usize];
+            (bx + w.rng.range(-12, 13), by + w.rng.range(-12, 13))
+        } else {
+            (w.rng.range(0, w.grid.w), w.rng.range(0, w.grid.h))
+        };
+        if !w.grid.in_bounds(x, y) {
+            continue;
+        }
+        let i = w.grid.idx(x, y);
+        if w.grid.terrain_i(i) == Terrain::Deep && w.grid.sea_size_at(i) >= 1500 {
+            return Some((x, y));
+        }
+    }
+    None
+}
+
 /// A random spot matching `ok`. One time in four it lands on the outskirts
 /// of a settlement, so that disasters are seen and felt without razing
 /// young villages outright.
@@ -284,6 +337,7 @@ fn announce(w: &mut World, kind: Disaster, x: i32, y: i32) {
         .map(|(_, n)| n);
     let place = match near {
         Some(city) => format!("cerca de {city}"),
+        None if kind == Disaster::Serpent => "en alta mar".to_string(),
         None => "en tierras salvajes".to_string(),
     };
     w.log(LogKind::Disaster, format!("{} {place}", kind.name()), x, y);
@@ -312,6 +366,31 @@ mod tests {
             w.step();
         }
         assert!(w.ongoing.is_empty(), "ongoing disasters must end");
+    }
+
+    #[test]
+    fn a_woken_golem_wrecks_the_nearest_town() {
+        use crate::civ;
+        use crate::terrain::H_LAND;
+        let mut w = World::empty(64, 48, 5);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        let id = w.spawn_unit(species::HUMAN, 20, 24, 30.0).unwrap();
+        let mut founder = w.units.take(id.idx as usize).unwrap();
+        let cid = civ::found_city(&mut w, &mut founder, 20, 24, None).unwrap();
+        w.units.put_back(id.idx as usize, founder);
+        // the founder steps aside: this is about buildings
+        w.units.get_mut(id).unwrap().dead = true;
+        w.remove_dead();
+        let hall = w.city(cid).unwrap().hall;
+        let golem = w.spawn_unit(species::GOLEM, 44, 24, 0.0).unwrap();
+        w.units.get_mut(golem).unwrap().flags |= FLAG_AWAKE;
+        let hp = w.building(hall).unwrap().hp;
+        for _ in 0..1200 {
+            w.step();
+        }
+        assert!(w.building(hall).is_none_or(|b| b.hp < hp), "the hall took a beating");
     }
 
     #[test]

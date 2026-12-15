@@ -30,9 +30,10 @@ pub enum Law {
     Faith,
     Diseases,
     Locusts,
+    Monsters,
 }
 
-pub const LAW_COUNT: usize = 25;
+pub const LAW_COUNT: usize = 26;
 
 pub struct LawInfo {
     pub law: Law,
@@ -115,6 +116,7 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         true,
     ),
     law(Law::Locusts, "Desastres", "Plagas de langosta", "Enjambres que devoran cosechas y pastos a su paso.", true),
+    law(Law::Monsters, "Desastres", "Monstruos", "Gólems que despiertan en las montañas y sierpes que acechan en los mares.", true),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -24,6 +24,13 @@ fuente e interfaz son propios.
   - *Saurios*: belicosos y prolíficos; prefieren las tierras cálidas.
 - **Fauna**: ovejas y conejos pastan; lobos y osos cazan (los osos también comen
   bayas). Las poblaciones se regulan solas.
+- **Monstruos**:
+  - *Gólems de roca*: dormitan en las montañas. Cuando despiertan, bajan a
+    arrasar la ciudad más cercana y luego vuelven a su guarida.
+  - *Sierpes marinas*: recorren los mares profundos y hunden las barcas y naves
+    que avistan.
+  - *Defensa*: las torres los atacan y los guerreros les plantan cara. Quien
+    abate a uno entra en la crónica.
 - **Rasgos y genética**: cada criatura tiene rasgos que cambian su salud, fuerza,
   velocidad, apetito, fertilidad, vista o esperanza de vida.
   - *Hereditarios* (16): robusto, veloz, longevo, fecundo, frugal, gigante,
@@ -106,10 +113,11 @@ fuente e interfaz son propios.
   crecimiento, el fuego, la natalidad, el hambre, la guerra y los desastres:
   Calma, Bonanza, Sequía, Tormentas, Escarcha, Ígnea y Discordia.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
-  meteoritos, terremotos, incendios forestales, erupciones volcánicas y plagas
-  de langosta que devoran cosechas y pastos a su paso. Son más o menos
-  frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 25 interruptores para permitir o prohibir
+  meteoritos, terremotos, incendios forestales, erupciones volcánicas, plagas
+  de langosta que devoran cosechas y pastos, gólems que despiertan y sierpes
+  marinas que aparecen. Son más o menos frecuentes según la era (con 10 años
+  de gracia al principio).
+- **Leyes del mundo**: 26 interruptores para permitir o prohibir
   asentamientos, colonias, navegación, religiones, guerras, rebeliones, natalidad, envejecimiento,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, cada tipo de desastre, el ciclo de eras,
@@ -122,7 +130,8 @@ fuente e interfaz son propios.
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
     montaña o cumbre, y lava.
   - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
-  - *Criaturas*: generar cualquiera de las 8 especies.
+  - *Criaturas*: generar cualquiera de las 10 especies, monstruos incluidos
+    (los que envían los dioses llegan despiertos).
   - *Vida*: bendición, maldición, mutación (reescribe un gen, que heredarán
     las crías), peste (desata una enfermedad nueva) y sanación.
   - *Catástrofes*: fuego, rayo, meteorito y terremoto.
@@ -159,7 +168,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--load N` | Carga la partida de la ranura N |
 | `--lineages` | Abre el árbol de linajes |
 | `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
-| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`) |
+| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
 
@@ -255,7 +264,7 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 - Sonido y música.
 - Ciclo de día y noche y estaciones.
 - Más edificios (templos, mercados, graneros) y progreso por eras.
-- Más criaturas y monstruos.
+- Más criaturas y monstruos (de bioma, voladores, no-muertos).
 - Diplomacia más rica: alianzas, vasallaje y tributos.
 - Minimapa, estadísticas e historial con gráficas.
 - Versión web (WASM), que macroquad ya soporta.
