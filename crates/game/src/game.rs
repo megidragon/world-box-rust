@@ -15,6 +15,7 @@ use orbis_sim::era::{self, Era};
 use orbis_sim::save::SaveMeta;
 use orbis_sim::{GenParams, MapShape, World};
 
+use crate::achievements::{self, Achievements};
 use crate::art::Art;
 use crate::camera::Camera;
 use crate::fx::Fx;
@@ -298,6 +299,8 @@ pub struct Game {
     /// Chart shown in the history dialog.
     pub stats_tab: usize,
     pub show_minimap: bool,
+    pub show_achievements: bool,
+    pub achievements: Achievements,
     /// Save slot summaries, refreshed when the saves dialog opens.
     pub slots: Vec<Option<Result<SaveMeta, String>>>,
     pub new_shape: MapShape,
@@ -370,6 +373,9 @@ impl Game {
             show_stats: opts.stats_dialog,
             stats_tab: 0,
             show_minimap: true,
+            show_achievements: false,
+            // test screenshots never touch the player's achievements
+            achievements: Achievements::load(opts.screenshot.is_none()),
             slots: Vec::new(),
             new_shape: opts.shape,
             new_size: opts.size.min(2),
@@ -620,8 +626,16 @@ impl Game {
     fn collect_toasts(&mut self) {
         for e in self.world.chronicle.iter().filter(|e| e.seq > self.log_seen) {
             self.toasts.push(Toast { text: e.text.clone(), kind: e.kind, x: e.x, y: e.y, born: self.time });
+            self.achievements.on_log(&e.text);
         }
         self.log_seen = self.world.log_seq;
+        if self.frames % 30 == 0 {
+            self.achievements.on_world(&self.world);
+        }
+        for i in std::mem::take(&mut self.achievements.fresh) {
+            let name = achievements::ALL[i].name;
+            self.toasts.push(Toast { text: format!("¡Logro: {name}!"), kind: LogKind::Faith, x: 0, y: 0, born: self.time });
+        }
         let now = self.time;
         self.toasts.retain(|t| now - t.born < 12.0);
         let excess = self.toasts.len().saturating_sub(7);
@@ -725,6 +739,9 @@ impl Game {
         if is_key_pressed(KeyCode::M) {
             self.show_minimap = !self.show_minimap;
         }
+        if is_key_pressed(KeyCode::O) {
+            self.show_achievements = !self.show_achievements;
+        }
         if is_key_pressed(KeyCode::F5) {
             self.save_slot(0);
         }
@@ -745,7 +762,8 @@ impl Game {
             self.cat = (self.cat + 1) % self.cats.len();
         }
         if is_key_pressed(KeyCode::Escape) {
-            if self.show_help || self.show_new_world || self.show_laws || self.show_saves || self.show_lineages || self.show_stats {
+            if self.show_help || self.show_new_world || self.show_laws || self.show_saves || self.show_lineages || self.show_stats || self.show_achievements {
+                self.show_achievements = false;
                 self.show_help = false;
                 self.show_new_world = false;
                 self.show_laws = false;
@@ -853,6 +871,11 @@ impl Game {
     fn run_action(&mut self, action: Action, x: i32, y: i32, brush: i32) {
         if !self.world.grid.in_bounds(x, y) {
             return;
+        }
+        if let Some((cat, _)) = self.tool {
+            let reach = brush as f32 - 0.5;
+            let touched = self.world.units.iter().filter(|u| u.dist2(x as f32 + 0.5, y as f32 + 0.5) <= reach * reach).count();
+            self.achievements.on_power(cat, self.cats.len(), action, touched);
         }
         match action {
             Action::Power(p) => {

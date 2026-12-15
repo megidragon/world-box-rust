@@ -1,5 +1,6 @@
 //! Orbis: a pixel-art god simulation sandbox.
 
+mod achievements;
 mod art;
 mod camera;
 mod font_data;

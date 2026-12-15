@@ -161,6 +161,10 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
+  - *Logros*: 26 hitos (la primera ciudad, un siglo de historia, un linaje
+    nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
+    triunfa, un mundo diverso...). Se anuncian al conseguirse y se guardan
+    entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
   - *Zoom pixel-perfect*: con vista general del mapa al alejarse.
@@ -207,6 +211,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `G` | Linajes y genética |
 | `T` | Historia en gráficas |
 | `M` | Mostrar u ocultar el minimapa |
+| `O` | Logros |
 | `F5` / `F9` | Guardado y carga rápidos (ranura 1) |
 | `[` / `]` | Tamaño del pincel |
 | `Tab` | Siguiente categoría de poderes |
@@ -290,5 +295,4 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 - Más edificios (templos, mercados, graneros) y progreso por eras.
 - Más criaturas y monstruos (de bioma, voladores, no-muertos).
 - Comercio entre ciudades y rutas mercantes.
-- Logros.
 - Versión web (WASM), que macroquad ya soporta.

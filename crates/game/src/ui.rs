@@ -84,12 +84,18 @@ fn button(cx: &Ctx, r: Rect, active: bool) -> (bool, bool) {
 }
 
 fn text_button(cx: &Ctx, art: &Art, label: &str, x: f32, y: f32, h: f32, active: bool) -> (Rect, bool) {
+    padded_button(cx, art, label, x, y, h, active, 4.0)
+}
+
+/// A text button with `pad` art pixels on each side of the label.
+#[allow(clippy::too_many_arguments)]
+fn padded_button(cx: &Ctx, art: &Art, label: &str, x: f32, y: f32, h: f32, active: bool, pad: f32) -> (Rect, bool) {
     let s = cx.s;
-    let w = text::width(art, label, s) + 8.0 * s;
+    let w = text::width(art, label, s) + 2.0 * pad * s;
     let r = Rect::new(x, y, w, h);
     let (_, clicked) = button(cx, r, active);
     let c = if active { col(ui::ACCENT) } else { col(ui::TEXT) };
-    text::draw(art, label, x + 4.0 * s, y + ((h - 7.0 * s) / 2.0).floor(), s, c);
+    text::draw(art, label, x + pad * s, y + ((h - 7.0 * s) / 2.0).floor(), s, c);
     (r, clicked)
 }
 
@@ -326,6 +332,9 @@ impl Game {
         if self.show_stats {
             self.stats_dialog(&mut cx);
         }
+        if self.show_achievements {
+            self.achievements_dialog(&mut cx);
+        }
         if self.show_help {
             self.help(&mut cx);
         }
@@ -391,17 +400,18 @@ impl Game {
             ("Reinos".into(), self.show_kingdoms),
             ("Linajes".into(), self.show_lineages),
             ("Historia".into(), self.show_stats),
+            ("Logros".into(), self.show_achievements),
         ];
         let mut rx = screen_width() - 4.0 * s;
         let mut clicked: Option<usize> = None;
         for (i, (label, active)) in labels.iter().enumerate() {
-            let w = text::width(art, label, s) + 8.0 * s;
+            let w = text::width(art, label, s) + 6.0 * s;
             rx -= w;
-            let (_, c) = text_button(cx, art, label, rx, by, h, *active);
+            let (_, c) = padded_button(cx, art, label, rx, by, h, *active, 3.0);
             if c {
                 clicked = Some(i);
             }
-            rx -= 2.0 * s;
+            rx -= s;
         }
         let limit = rx - 8.0 * s;
         let mut x = 6.0 * s;
@@ -414,8 +424,7 @@ impl Game {
                 false
             }
         };
-        put(&mut x, "ORBIS", col(ui::ACCENT), 10.0 * s);
-        put(&mut x, &format!("Año {}  Mes {}", self.world.year(), self.world.month() + 1), col(ui::TEXT), 8.0 * s);
+        put(&mut x, &format!("Año {}  Mes {}", self.world.year(), self.world.month() + 1), col(ui::ACCENT), 8.0 * s);
         let age = era::def(self.world.era.era);
         put(&mut x, age.name, col(age.color), 12.0 * s);
         let stats = [
@@ -452,6 +461,7 @@ impl Game {
             Some(5) => self.show_kingdoms = !self.show_kingdoms,
             Some(6) => self.toggle_lineages(),
             Some(7) => self.show_stats = !self.show_stats,
+            Some(8) => self.show_achievements = !self.show_achievements,
             _ => {}
         }
     }
@@ -1341,6 +1351,47 @@ impl Game {
         }
     }
 
+    fn achievements_dialog(&mut self, cx: &mut Ctx) {
+        use crate::achievements::ALL;
+        let s = cx.s;
+        let art = &self.art;
+        let per_col = ALL.len().div_ceil(2);
+        let (col_w, row_h) = (175.0 * s, 11.0 * s);
+        let dw = 2.0 * col_w + 18.0 * s;
+        let dh = 22.0 * s + per_col as f32 * row_h + 4.0 * s + 2.0 * 9.0 * s + 24.0 * s;
+        let r = Rect::new(((screen_width() - dw) / 2.0).round(), ((screen_height() - dh) / 2.0).round(), dw, dh);
+        cx.over = true;
+        panel(r, s);
+        let title = format!("Logros ({} de {})", self.achievements.count(), ALL.len());
+        text::draw(art, &title, r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        let mut hint = None;
+        for (i, a) in ALL.iter().enumerate() {
+            let (c, k) = (i / per_col, i % per_col);
+            let x = r.x + 8.0 * s + c as f32 * (col_w + 2.0 * s);
+            let y = r.y + 22.0 * s + k as f32 * row_h;
+            let row = Rect::new(x, y - s, col_w, row_h);
+            let done = self.achievements.is_unlocked(i);
+            if cx.hit(row) {
+                draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+                hint = Some(a.desc);
+            }
+            let mark = Rect::new(x + 2.0 * s, y + s, 6.0 * s, 6.0 * s);
+            draw_rectangle(mark.x, mark.y, mark.w, mark.h, col(if done { FAITH } else { ui::BG3 }));
+            outline(mark, s, col(ui::BORDER));
+            text::draw(art, a.name, x + 12.0 * s, y, s, col(if done { ui::TEXT } else { ui::DIM }));
+        }
+        let fy = r.y + 22.0 * s + per_col as f32 * row_h + 4.0 * s;
+        draw_rectangle(r.x + 6.0 * s, fy - 2.0 * s, dw - 12.0 * s, s, col(ui::BORDER));
+        let help = hint.unwrap_or("Pasa el ratón por un logro para ver cómo se consigue. Se guardan entre partidas.");
+        for (k, line) in text::wrap(art, help, s, dw - 16.0 * s).iter().take(2).enumerate() {
+            text::draw(art, line, r.x + 8.0 * s, fy + 2.0 * s + k as f32 * 9.0 * s, s, col(ui::TEXT));
+        }
+        let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + dh - 16.0 * s, 12.0 * s, false);
+        if close || (cx.pressed && !cx.hit(r)) {
+            self.show_achievements = false;
+        }
+    }
+
     fn saves_dialog(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let art = &self.art;
@@ -1438,6 +1489,7 @@ impl Game {
             ("G", "linajes y genética"),
             ("T", "historia en gráficas"),
             ("M", "mostrar u ocultar el minimapa"),
+            ("O", "logros"),
             ("F5 / F9", "guardado y carga rápidos"),
             ("N", "nuevo mundo"),
             ("Esc", "inspeccionar / cerrar"),
