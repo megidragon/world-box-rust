@@ -97,6 +97,10 @@ pub enum Task {
     Settle { x: i32, y: i32 },
     March { city: u32 },
     Siege { city: u32 },
+    /// Walking to the pier to board a ship.
+    Embark { boat: u32 },
+    /// At sea: the ship carries the creature.
+    Aboard { boat: u32 },
 }
 
 pub const FLAG_KING: u8 = 1;
@@ -257,6 +261,11 @@ impl Unit {
     }
 
     #[inline]
+    pub fn aboard(&self) -> bool {
+        matches!(self.task, Task::Aboard { .. })
+    }
+
+    #[inline]
     pub fn is_king(&self) -> bool {
         self.flags & FLAG_KING != 0
     }
@@ -289,6 +298,8 @@ impl Unit {
             Task::Settle { .. } => "Buscando nuevo hogar",
             Task::March { .. } => "Marchando a la guerra",
             Task::Siege { .. } => "Asediando",
+            Task::Embark { .. } => "Esperando para embarcar",
+            Task::Aboard { .. } => "Navegando",
         }
     }
 }

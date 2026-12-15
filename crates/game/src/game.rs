@@ -51,6 +51,7 @@ pub struct Options {
     pub saves_dialog: bool,
     pub lineages_dialog: bool,
     pub select_ruler: bool,
+    pub select_boat: bool,
     pub quicksave: bool,
     pub load: Option<usize>,
 }
@@ -79,6 +80,7 @@ impl Default for Options {
             saves_dialog: false,
             lineages_dialog: false,
             select_ruler: false,
+            select_boat: false,
             quicksave: false,
             load: None,
         }
@@ -136,6 +138,7 @@ impl Options {
                 "--saves" => o.saves_dialog = true,
                 "--lineages" => o.lineages_dialog = true,
                 "--select-ruler" => o.select_ruler = true,
+                "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
                 "--load" => {
                     let n: usize = val("--load")?.parse().map_err(|_| "ranura inválida")?;
@@ -238,6 +241,7 @@ pub enum Selection {
     None,
     Unit(UnitId),
     City(u32),
+    Boat(u32),
 }
 
 pub struct Toast {
@@ -372,6 +376,16 @@ impl Game {
             let ruler = game.world.living_kingdoms().max_by_key(|k| k.pop).and_then(|k| k.king);
             if let Some((id, x, y)) = ruler.and_then(|id| game.world.units.get(id)).map(|u| (u.id, u.x, u.y)) {
                 game.selection = Selection::Unit(id);
+                if game.opts.at.is_none() {
+                    game.cam.center_on(x, y);
+                }
+            }
+        }
+        if game.opts.select_boat {
+            let boats = || game.world.boats.iter().flatten();
+            let pick = boats().find(|b| b.kind == orbis_sim::sea::BoatKind::Transport).or_else(|| boats().find(|b| b.moving)).or_else(|| boats().next());
+            if let Some((id, x, y)) = pick.map(|b| (b.id, b.x, b.y)) {
+                game.selection = Selection::Boat(id);
                 if game.opts.at.is_none() {
                     game.cam.center_on(x, y);
                 }
@@ -521,10 +535,11 @@ impl Game {
         clear_background(col(0x10243e));
         self.terrain.update(&mut self.world, 12, Some(&self.cam));
         self.terrain.draw(&self.cam, self.world.grid.w, self.world.grid.h, self.show_territory);
-        let (selected_unit, selected_city) = match self.selection {
-            Selection::Unit(id) => (Some(id), None),
-            Selection::City(c) => (None, Some(c)),
-            Selection::None => (None, None),
+        let (selected_unit, selected_city, selected_boat) = match self.selection {
+            Selection::Unit(id) => (Some(id), None, None),
+            Selection::City(c) => (None, Some(c), None),
+            Selection::Boat(b) => (None, None, Some(b)),
+            Selection::None => (None, None, None),
         };
         let ctx = SceneCtx {
             world: &self.world,
@@ -534,6 +549,7 @@ impl Game {
             time: self.time,
             selected_unit,
             selected_city,
+            selected_boat,
         };
         self.scene.draw(&ctx);
         self.fx.draw(&self.cam, &self.art);
@@ -604,6 +620,13 @@ impl Game {
             Selection::Unit(id) => match self.world.units.get(id) {
                 Some(u) => {
                     let (x, y) = (u.px + (u.x - u.px) * self.alpha, u.py + (u.y - u.py) * self.alpha);
+                    self.cam.center_on(x, y);
+                }
+                None => self.follow = false,
+            },
+            Selection::Boat(id) => match self.world.boats.get(id as usize).and_then(|b| b.as_ref()) {
+                Some(b) => {
+                    let (x, y) = (b.px + (b.x - b.px) * self.alpha, b.py + (b.y - b.py) * self.alpha);
                     self.cam.center_on(x, y);
                 }
                 None => self.follow = false,
@@ -690,7 +713,7 @@ impl Game {
             self.show_new_world = !self.show_new_world;
         }
         if is_key_pressed(KeyCode::F) {
-            self.follow = matches!(self.selection, Selection::Unit(_)) && !self.follow;
+            self.follow = matches!(self.selection, Selection::Unit(_) | Selection::Boat(_)) && !self.follow;
         }
         if is_key_pressed(KeyCode::Tab) {
             self.cat = (self.cat + 1) % self.cats.len();
@@ -780,7 +803,9 @@ impl Game {
     fn click(&mut self, wx: f32, wy: f32, tile: (i32, i32)) {
         if self.tool.is_none() {
             let reach = 0.8 + 6.0 / self.cam.tile_px;
-            self.selection = if let Some(id) = self.world.unit_near(wx, wy, reach) {
+            self.selection = if let Some(b) = self.world.boat_near(wx, wy, reach + 0.3) {
+                Selection::Boat(b)
+            } else if let Some(id) = self.world.unit_near(wx, wy, reach) {
                 Selection::Unit(id)
             } else if let Some(c) = self.world.city_at(tile.0, tile.1) {
                 Selection::City(c)

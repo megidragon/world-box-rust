@@ -29,6 +29,12 @@ pub struct Grid {
     pub claim: Vec<u32>,
     /// 4-connected walkable component id; 0 = not walkable.
     pub region: Vec<u32>,
+    /// 4-connected body of water id; 0 on dry land. Rebuilt with the regions.
+    #[serde(skip)]
+    pub sea: Vec<u32>,
+    /// Tiles in each body of water, indexed by its id.
+    #[serde(skip)]
+    pub sea_size: Vec<u32>,
     pub chunks_x: i32,
     pub chunks_y: i32,
     /// Render chunks to redraw; rebuilt after loading a save.
@@ -56,6 +62,8 @@ impl Grid {
             building: vec![0; n],
             claim: vec![0; n],
             region: vec![0; n],
+            sea: vec![0; n],
+            sea_size: vec![0],
             chunks_x,
             chunks_y,
             dirty: vec![true; (chunks_x * chunks_y) as usize],
@@ -160,6 +168,7 @@ impl Grid {
         self.region.fill(0);
         let mut next = 1u32;
         let mut stack: Vec<u32> = Vec::new();
+        self.compute_seas(&mut stack);
         for start in 0..self.len() {
             if self.region[start] != 0 || !self.walkable_i(start) {
                 continue;
@@ -182,6 +191,51 @@ impl Grid {
             }
             next += 1;
         }
+    }
+
+    /// Labels the bodies of water and measures them (oceans vs ponds).
+    fn compute_seas(&mut self, stack: &mut Vec<u32>) {
+        self.sea.clear();
+        self.sea.resize(self.len(), 0);
+        self.sea_size.clear();
+        self.sea_size.push(0);
+        let mut next = 1u32;
+        for start in 0..self.len() {
+            if self.sea[start] != 0 || !self.terrain_i(start).is_water() {
+                continue;
+            }
+            let mut size = 1;
+            self.sea[start] = next;
+            stack.push(start as u32);
+            while let Some(i) = stack.pop() {
+                let (x, y) = self.xy(i as usize);
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if !self.in_bounds(nx, ny) {
+                        continue;
+                    }
+                    let n = self.idx(nx, ny);
+                    if self.sea[n] == 0 && self.terrain_i(n).is_water() {
+                        self.sea[n] = next;
+                        size += 1;
+                        stack.push(n as u32);
+                    }
+                }
+            }
+            self.sea_size.push(size);
+            next += 1;
+        }
+    }
+
+    /// Size of the body of water a tile belongs to (0 on land).
+    #[inline]
+    pub fn sea_size_at(&self, i: usize) -> u32 {
+        self.sea.get(i).and_then(|&s| self.sea_size.get(s as usize)).copied().unwrap_or(0)
+    }
+
+    #[inline]
+    pub fn is_water_i(&self, i: usize) -> bool {
+        self.terrain_i(i).is_water()
     }
 
     /// Counts tiles in the square of radius `r` around (x, y) matching `pred`.

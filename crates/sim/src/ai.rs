@@ -10,6 +10,7 @@ use crate::genetics::Heritage;
 use crate::grid::{Grid, nearest_walkable, search_ring};
 use crate::laws::Law;
 use crate::path::{PathResult, line_path};
+use crate::sea;
 use crate::species::{self, Kind, SpeciesDef};
 use crate::traits::Trait;
 use crate::terrain::{Flora, Surface, Terrain};
@@ -58,6 +59,13 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     }
     if u.cooldown > 0 {
         u.cooldown -= 1;
+    }
+    if let Task::Aboard { boat } = u.task {
+        // at sea the ship carries and shelters its passengers
+        if w.boats.get(boat as usize).is_some_and(|b| b.is_some()) {
+            return;
+        }
+        u.task = Task::Idle;
     }
     hazards(w, u);
     feed(w, u, def);
@@ -175,7 +183,7 @@ fn perceive(w: &World, u: &Unit) -> Option<(UnitId, f32, f32, f32)> {
     let mut best: Option<(UnitId, f32, f32, f32)> = None;
     w.spatial.for_each_near(u.x, u.y, r, |idx| {
         let Some(o) = w.units.get_idx(idx) else { return };
-        if o.id == u.id {
+        if o.id == u.id || o.aboard() {
             return;
         }
         let d2 = u.dist2(o.x, o.y);
@@ -344,7 +352,10 @@ fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
         // Three in four warriors march; the rest guard home.
         if let (Some(target), true) = (target, u.id.idx % 4 != 0) {
             if let Some(tc) = w.city(target) {
-                if w.at_war(kid, tc.kingdom) {
+                // only those who can get there on foot; the rest wait for the fleet
+                let (ux, uy) = u.tile();
+                let same_land = w.grid.in_bounds(ux, uy) && w.grid.region[w.grid.idx(ux, uy)] == w.grid.region[w.grid.idx(tc.cx, tc.cy)];
+                if same_land && w.at_war(kid, tc.kingdom) {
                     let near = u.dist2(tc.cx as f32 + 0.5, tc.cy as f32 + 0.5) <= 36.0;
                     u.task = if near { Task::Siege { city: target } } else { Task::March { city: target } };
                     return;
@@ -384,7 +395,7 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         let r = u.sight();
         let mut best: Option<(UnitId, f32)> = None;
         w.spatial.for_each_near(u.x, u.y, r, |idx| {
-            let Some(o) = w.units.get_idx(idx) else { return };
+            let Some(o) = w.units.get_idx(idx).filter(|o| !o.aboard()) else { return };
             let kind = species::def(o.species).kind;
             let prey = kind == Kind::Grazer || (desperate && kind == Kind::Sapient && !o.is_adult());
             if !prey {
@@ -757,7 +768,34 @@ fn execute(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         Task::Settle { x, y } => settle(w, u, def, x, y),
         Task::March { city } => march(w, u, def, city),
         Task::Siege { city } => siege(w, u, def, city),
+        Task::Embark { boat } => embark(w, u, def, boat),
+        Task::Aboard { .. } => {}
     }
+}
+
+/// Walks to the pier and boards the ship once it is alongside.
+fn embark(w: &mut World, u: &mut Unit, def: &SpeciesDef, boat: u32) {
+    let Some((dock, pier)) = sea::boarding_point(w, boat) else {
+        u.task = Task::Idle;
+        return;
+    };
+    if u.dist2(dock.0 as f32 + 0.5, dock.1 as f32 + 0.5) <= 2.3 {
+        if !sea::board(w, boat, u) {
+            u.task = Task::Idle;
+        }
+        return;
+    }
+    if u.path.is_empty() {
+        match navigate(w, u, pier.0, pier.1, 3000) {
+            Nav::Ok if !u.path.is_empty() => {}
+            Nav::Busy => return,
+            _ => {
+                u.task = Task::Idle;
+                return;
+            }
+        }
+    }
+    step(w, u, def);
 }
 
 #[allow(clippy::too_many_arguments)]

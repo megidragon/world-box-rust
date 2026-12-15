@@ -26,9 +26,10 @@ pub enum Law {
     Eras,
     Mutations,
     Evolution,
+    Seafaring,
 }
 
-pub const LAW_COUNT: usize = 21;
+pub const LAW_COUNT: usize = 22;
 
 pub struct LawInfo {
     pub law: Law,
@@ -87,6 +88,13 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Criaturas",
         "Nuevos linajes",
         "Las poblaciones que se diferencian de su linaje forman uno nuevo. Desactivada, el árbol de linajes no crece.",
+        true,
+    ),
+    law(
+        Law::Seafaring,
+        "Civilización",
+        "Navegación",
+        "Las ciudades costeras construyen puertos y barcos para pescar, colonizar otras islas e invadir por mar.",
         true,
     ),
 ];

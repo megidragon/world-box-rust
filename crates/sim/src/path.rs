@@ -13,6 +13,28 @@ pub enum PathResult {
     Unreachable,
 }
 
+/// What a path may cross: dry land for walkers, open water for boats.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Medium {
+    Land,
+    Water,
+}
+
+impl Medium {
+    #[inline]
+    fn passable(self, grid: &Grid, i: usize) -> bool {
+        match self {
+            Medium::Land => grid.walkable_i(i),
+            Medium::Water => grid.is_water_i(i),
+        }
+    }
+
+    #[inline]
+    fn passable_xy(self, grid: &Grid, x: i32, y: i32) -> bool {
+        grid.in_bounds(x, y) && self.passable(grid, grid.idx(x, y))
+    }
+}
+
 #[derive(Default)]
 pub struct Pathfinder {
     g: Vec<u32>,
@@ -64,17 +86,33 @@ impl Pathfinder {
         max_nodes: u32,
         out: &mut Vec<(i16, i16)>,
     ) -> (PathResult, u32) {
+        self.find_in(grid, Medium::Land, start, goal, max_nodes, out)
+    }
+
+    /// Like `find`, over land or over water.
+    pub fn find_in(
+        &mut self,
+        grid: &Grid,
+        medium: Medium,
+        start: (i32, i32),
+        goal: (i32, i32),
+        max_nodes: u32,
+        out: &mut Vec<(i16, i16)>,
+    ) -> (PathResult, u32) {
         out.clear();
         if start == goal {
             return (PathResult::Found, 0);
         }
-        if !grid.walkable(goal.0, goal.1) || !grid.in_bounds(start.0, start.1) {
+        if !medium.passable_xy(grid, goal.0, goal.1) || !grid.in_bounds(start.0, start.1) {
             return (PathResult::Unreachable, 1);
         }
         let si = grid.idx(start.0, start.1);
         let gi = grid.idx(goal.0, goal.1);
-        let rs = grid.region[si];
-        if rs != 0 && rs != grid.region[gi] {
+        let (rs, rg) = match medium {
+            Medium::Land => (grid.region[si], grid.region[gi]),
+            Medium::Water => (grid.sea.get(si).copied().unwrap_or(0), grid.sea.get(gi).copied().unwrap_or(0)),
+        };
+        if rs != 0 && rs != rg {
             return (PathResult::Unreachable, 1);
         }
 
@@ -121,13 +159,14 @@ impl Pathfinder {
                     continue;
                 }
                 let ni = grid.idx(nx, ny);
-                if self.closed_stamp[ni] == stamp || !grid.walkable_i(ni) {
+                if self.closed_stamp[ni] == stamp || !medium.passable(grid, ni) {
                     continue;
                 }
-                if dx != 0 && dy != 0 && (!grid.walkable(x + dx, y) || !grid.walkable(x, y + dy)) {
+                if dx != 0 && dy != 0 && (!medium.passable_xy(grid, x + dx, y) || !medium.passable_xy(grid, x, y + dy)) {
                     continue;
                 }
-                let ng = self.g[i] + base * grid.move_cost_i(ni) / 10;
+                let cost = if medium == Medium::Land { grid.move_cost_i(ni) } else { 10 };
+                let ng = self.g[i] + base * cost / 10;
                 if self.open_stamp[ni] != stamp || ng < self.g[ni] {
                     self.g[ni] = ng;
                     self.parent[ni] = i as u32;
@@ -211,6 +250,35 @@ mod tests {
         assert_eq!(out.first().copied(), Some((18, 2)));
         assert!(out.iter().all(|&(x, y)| g.walkable(x as i32, y as i32)));
         assert!(out.iter().any(|&(_, y)| y >= 15), "must go around the wall");
+    }
+
+    #[test]
+    fn boats_sail_around_islands_but_not_into_lakes() {
+        // a sea with an island in the middle, and a lake cut off by land
+        let mut g = Grid::new(30, 20);
+        g.height.fill(10);
+        for y in 5..15 {
+            for x in 10..16 {
+                let i = g.idx(x, y);
+                g.height[i] = H_LAND + 10;
+            }
+        }
+        for y in 0..20 {
+            for x in 22..30 {
+                let i = g.idx(x, y);
+                g.height[i] = if (24..28).contains(&x) && (8..12).contains(&y) { 10 } else { H_LAND + 10 };
+            }
+        }
+        g.compute_regions();
+        let mut pf = Pathfinder::new(g.len());
+        let mut out = Vec::new();
+        let (res, _) = pf.find_in(&g, Medium::Water, (2, 10), (19, 10), 10_000, &mut out);
+        assert_eq!(res, PathResult::Found);
+        assert!(out.iter().all(|&(x, y)| g.terrain(x as i32, y as i32).is_water()));
+        let (res, _) = pf.find_in(&g, Medium::Water, (2, 10), (25, 10), 10_000, &mut out);
+        assert_eq!(res, PathResult::Unreachable, "the lake is another body of water");
+        assert!(g.sea_size_at(g.idx(25, 10)) == 16 && g.sea_size_at(g.idx(2, 10)) > 300);
+        assert_eq!(g.sea[g.idx(12, 8)], 0, "land is no sea");
     }
 
     #[test]

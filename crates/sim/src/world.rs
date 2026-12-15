@@ -16,6 +16,7 @@ use crate::laws::Laws;
 use crate::names;
 use crate::path::Pathfinder;
 use crate::rng::Rng;
+use crate::sea::{self, Boat};
 use crate::spatial::SpatialGrid;
 use crate::species::{self, Kind, SpeciesId};
 use crate::unit::{Unit, UnitId, UnitStore};
@@ -70,6 +71,8 @@ pub struct World {
     pub ongoing: Vec<Ongoing>,
     /// Family tree of every species; the first `species::COUNT` are the roots.
     pub lineages: Vec<Lineage>,
+    /// Every boat afloat, by id (slots are never reused).
+    pub boats: Vec<Option<Boat>>,
 }
 
 impl World {
@@ -107,6 +110,7 @@ impl World {
             era,
             ongoing: Vec::new(),
             lineages: genetics::roots(),
+            boats: Vec::new(),
         }
     }
 
@@ -145,6 +149,7 @@ impl World {
             }
             self.units.put_back(idx, u);
         }
+        sea::update(self);
         ecology::update(self);
         civ::update(self);
         genetics::update(self);
@@ -288,7 +293,7 @@ impl World {
     pub fn unit_near(&self, x: f32, y: f32, r: f32) -> Option<UnitId> {
         let mut best = None;
         let mut bd = r * r;
-        for u in self.units.iter() {
+        for u in self.units.iter().filter(|u| !u.aboard()) {
             let d = u.dist2(x, y);
             if d < bd {
                 bd = d;
@@ -296,6 +301,17 @@ impl World {
             }
         }
         best
+    }
+
+    /// Boat closest to a point, within `r` tiles.
+    pub fn boat_near(&self, x: f32, y: f32, r: f32) -> Option<u32> {
+        self.boats
+            .iter()
+            .flatten()
+            .map(|b| (b.id, (b.x - x).powi(2) + (b.y - y).powi(2)))
+            .filter(|&(_, d)| d <= r * r)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id)
     }
 
     /// City owning a tile, if any.

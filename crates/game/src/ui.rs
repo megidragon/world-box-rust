@@ -7,6 +7,7 @@ use orbis_sim::MapShape;
 use orbis_sim::era::{self, ERAS};
 use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
+use orbis_sim::sea::{self, Mission, Voyage};
 use orbis_sim::genetics::{self, Lineage};
 use orbis_sim::traits::{self, Tone, Trait};
 use orbis_sim::TICKS_PER_YEAR;
@@ -671,6 +672,15 @@ impl Game {
                 lines.push(Line::Pair("Territorio", format!("{} casillas", c.tiles), col(ui::TEXT)));
                 let fields = if def.orchards { "Huertos" } else { "Cultivos" };
                 lines.push(Line::Pair(fields, c.farms.to_string(), col(ui::TEXT)));
+                if let Some(p) = sea::port_of(w, cid) {
+                    let boats = sea::boats_of(w, p.id).count();
+                    let v = match (p.done(), boats) {
+                        (false, _) => "en obras".to_string(),
+                        (true, 1) => "1 barco".to_string(),
+                        (true, n) => format!("{n} barcos"),
+                    };
+                    lines.push(Line::Pair("Puerto", v, col(ui::BLUE)));
+                }
                 lines.push(Line::Gap);
                 for j in [Job::Farmer, Job::Gatherer, Job::Woodcutter, Job::Miner, Job::Builder, Job::Warrior] {
                     let n = c.jobs[j as usize];
@@ -699,6 +709,42 @@ impl Game {
                 if c.siege > 0 {
                     lines.push(Line::Bar("Asedio", c.siege_progress(), col(ui::RED)));
                 }
+            }
+            Selection::Boat(id) => {
+                let Some(b) = w.boats.get(id as usize).and_then(|b| b.as_ref()) else {
+                    self.selection = Selection::None;
+                    return;
+                };
+                lines.push(Line::Title(b.name().to_string(), col(ui::TEXT)));
+                let home = w.city(b.city).map_or("Sin puerto".to_string(), |c| format!("Del puerto de {}", c.name));
+                lines.push(Line::Text(home, col(ui::DIM)));
+                if let Some(k) = w.kingdom(b.kingdom) {
+                    lines.push(Line::Text(k.name.clone(), crate::palette::kingdom(k.color)));
+                }
+                lines.push(Line::Gap);
+                lines.push(Line::Pair("Hace", b.activity().to_string(), col(ui::TEXT)));
+                let mission = match &b.voyage {
+                    Voyage::Boarding { mission, .. } | Voyage::Sailing { mission, .. } => Some(*mission),
+                    _ => None,
+                };
+                match mission {
+                    Some(Mission::Colony) => lines.push(Line::Pair("Rumbo a", "nuevas tierras".to_string(), col(ui::TEXT))),
+                    Some(Mission::Invasion { target }) => {
+                        let t = w.city(target).map_or("?".to_string(), |c| c.name.clone());
+                        lines.push(Line::Pair("Ataca a", t, col(ui::RED)));
+                    }
+                    None => {}
+                }
+                if !b.passengers.is_empty() || matches!(b.voyage, Voyage::Boarding { .. }) {
+                    lines.push(Line::Pair("Pasaje", format!("{} de {}", b.passengers.len(), sea::CAPACITY), col(ui::TEXT)));
+                }
+                if !b.expected.is_empty() {
+                    lines.push(Line::Pair("Por embarcar", b.expected.len().to_string(), col(ui::DIM)));
+                }
+                if b.catch > 0 {
+                    lines.push(Line::Pair("Pesca", format!("{} de comida", b.catch), col(ui::TEXT)));
+                }
+                follow_button = true;
             }
             Selection::None => return,
         }

@@ -8,6 +8,7 @@ use crate::grid::{Grid, ring_point};
 use crate::laws::Law;
 use crate::names;
 use crate::rng::hash2;
+use crate::sea;
 use crate::species::{self, STONEBORN, SpeciesId};
 use crate::terrain::*;
 use crate::traits::Trait;
@@ -27,6 +28,8 @@ const TIER_ARTICLE: [&str; 4] = ["un campamento", "una aldea", "un pueblo", "una
 pub enum BuildingKind {
     Hall,
     House,
+    /// Pier on the shore where the city's boats moor.
+    Port,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -124,6 +127,8 @@ pub struct Kingdom {
     pub cities: u32,
     /// Enemy city the armies are marching on.
     pub target: Option<u32>,
+    /// When the last fleet set sail to invade overseas.
+    pub last_fleet: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -223,6 +228,7 @@ fn city_think(w: &mut World, cid: u32) {
     grow_territory(w, cid);
     assign_jobs(w, cid);
     plan_construction(w, cid);
+    sea::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
     expansion(w, cid);
@@ -247,6 +253,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
             housing += match b.kind {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
                 BuildingKind::House => 4,
+                BuildingKind::Port => 0,
             };
             if b.hp < b.max_hp {
                 b.hp = (b.hp + 4).min(b.max_hp);
@@ -441,6 +448,14 @@ fn plan_construction(w: &mut World, cid: u32) {
     place_building(w, cid, BuildingKind::House, x, y, 2, 2, 70);
 }
 
+/// Lays out the city's port at (x, y); builders take it from there.
+pub fn place_port(w: &mut World, cid: u32, x: i32, y: i32) -> u32 {
+    if let Some(c) = w.city_mut(cid) {
+        c.sites += 1;
+    }
+    place_building(w, cid, BuildingKind::Port, x, y, 2, 2, 90)
+}
+
 fn find_site(w: &mut World, cid: u32, bw: i32, bh: i32, hills: bool) -> Option<(i32, i32)> {
     let (cx, cy, r) = {
         let c = w.city(cid)?;
@@ -505,6 +520,7 @@ fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32, y: i32, b
     let max_hp = match kind {
         BuildingKind::Hall => 200,
         BuildingKind::House => 60,
+        BuildingKind::Port => 120,
     };
     w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
     if let Some(c) = w.city_mut(cid) {
@@ -690,30 +706,44 @@ fn expansion(w: &mut World, cid: u32) {
             break;
         }
     }
-    let Some((sx, sy)) = site else { return };
+    let Some((sx, sy)) = site else {
+        // no room left on the island: try across the sea
+        sea::plan_colony(w, cid);
+        return;
+    };
+    if !recruit_settlers(w, cid, (sx, sy), 4).is_empty() {
+        w.city_mut(cid).unwrap().food -= 8;
+        w.log(LogKind::Info, format!("Colonos de {name} parten hacia nuevas tierras"), sx, sy);
+    }
+}
+
+/// Up to `max` adults of the city (no rulers, no warriors) leave it to found
+/// a colony at `site`.
+pub fn recruit_settlers(w: &mut World, cid: u32, site: (i32, i32), max: usize) -> Vec<UnitId> {
     let members = w.census.city_members.get(cid as usize).cloned().unwrap_or_default();
-    let mut chosen = 0;
+    let mut chosen = Vec::new();
     for idx in members {
-        if chosen >= 4 {
+        if chosen.len() >= max {
             break;
         }
         let Some(u) = w.units.get_idx_mut(idx) else { continue };
-        if u.city != Some(cid) || !u.is_adult() || u.is_king() || u.job == Job::Warrior {
+        let busy = matches!(
+            u.task,
+            Task::Attack { .. } | Task::Flee { .. } | Task::Settle { .. } | Task::March { .. } | Task::Siege { .. } | Task::Embark { .. } | Task::Aboard { .. }
+        );
+        if u.city != Some(cid) || !u.is_adult() || u.is_king() || u.job == Job::Warrior || busy {
             continue;
         }
         u.city = None;
         u.job = Job::None;
         u.flags |= FLAG_SETTLER;
-        u.settle = Some((sx, sy));
+        u.settle = Some(site);
         u.task = Task::Idle;
         u.carry = None;
         u.path.clear();
-        chosen += 1;
+        chosen.push(u.id);
     }
-    if chosen > 0 {
-        w.city_mut(cid).unwrap().food -= 8;
-        w.log(LogKind::Info, format!("Colonos de {name} parten hacia nuevas tierras"), sx, sy);
-    }
+    chosen
 }
 
 /// Is (x, y) a good spot for a new town hall?
@@ -870,6 +900,7 @@ fn create_kingdom(w: &mut World, species: SpeciesId, city: &str) -> u32 {
         army: 0,
         cities: 1,
         target: None,
+        last_fleet: 0,
     }));
     kid
 }
@@ -985,6 +1016,7 @@ fn kingdom_think(w: &mut World, kid: u32) {
     }
     diplomacy(w, kid);
     choose_target(w, kid);
+    sea::plan_invasion(w, kid);
 }
 
 /// Large realms risk losing provinces, especially conquered foreign ones.
@@ -1208,12 +1240,25 @@ fn choose_target(w: &mut World, kid: u32) {
     let mut best = None;
     if let (false, Some((mx, my))) = (enemies.is_empty(), capital_pos(w, kid)) {
         let home_region = w.grid.region[w.grid.idx(mx, my)];
+        // fronts: the realm's own land, and any shore where its troops landed
+        let mut fronts = vec![home_region];
+        for u in w.units.iter() {
+            if u.kingdom == Some(kid) && u.job == Job::Warrior && !u.aboard() {
+                let (x, y) = u.tile();
+                let r = if w.grid.in_bounds(x, y) { w.grid.region[w.grid.idx(x, y)] } else { 0 };
+                if r != 0 && !fronts.contains(&r) {
+                    fronts.push(r);
+                }
+            }
+        }
         let mut best_d = i32::MAX;
         for c in w.cities.iter().flatten() {
-            if !enemies.contains(&c.kingdom) || w.grid.region[w.grid.idx(c.cx, c.cy)] != home_region {
+            let region = w.grid.region[w.grid.idx(c.cx, c.cy)];
+            if !enemies.contains(&c.kingdom) || !fronts.contains(&region) {
                 continue;
             }
-            let d = (c.cx - mx).pow(2) + (c.cy - my).pow(2);
+            let overseas = if region == home_region { 0 } else { 1 << 24 };
+            let d = (c.cx - mx).pow(2) + (c.cy - my).pow(2) + overseas;
             if d < best_d {
                 best_d = d;
                 best = Some(c.id);
@@ -1265,6 +1310,20 @@ fn capture_city(w: &mut World, cid: u32, new_k: u32) {
         if u.city == Some(cid) {
             u.kingdom = Some(new_k);
             u.flags &= !FLAG_KING;
+        }
+    }
+    // victors far from home (landed from the sea) settle in as its garrison
+    let here = w.grid.region[w.grid.idx(cx, cy)];
+    let strangers: Vec<u32> = w
+        .units
+        .iter()
+        .filter(|u| u.kingdom == Some(new_k) && u.city != Some(cid) && u.dist2(cx as f32, cy as f32) < 400.0)
+        .filter(|u| u.city.and_then(|h| w.city(h)).is_none_or(|h| w.grid.region[w.grid.idx(h.cx, h.cy)] != here))
+        .map(|u| u.id.idx)
+        .collect();
+    for idx in strangers {
+        if let Some(u) = w.units.get_idx_mut(idx) {
+            u.city = Some(cid);
         }
     }
     if let Some(k) = w.kingdom_mut(old_k) {

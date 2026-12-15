@@ -48,6 +48,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --laws / --saves      abre el diálogo de leyes o el de partidas
   --lineages            abre el árbol de linajes
   --select-ruler        selecciona al soberano del reino más poblado
+  --select-boat         selecciona un barco (una nave, si hay alguna)
   --screenshot RUTA     guarda una captura y sale (tras --frames N)";
 
 #[macroquad::main(window_conf)]

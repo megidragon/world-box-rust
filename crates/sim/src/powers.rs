@@ -4,6 +4,7 @@ use crate::civ;
 use crate::ecology;
 use crate::events::Event;
 use crate::genetics;
+use crate::sea;
 use crate::rng::hash2;
 use crate::species::{self, Kind, SpeciesId};
 use crate::terrain::*;
@@ -260,6 +261,7 @@ pub fn strike(w: &mut World, x: i32, y: i32, reach: f32, damage: i32) {
     let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
     w.push_event(Event::Lightning { x: fx, y: fy });
     damage_units(w, fx, fy, reach, damage);
+    sea::sink_near(w, fx, fy, reach.min(1.5));
     for_circle(w, x, y, 1, |w, xx, yy, _| {
         let i = w.grid.idx(xx, yy);
         ecology::ignite(&mut w.grid, &mut w.fires, i);
@@ -296,6 +298,7 @@ fn meteor(w: &mut World, cx: i32, cy: i32, r: i32) {
         }
     });
     damage_units(w, fx, fy, r as f32 + 1.5, 150);
+    sea::sink_near(w, fx, fy, r as f32 + 1.0);
 }
 
 fn rain(w: &mut World, cx: i32, cy: i32, r: i32) {

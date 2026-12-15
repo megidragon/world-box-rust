@@ -51,14 +51,25 @@ fuente e interfaz son propios.
   ciudades, declaran guerras a sus vecinos, asedian y conquistan ciudades y
   firman la paz. Los imperios demasiado grandes sufren rebeliones. Cuando hay
   un incendio en su territorio, los habitantes acuden a apagarlo.
+- **Puertos y barcos**: las ciudades costeras levantan un puerto en la orilla
+  de un mar abierto (los lagos no cuentan).
+  - *Barcas de pesca*: salen a faenar mar adentro, mejor en aguas profundas,
+    y vuelven con comida.
+  - *Colonias en otras islas*: cuando una ciudad no tiene sitio en su isla,
+    fleta una nave para llevar colonos a otra.
+  - *Invasiones*: los reinos en guerra con enemigos que no pueden alcanzar a
+    pie embarcan a sus guerreros, desembarcan cerca de la ciudad enemiga y la
+    asedian. Si la conquistan, se quedan como guarnición.
+  - *Naufragios*: los rayos y los meteoritos hunden los barcos, con su pasaje,
+    y los que quedan varados en tierra se pierden.
 - **Eras**: cada 25 a 45 años el mundo entra en una nueva era que cambia el
   crecimiento, el fuego, la natalidad, el hambre, la guerra y los desastres:
   Calma, Bonanza, Sequía, Tormentas, Escarcha, Ígnea y Discordia.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
   meteoritos, terremotos, incendios forestales y erupciones volcánicas, más o
   menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 21 interruptores para permitir o prohibir
-  asentamientos, colonias, guerras, rebeliones, natalidad, envejecimiento,
+- **Leyes del mundo**: 22 interruptores para permitir o prohibir
+  asentamientos, colonias, navegación, guerras, rebeliones, natalidad, envejecimiento,
   hambre, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, cada tipo de desastre, el ciclo de eras,
   las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -78,7 +89,8 @@ fuente e interfaz son propios.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
   - *Inspector*: de criaturas (con linaje, generación, rasgos y genes
-    recesivos que portan) y de ciudades.
+    recesivos que portan), de ciudades (con su puerto) y de barcos (con
+    su rumbo y su pasaje).
   - *Árbol de linajes* de cada especie.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -128,7 +140,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `Tab` | Siguiente categoría de poderes |
 | `K` | Mostrar u ocultar fronteras |
 | `R` | Lista de reinos |
-| `F` | Seguir a la criatura seleccionada |
+| `F` | Seguir a la criatura o el barco seleccionados |
 | `N` | Nuevo mundo |
 | `Esc` | Herramienta de inspección / cerrar paneles |
 | `H` / `F1` | Ayuda |
@@ -156,6 +168,9 @@ crates/
 - `laws`, `era` y `disasters`: leyes del mundo, eras y desastres espontáneos.
 - `traits` y `genetics`: catálogo de rasgos, herencia mendeliana, mutaciones,
   carácter aprendido y árbol de linajes con especiación.
+- `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
+  mar. Usan el mismo A* que los caminantes, pero sobre agua, y las masas de
+  agua se etiquetan para distinguir mares de lagos.
 - `save`: formato de partida versionado (serde + postcard) con una cabecera
   ligera que permite listar ranuras sin cargar el mundo entero.
 
@@ -163,7 +178,8 @@ Un tick equivale a un día; un año son 360 ticks.
 
 Las partidas se guardan en `~/.local/share/orbis/saves/` (o `$XDG_DATA_HOME`,
 y su equivalente en macOS y Windows). El formato lleva versión: las partidas
-guardadas antes de la genética (formato 1) no se pueden cargar.
+de versiones anteriores del formato (antes de los barcos, formato 3) no se
+pueden cargar.
 
 **`orbis`** genera todo su arte al arrancar a partir de sprites definidos como
 texto, empaquetados en un único atlas:
@@ -181,7 +197,8 @@ texto, empaquetados en un único atlas:
 cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
-# CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva
+# CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
+# NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 # GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
 # TRAIT=Albino dice dónde hay criaturas con ese rasgo
@@ -192,8 +209,7 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 - Sonido y música.
 - Ciclo de día y noche y estaciones.
-- Barcos, pesca en alta mar y migración entre islas.
-- Más edificios (murallas, torres, puertos, templos) y progreso por eras.
+- Más edificios (murallas, torres, templos) y progreso por eras.
 - Familias, clanes y cultura.
 - Más criaturas, monstruos, plagas y enfermedades.
 - Diplomacia más rica: alianzas, vasallaje y tributos.

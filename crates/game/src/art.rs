@@ -68,6 +68,11 @@ pub struct Art {
     pub ghost: Spr,
     pub crown: Spr,
     pub carry: [Spr; 3],
+    pub port: Spr,
+    pub port_mask: Option<Spr>,
+    pub boat: Spr,
+    pub ship: Spr,
+    pub ship_mask: Option<Spr>,
     pub icons: Icons,
     pub glyphs: HashMap<char, (Spr, u8)>,
 }
@@ -220,6 +225,16 @@ const HALL_PALS: [Pal; 4] = [
 ];
 const SCAFFOLD: Rows = &["p......p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp"];
 const SCAFFOLD_PAL: Pal = &[('p', 0x8a5a30), ('P', 0xc0904a)];
+
+// ------------------------------------------------------------ the sea
+
+/// A pier with a shed and the realm's pennant.
+const PORT: Rows = &["......TT", "......pT", "..rr..p.", ".rRRr.p.", "rRRRRrp.", ".WdWW.p.", ".WdWW.p.", "uuuuuuuu", "U.U..U.U"];
+const PORT_PAL: Pal = &[('r', 0x6a7a8a), ('R', 0x4a5a6a), ('W', 0xd8c8a0), ('d', 0x3a2416), ('p', 0x6a4426), ('u', 0x9a6a3a), ('U', 0x5a3820)];
+const BOAT: Rows = &["...p...", "...ps..", "...pss.", "uuuuuuu", ".UUUUU."];
+/// Transport ship: the sail flies the realm's colour.
+const SHIP: Rows = &[".....p.....", "...TTTTT...", "...TTTTT...", "...TTTTT...", ".....p.....", "uuuuuuuuuuu", ".uUUUUUUUu.", "..UUUUUUU.."];
+const BOAT_PAL: Pal = &[('p', 0x5a3820), ('s', 0xeee8da), ('u', 0x9a6a3a), ('U', 0x5a3820)];
 
 // ------------------------------------------------------------ effects & bits
 
@@ -675,6 +690,11 @@ impl Art {
         let ghost = b.ascii(GHOST, GHOST_PAL);
         let crown = b.outlined(CROWN, CROWN_PAL);
         let carry = [b.ascii(CARRY[0], CARRY_PAL), b.ascii(CARRY[1], CARRY_PAL), b.ascii(CARRY[2], CARRY_PAL)];
+        let port = b.outlined(PORT, PORT_PAL);
+        let port_mask = b.mask_ex(PORT, true);
+        let boat = b.outlined(BOAT, BOAT_PAL);
+        let ship = b.outlined(SHIP, BOAT_PAL);
+        let ship_mask = b.mask_ex(SHIP, true);
 
         let icons = Icons {
             raise: b.ascii(I_RAISE, ICON_PAL),
@@ -729,6 +749,11 @@ impl Art {
             ghost,
             crown,
             carry,
+            port,
+            port_mask,
+            boat,
+            ship,
+            ship_mask,
             icons,
             glyphs,
         }

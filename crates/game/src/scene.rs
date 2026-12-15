@@ -5,6 +5,7 @@ use macroquad::prelude::*;
 use orbis_sim::World;
 use orbis_sim::civ::{Building, BuildingKind};
 use orbis_sim::rng::hash2;
+use orbis_sim::sea::{Boat, BoatKind};
 use orbis_sim::species::{self, Kind};
 use orbis_sim::terrain::Flora;
 use orbis_sim::traits::Trait;
@@ -23,12 +24,14 @@ pub struct SceneCtx<'a> {
     pub time: f64,
     pub selected_unit: Option<UnitId>,
     pub selected_city: Option<u32>,
+    pub selected_boat: Option<u32>,
 }
 
 #[derive(Default)]
 pub struct Scene {
     unit_rows: Vec<Vec<u32>>,
     building_rows: Vec<Vec<u32>>,
+    boat_rows: Vec<Vec<u32>>,
 }
 
 #[inline]
@@ -53,13 +56,13 @@ impl Scene {
             return;
         }
         let rows = (y1 - y0 + 1) as usize;
-        for v in [&mut self.unit_rows, &mut self.building_rows] {
+        for v in [&mut self.unit_rows, &mut self.building_rows, &mut self.boat_rows] {
             if v.len() < rows {
                 v.resize_with(rows, Vec::new);
             }
             v.iter_mut().for_each(Vec::clear);
         }
-        for u in ctx.world.units.iter() {
+        for u in ctx.world.units.iter().filter(|u| !u.aboard()) {
             let (ux, uy) = unit_pos(u, ctx.alpha);
             let (tx, ty) = (ux.floor() as i32, uy.floor() as i32);
             if tx >= x0 - 1 && tx <= x1 + 1 && ty >= y0 && ty <= y1 {
@@ -70,6 +73,13 @@ impl Scene {
             let by = b.y + b.h - 1;
             if by >= y0 && by <= y1 && b.x + b.w >= x0 && b.x <= x1 {
                 self.building_rows[(by - y0) as usize].push(b.id);
+            }
+        }
+        for b in ctx.world.boats.iter().flatten() {
+            let (bx, by) = boat_pos(b, ctx.alpha);
+            let (tx, ty) = (bx.floor() as i32, by.floor() as i32);
+            if tx >= x0 - 2 && tx <= x1 + 2 && ty >= y0 && ty <= y1 {
+                self.boat_rows[(ty - y0) as usize].push(b.id);
             }
         }
         let s = ctx.cam.tile_px / 4.0;
@@ -89,6 +99,11 @@ impl Scene {
             for &bid in &self.building_rows[row] {
                 if let Some(b) = ctx.world.building(bid) {
                     draw_building(ctx, b, s);
+                }
+            }
+            for &id in &self.boat_rows[row] {
+                if let Some(b) = ctx.world.boats.get(id as usize).and_then(|b| b.as_ref()) {
+                    draw_boat(ctx, b, s);
                 }
             }
             row_units.clear();
@@ -148,7 +163,8 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
             (art.halls[sp][lvl], art.hall_masks[sp][lvl])
         }
         BuildingKind::House if b.done() => (art.houses[sp], None),
-        BuildingKind::House => (art.scaffold, None),
+        BuildingKind::Port if b.done() => (art.port, art.port_mask),
+        BuildingKind::House | BuildingKind::Port => (art.scaffold, None),
     };
     let (sw, sh) = art.size(spr);
     let (fx, fy) = ctx.cam.world_to_screen(b.x as f32, (b.y + b.h) as f32);
@@ -168,6 +184,54 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
     if Some(b.city) == ctx.selected_city && b.kind == BuildingKind::Hall {
         let pulse = 0.5 + 0.5 * (ctx.time * 4.0).sin() as f32;
         draw_rectangle_lines(sx - s, sy - s, (sw + 2.0) * s, (sh + 2.0) * s, s.max(1.0), col_a(ui::ACCENT, 0.4 + 0.6 * pulse));
+    }
+}
+
+#[inline]
+fn boat_pos(b: &Boat, alpha: f32) -> (f32, f32) {
+    (b.px + (b.x - b.px) * alpha, b.py + (b.y - b.py) * alpha)
+}
+
+fn draw_boat(ctx: &SceneCtx, b: &Boat, s: f32) {
+    let art = ctx.art;
+    let (spr, mask) = match b.kind {
+        BoatKind::Fishing => (art.boat, None),
+        BoatKind::Transport => (art.ship, art.ship_mask),
+    };
+    let (x, y) = boat_pos(b, ctx.alpha);
+    let (bx, by) = ctx.cam.world_to_screen(x, y);
+    let (w, h) = art.size(spr);
+    // boats ride the swell
+    let bob = if (ctx.time * 2.0 + b.id as f64 * 0.7).sin() > 0.3 { s } else { 0.0 };
+    let sx = (bx - (w / 2.0).floor() * s).round();
+    let sy = (by - (h - 3.0) * s + bob).round();
+    let flip = b.facing_left;
+    if Some(b.id) == ctx.selected_boat {
+        let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;
+        draw_ellipse_lines(bx, by + 2.0 * s, (w * 0.5 + 1.5) * s, 2.0 * s, 0.0, s.max(1.0), col_a(ui::ACCENT, 0.5 + 0.5 * pulse));
+    }
+    art.draw(spr, sx, sy, s, flip, WHITE);
+    if let Some(m) = mask {
+        art.draw(m, sx, sy, s, flip, team_color(ctx.world, Some(b.kingdom)));
+    }
+    let water = sy + (h - 2.0) * s;
+    if b.moving {
+        // a wake of foam behind the stern
+        let back = if flip { sx + w * s } else { sx - s };
+        let dir = if flip { 1.0 } else { -1.0 };
+        let phase = ((ctx.time * 8.0) as u32).wrapping_add(b.id) % 2;
+        draw_rectangle(back, water - phase as f32 * s, s, s, col_a(0xffffff, 0.75));
+        draw_rectangle(back + dir * 2.0 * s, water + s, s, s, col_a(0xffffff, 0.45));
+    } else if b.fishing() {
+        // the net's floats bobbing beside the hull
+        let side = if flip { sx - 2.0 * s } else { sx + (w + 1.0) * s };
+        let dir = if flip { -1.0 } else { 1.0 };
+        let phase = ((ctx.time * 3.0) as u32).wrapping_add(b.id) % 3;
+        for k in 0..3u32 {
+            if (k + phase) % 3 != 0 {
+                draw_rectangle(side + dir * k as f32 * 2.0 * s, water + s, s, s, col(0xf0d070));
+            }
+        }
     }
 }
 
@@ -254,7 +318,17 @@ fn draw_far(ctx: &SceneCtx) {
         draw_rectangle(sx, sy, b.w as f32 * tp, b.h as f32 * tp, kc);
     }
     let dot = (tp * 0.75).max(1.0);
-    for u in ctx.world.units.iter() {
+    for b in ctx.world.boats.iter().flatten() {
+        let (bx, by) = boat_pos(b, ctx.alpha);
+        if (bx as i32) < x0 || (bx as i32) > x1 || (by as i32) < y0 || (by as i32) > y1 {
+            continue;
+        }
+        let (sx, sy) = cam.world_to_screen(bx, by);
+        let d = dot + 1.0;
+        draw_rectangle((sx - d / 2.0).round() - 1.0, (sy - d / 2.0).round() - 1.0, d + 2.0, d + 2.0, col(0xeee8da));
+        draw_rectangle((sx - d / 2.0).round(), (sy - d / 2.0).round(), d, d, team_color(ctx.world, Some(b.kingdom)));
+    }
+    for u in ctx.world.units.iter().filter(|u| !u.aboard()) {
         let (ux, uy) = unit_pos(u, ctx.alpha);
         if (ux as i32) < x0 || (ux as i32) > x1 || (uy as i32) < y0 || (uy as i32) > y1 {
             continue;

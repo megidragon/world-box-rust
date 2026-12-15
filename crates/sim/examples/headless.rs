@@ -6,7 +6,9 @@ use std::time::Instant;
 
 use orbis_sim::species::{self, Kind};
 use orbis_sim::traits::{self, Trait};
-use orbis_sim::{GenParams, TICKS_PER_YEAR, World};
+use orbis_sim::civ::BuildingKind;
+use orbis_sim::sea::BoatKind;
+use orbis_sim::{GenParams, MapShape, TICKS_PER_YEAR, World};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -14,9 +16,17 @@ fn main() {
     let seed: u64 = args.next().and_then(|s| s.parse().ok()).unwrap_or(7);
     let t0 = Instant::now();
     let civilizations = std::env::var("NOCIV").is_err();
-    let mut w = World::new(&GenParams { seed, civilizations, ..Default::default() });
+    let shape = match std::env::var("SHAPE").as_deref() {
+        Ok("archipelago") => MapShape::Archipelago,
+        Ok("pangea") => MapShape::Pangea,
+        _ => MapShape::Continents,
+    };
+    let mut w = World::new(&GenParams { seed, civilizations, shape, ..Default::default() });
     if std::env::var("NODISASTERS").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Disasters, false);
+    }
+    if std::env::var("NOSEA").is_ok() {
+        w.laws.set(orbis_sim::laws::Law::Seafaring, false);
     }
     println!("generated {}x{} world in {:?}, {} creatures", w.grid.w, w.grid.h, t0.elapsed(), w.units.len());
     let mut last_log = 0;
@@ -43,8 +53,11 @@ fn main() {
             if std::env::var("CITIES").is_ok() && year % 10 == 0 {
                 print_cities(&w);
             }
+            let ports = w.buildings.iter().flatten().filter(|b| b.kind == BuildingKind::Port && b.done()).count();
+            let boats = w.boats.iter().flatten().filter(|b| b.kind == BoatKind::Fishing).count();
+            let ships = w.boats.iter().flatten().filter(|b| b.kind == BoatKind::Transport).count();
             println!(
-                "year {year:>4}: units {:>5} | {} | cities {sapient_cities} (max pop {biggest}, food {food}) | realms {kingdoms} | wars {} | fires {} | {:.3} ms/tick",
+                "year {year:>4}: units {:>5} | {} | cities {sapient_cities} (max pop {biggest}, food {food}) | realms {kingdoms} | wars {} | ports {ports} boats {boats} ships {ships} | fires {} | {:.3} ms/tick",
                 w.units.len(),
                 per_species.join(" "),
                 w.wars.len(),
