@@ -119,7 +119,7 @@ fn equip(w: &mut World, cid: u32) {
             Some((3, u.armour, 0, 0, 3))
         } else if u.armour < 2 && ore >= 4 {
             Some((u.weapon, 2, 0, 0, 4))
-        } else if u.weapon < 2 && stone >= 25 {
+        } else if u.weapon < 2 && stone >= 25 && wood >= 10 {
             Some((2, u.armour, 1, 3, 0))
         } else if u.weapon < 1 && wood >= 30 {
             Some((1, u.armour, 3, 0, 0))
@@ -276,6 +276,25 @@ mod tests {
         let u = w.units.get(id).unwrap();
         assert_eq!(mitigate(&w, u, 20), 9, "mail and stone walls");
         assert!(siege_step(2) < siege_step(0));
+    }
+
+    #[test]
+    fn arming_never_overdraws_the_stores() {
+        let (mut w, a, _) = frontier();
+        let ka = w.city(a).unwrap().kingdom;
+        for _ in 0..6 {
+            let id = w.spawn_unit(species::HUMAN, 25, 33, 30.0).unwrap();
+            let u = w.units.get_mut(id).unwrap();
+            (u.city, u.kingdom, u.job) = (Some(a), Some(ka), Job::Warrior);
+        }
+        civ::census(&mut w);
+        let c = w.city_mut(a).unwrap();
+        (c.wood, c.stone, c.ore) = (0, 100, 0);
+        for _ in 0..5 {
+            equip(&mut w, a);
+        }
+        let c = w.city(a).unwrap();
+        assert!(c.wood >= 0 && c.stone >= 0 && c.ore >= 0, "{} {} {}", c.wood, c.stone, c.ore);
     }
 
     #[test]
