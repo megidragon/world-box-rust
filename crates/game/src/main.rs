@@ -42,7 +42,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --ui-scale N          escala de la interfaz
   --apply PODER:X,Y[:R] aplica un poder al empezar (fire, meteor, lava, human, bless, mutate...)
   --era NOMBRE          empieza en una era (calma, bonanza, sequia, tormentas, escarcha, ignea, discordia)
-  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption)
+  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts)
   --load N              carga la partida de la ranura N
   --quicksave           guarda en la ranura 1 al empezar
   --laws / --saves      abre el diálogo de leyes o el de partidas

@@ -18,10 +18,11 @@ pub enum Disaster {
     Quake,
     Wildfire,
     Eruption,
+    Locusts,
 }
 
 /// In the order of `EraDef::weights`.
-pub const ALL: [Disaster; 5] = [Disaster::Storm, Disaster::Meteors, Disaster::Quake, Disaster::Wildfire, Disaster::Eruption];
+pub const ALL: [Disaster; 6] = [Disaster::Storm, Disaster::Meteors, Disaster::Quake, Disaster::Wildfire, Disaster::Eruption, Disaster::Locusts];
 
 impl Disaster {
     pub fn law(self) -> Law {
@@ -31,6 +32,7 @@ impl Disaster {
             Disaster::Quake => Law::Quakes,
             Disaster::Wildfire => Law::Wildfires,
             Disaster::Eruption => Law::Eruptions,
+            Disaster::Locusts => Law::Locusts,
         }
     }
 
@@ -41,6 +43,7 @@ impl Disaster {
             Disaster::Quake => "Terremoto",
             Disaster::Wildfire => "Incendio forestal",
             Disaster::Eruption => "Erupción volcánica",
+            Disaster::Locusts => "Plaga de langosta",
         }
     }
 }
@@ -124,6 +127,14 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
             }
             announce(w, kind, x, y);
         }
+        Disaster::Locusts => {
+            // swarms come down where the fields are
+            let fields = |w: &World, i: usize| w.grid.flora[i] == Flora::Crop || (w.grid.flora[i] == Flora::Grass && w.grid.flora_stage[i] >= 2);
+            let Some((x, y)) = target(w, fields) else { return false };
+            let left = w.rng.range(20, 34) as u32;
+            w.ongoing.push(Ongoing { kind, x, y, radius: 3, left, next: tick, every: 10 });
+            announce(w, kind, x, y);
+        }
         Disaster::Eruption => {
             let vent = |w: &World, i: usize| {
                 matches!(w.grid.terrain_i(i), Terrain::Mountain | Terrain::Peak) && {
@@ -168,6 +179,10 @@ fn run_ongoing(w: &mut World) {
                 powers::apply(w, Power::Meteor, x, y, r);
             }
             Disaster::Eruption => erupt(w, o.x, o.y),
+            Disaster::Locusts => {
+                let (nx, ny) = swarm(w, o.x, o.y, o.radius);
+                (w.ongoing[k].x, w.ongoing[k].y) = (nx, ny);
+            }
             Disaster::Quake | Disaster::Wildfire => {}
         }
         let o = &mut w.ongoing[k];
@@ -179,6 +194,45 @@ fn run_ongoing(w: &mut World) {
             k += 1;
         }
     }
+}
+
+/// One pulse of a locust swarm: it strips the plants under it and drifts
+/// on, drawn to the nearest crops. Returns where it is now.
+fn swarm(w: &mut World, x: i32, y: i32, r: i32) -> (i32, i32) {
+    for yy in y - r..=y + r {
+        for xx in x - r..=x + r {
+            if !w.grid.in_bounds(xx, yy) || (xx - x).pow(2) + (yy - y).pow(2) > r * r {
+                continue;
+            }
+            let i = w.grid.idx(xx, yy);
+            let g = &mut w.grid;
+            match g.flora[i] {
+                Flora::Crop => {
+                    g.flora[i] = Flora::None;
+                    g.flora_stage[i] = 0;
+                }
+                Flora::Grass | Flora::Bush => g.flora_stage[i] = 0,
+                _ => continue,
+            }
+            g.mark_dirty(xx, yy);
+        }
+    }
+    w.push_event(Event::Swarm { x: x as f32 + 0.5, y: y as f32 + 0.5 });
+    // drift: towards fields in sight, or with the wind
+    let mut best: Option<((i32, i32), i32)> = None;
+    for _ in 0..12 {
+        let (dx, dy) = (w.rng.range(-8, 9), w.rng.range(-8, 9));
+        let (tx, ty) = (x + dx, y + dy);
+        if w.grid.in_bounds(tx, ty) && w.grid.flora[w.grid.idx(tx, ty)] == Flora::Crop {
+            let d = dx * dx + dy * dy;
+            if best.is_none_or(|b| d < b.1) {
+                best = Some(((tx, ty), d));
+            }
+        }
+    }
+    let (tx, ty) = best.map_or((x + w.rng.range(-3, 4), y + w.rng.range(-3, 4)), |b| b.0);
+    let step = |a: i32, b: i32| a + (b - a).clamp(-2, 2);
+    ((step(x, tx)).clamp(0, w.grid.w - 1), (step(y, ty)).clamp(0, w.grid.h - 1))
 }
 
 /// One pulse of a volcano: lava wells up on the slopes next to the vent.

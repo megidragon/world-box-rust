@@ -29,9 +29,10 @@ pub enum Law {
     Seafaring,
     Faith,
     Diseases,
+    Locusts,
 }
 
-pub const LAW_COUNT: usize = 24;
+pub const LAW_COUNT: usize = 25;
 
 pub struct LawInfo {
     pub law: Law,
@@ -113,6 +114,7 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "En las ciudades abarrotadas brotan epidemias que se contagian por cercanía. Tus poderes siempre funcionan.",
         true,
     ),
+    law(Law::Locusts, "Desastres", "Plagas de langosta", "Enjambres que devoran cosechas y pastos a su paso.", true),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

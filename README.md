@@ -106,9 +106,10 @@ fuente e interfaz son propios.
   crecimiento, el fuego, la natalidad, el hambre, la guerra y los desastres:
   Calma, Bonanza, Sequía, Tormentas, Escarcha, Ígnea y Discordia.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
-  meteoritos, terremotos, incendios forestales y erupciones volcánicas, más o
-  menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 24 interruptores para permitir o prohibir
+  meteoritos, terremotos, incendios forestales, erupciones volcánicas y plagas
+  de langosta que devoran cosechas y pastos a su paso. Son más o menos
+  frecuentes según la era (con 10 años de gracia al principio).
+- **Leyes del mundo**: 25 interruptores para permitir o prohibir
   asentamientos, colonias, navegación, religiones, guerras, rebeliones, natalidad, envejecimiento,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, cada tipo de desastre, el ciclo de eras,
@@ -158,7 +159,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--load N` | Carga la partida de la ranura N |
 | `--lineages` | Abre el árbol de linajes |
 | `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
-| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`) |
+| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
 

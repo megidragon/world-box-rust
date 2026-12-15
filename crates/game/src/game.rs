@@ -187,6 +187,7 @@ fn disaster_by_name(n: &str) -> Option<Disaster> {
         "quake" => Disaster::Quake,
         "wildfire" => Disaster::Wildfire,
         "eruption" => Disaster::Eruption,
+        "locusts" => Disaster::Locusts,
         _ => return None,
     })
 }

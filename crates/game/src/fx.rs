@@ -213,6 +213,19 @@ impl Fx {
                 }
                 self.spawn(x, y, 1.2, 0.1, 1.0, 1.2, 1.0, 0xffffff, 0.0);
             }
+            Event::Swarm { x, y } => {
+                // a buzzing cloud: dark specks darting about for a moment
+                for _ in 0..90 {
+                    let (dx, dy) = (self.rng.range_f32(-3.5, 3.5), self.rng.range_f32(-3.5, 3.5));
+                    if dx * dx + dy * dy > 12.0 {
+                        continue;
+                    }
+                    let c = if self.rng.chance(0.3) { 0x6a5a1a } else { 0x1a160e };
+                    let z = 0.8 + self.rng.f32() * 1.5;
+                    let size = if self.rng.chance(0.25) { 2.0 } else { 1.0 };
+                    self.spawn(x + dx, y + dy, z, 2.2, 0.6, 1.0, size, c, 0.0);
+                }
+            }
             Event::Arrow { x0, y0, x1, y1 } => {
                 if self.arrows.len() < 400 {
                     self.arrows.push(Arrow { from: (x0, y0), to: (x1, y1), life: ARROW_TIME });
