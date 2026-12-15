@@ -154,6 +154,11 @@ pub struct Unit {
     /// House (clan) it was born into; `society::NO_CLAN` for animals.
     pub clan: u32,
     pub children: u16,
+    /// Disease it suffers (id + 1; 0 = healthy) and ticks left of it.
+    pub illness: u32,
+    pub illness_left: u16,
+    /// Diseases it has overcome, one bit per disease id modulo 64.
+    pub immune: u64,
     /// Stat multipliers of `traits`, cached.
     #[serde(skip)]
     pub mods: Mods,
@@ -200,6 +205,9 @@ impl Unit {
             armour: 0,
             clan: crate::society::NO_CLAN,
             children: 0,
+            illness: 0,
+            illness_left: 0,
+            immune: 0,
             mods: Mods::ONE,
         }
     }

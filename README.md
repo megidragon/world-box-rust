@@ -62,6 +62,12 @@ fuente e interfaz son propios.
   - *Fe de Estado*: la religión de la capital es la del reino. Los reinos de
     la misma fe pelean menos, y los de guerra santa atacan a los infieles.
     Las ciudades de otra fe se rebelan más, salvo si el reino es tolerante.
+- **Epidemias**: en las ciudades grandes y abarrotadas brotan enfermedades con
+  nombre propio («la tos negra», «el mal del pantano»), cada una con su
+  contagio, letalidad y duración. Se transmiten por cercanía: en las calles, a
+  bordo de los barcos y con los ejércitos. Los enfermos van más despacio y
+  guardan cama, algunos mueren, y quienes sanan quedan inmunes. La crónica
+  anota cada brote y su balance.
 - **Linajes**: cuando la mayoría de una población aislada (una ciudad, o los
   animales de una isla) llega a compartir un rasgo que su linaje no tenía, o
   pierde uno que tenía, se separa en un linaje nuevo con nombre propio: «Conejos
@@ -102,9 +108,9 @@ fuente e interfaz son propios.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
   meteoritos, terremotos, incendios forestales y erupciones volcánicas, más o
   menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 23 interruptores para permitir o prohibir
+- **Leyes del mundo**: 24 interruptores para permitir o prohibir
   asentamientos, colonias, navegación, religiones, guerras, rebeliones, natalidad, envejecimiento,
-  hambre, cría animal, depredadores, crecimiento vegetal, avance de los
+  hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, cada tipo de desastre, el ciclo de eras,
   las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
   jugador.
@@ -116,8 +122,8 @@ fuente e interfaz son propios.
     montaña o cumbre, y lava.
   - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
   - *Criaturas*: generar cualquiera de las 8 especies.
-  - *Vida*: bendición, maldición y mutación (reescribe un gen, que heredarán
-    las crías).
+  - *Vida*: bendición, maldición, mutación (reescribe un gen, que heredarán
+    las crías), peste (desata una enfermedad nueva) y sanación.
   - *Catástrofes*: fuego, rayo, meteorito y terremoto.
   - *Reinos*: sembrar discordia o imponer la paz.
 - **Interfaz**:
@@ -205,6 +211,7 @@ crates/
 - `defense`: torres de vigía, murallas y armas de los guerreros.
 - `society`: casas, dinastías, culturas y sus costumbres.
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
+- `health`: enfermedades, contagio, letalidad e inmunidad.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
   mar. Usan el mismo A* que los caminantes, pero sobre agua, y las masas de
   agua se etiquetan para distinguir mares de lagos.
@@ -247,7 +254,7 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 - Sonido y música.
 - Ciclo de día y noche y estaciones.
 - Más edificios (templos, mercados, graneros) y progreso por eras.
-- Más criaturas, monstruos, plagas y enfermedades.
+- Más criaturas y monstruos.
 - Diplomacia más rica: alianzas, vasallaje y tributos.
 - Minimapa, estadísticas e historial con gráficas.
 - Versión web (WASM), que macroquad ya soporta.

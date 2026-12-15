@@ -4,6 +4,7 @@ use crate::civ;
 use crate::ecology;
 use crate::events::Event;
 use crate::genetics;
+use crate::health;
 use crate::sea;
 use crate::rng::hash2;
 use crate::species::{self, Kind, SpeciesId};
@@ -32,6 +33,10 @@ pub enum Power {
     Curse,
     /// Rewrites one gene for good: the trait shows and is inherited.
     Mutate,
+    /// Unleashes a new disease among the people touched.
+    Plague,
+    /// Cures and heals, leaving the cured immune.
+    Heal,
 }
 
 impl Power {
@@ -126,6 +131,11 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
             u.add_trait(Trait::Cursed);
         }),
         Power::Mutate => touch(w, cx, cy, radius, 0x60e0c0, |rng, u| mutate(rng, u)),
+        Power::Plague => plague(w, cx, cy, radius),
+        Power::Heal => touch(w, cx, cy, radius, 0xf0f8e0, |_, u| {
+            health::cure(u);
+            u.hp = u.max_hp;
+        }),
     }
     w.remove_dead();
 }
@@ -142,6 +152,32 @@ fn touch(w: &mut World, cx: i32, cy: i32, r: i32, color: u32, mut f: impl FnMut(
         if events.len() < 6_000 {
             events.push(Event::Magic { x: u.x, y: u.y, color });
         }
+    }
+}
+
+/// A disease sent by the gods: it starts among the people in the brush.
+fn plague(w: &mut World, cx: i32, cy: i32, r: i32) {
+    let (x, y) = (cx as f32 + 0.5, cy as f32 + 0.5);
+    let reach = r as f32 + 0.5;
+    let hit: Vec<(u32, SpeciesId, f32, f32)> = w
+        .units
+        .iter()
+        .filter(|u| species::is_sapient(u.species) && u.dist2(x, y) <= reach * reach)
+        .map(|u| (u.id.idx, u.species, u.x, u.y))
+        .collect();
+    let Some(&(_, sp, _, _)) = hit.first() else { return };
+    let place = w.city_at(cx, cy).and_then(|c| w.city(c)).map_or("tierras salvajes".to_string(), |c| c.name.clone());
+    let d = health::new_disease(w, sp, &place);
+    let mut sick = 0;
+    for (idx, _, ux, uy) in hit {
+        if health::infect(w, idx, d) {
+            sick += 1;
+            w.push_event(Event::Magic { x: ux, y: uy, color: 0x80c060 });
+        }
+    }
+    if sick > 0 {
+        let called = w.diseases[d as usize].called();
+        w.log(crate::events::LogKind::Disaster, format!("Los dioses desatan {called} en {place}"), cx, cy);
     }
 }
 

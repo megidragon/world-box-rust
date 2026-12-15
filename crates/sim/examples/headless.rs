@@ -64,8 +64,9 @@ fn main() {
             let armed = fighters.iter().filter(|u| u.weapon > 0).count();
             let iron = fighters.iter().filter(|u| u.weapon == 3).count();
             let ore: i32 = w.living_cities().map(|c| c.ore).sum();
+            let sick = w.units.iter().filter(|u| u.illness > 0).count();
             println!(
-                "year {year:>4}: units {:>5} | {} | cities {sapient_cities} (max pop {biggest}, food {food}) | realms {kingdoms} | wars {} | ports {ports} boats {boats} ships {ships} | towers {towers} walls {}/{} armed {armed}/{} iron {iron} ore {ore} | fires {} | {:.3} ms/tick",
+                "year {year:>4}: units {:>5} | {} | cities {sapient_cities} (max pop {biggest}, food {food}) | realms {kingdoms} | wars {} | ports {ports} boats {boats} ships {ships} | towers {towers} walls {}/{} armed {armed}/{} iron {iron} ore {ore} | sick {sick} | fires {} | {:.3} ms/tick",
                 w.units.len(),
                 per_species.join(" "),
                 w.wars.len(),

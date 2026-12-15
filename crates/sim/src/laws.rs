@@ -28,9 +28,10 @@ pub enum Law {
     Evolution,
     Seafaring,
     Faith,
+    Diseases,
 }
 
-pub const LAW_COUNT: usize = 23;
+pub const LAW_COUNT: usize = 24;
 
 pub struct LawInfo {
     pub law: Law,
@@ -103,6 +104,13 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Civilización",
         "Religiones",
         "Surgen profetas que fundan religiones, y las religiones se extienden de ciudad en ciudad.",
+        true,
+    ),
+    law(
+        Law::Diseases,
+        "Criaturas",
+        "Enfermedades",
+        "En las ciudades abarrotadas brotan epidemias que se contagian por cercanía. Tus poderes siempre funcionan.",
         true,
     ),
 ];

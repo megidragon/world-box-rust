@@ -49,6 +49,8 @@ pub struct Icons {
     pub bless: Spr,
     pub curse: Spr,
     pub mutate: Spr,
+    pub plague: Spr,
+    pub heal: Spr,
 }
 
 pub struct Art {
@@ -545,6 +547,35 @@ const I_MUTATE: Rows = &[
     "..Q......q..",
 ];
 
+const I_PLAGUE: Rows = &[
+    "............",
+    "....eeee....",
+    "..eeeeeeee..",
+    ".eeDeeeeDee.",
+    "eeeeeDeeeeee",
+    "eeeeeeeeDeee",
+    ".eDeeeeeee..",
+    "..eeeeeDe...",
+    "....eee.....",
+    "...D...D....",
+    "..D.....D...",
+    "............",
+];
+const I_HEAL: Rows = &[
+    "........DD..",
+    "......DeeD..",
+    ".....DeeeD..",
+    "....DeleeD..",
+    "...DeleeD...",
+    "..DeleeD....",
+    "..DeeeD.....",
+    "..DeeD......",
+    "..DDD.......",
+    ".t..........",
+    "t...........",
+    "............",
+];
+
 // ------------------------------------------------------------ atlas builder
 
 const ATLAS: u16 = 512;
@@ -743,6 +774,8 @@ impl Art {
             bless: b.ascii(I_BLESS, ICON_PAL),
             curse: b.ascii(I_CURSE, ICON_PAL),
             mutate: b.ascii(I_MUTATE, ICON_PAL),
+            plague: b.ascii(I_PLAGUE, ICON_PAL),
+            heal: b.ascii(I_HEAL, ICON_PAL),
         };
 
         let mut glyphs = HashMap::new();

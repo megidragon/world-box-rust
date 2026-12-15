@@ -282,8 +282,12 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         (false, false) => (ua.child[frame], ua.child_masks[frame]),
         (false, true) => (ua.pale_child[frame], ua.child_masks[frame]),
     };
-    // melanic creatures are drawn darker; their clothes keep the realm colour
-    let tint = if u.has(Trait::Melanic) { Color::new(0.45, 0.42, 0.5, 1.0) } else { WHITE };
+    // melanic creatures are drawn darker (their clothes keep the realm colour);
+    // the sick look pale green
+    let mut tint = if u.has(Trait::Melanic) { Color::new(0.45, 0.42, 0.5, 1.0) } else { WHITE };
+    if u.illness > 0 {
+        (tint.r, tint.b) = (tint.r * 0.72, tint.b * 0.65);
+    }
     let (ux, uy) = unit_pos(u, ctx.alpha);
     let (bx, by) = ctx.cam.world_to_screen(ux, uy);
     let (w, h) = art.size(spr);
@@ -306,6 +310,9 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     } else {
         None
     };
+    if u.illness > 0 && ((ctx.time * 2.0) as u32).wrapping_add(u.id.idx) % 3 == 0 {
+        draw_rectangle(sx + (w / 2.0).floor() * s + s, sy - 2.0 * s, s, s, col(0x9ad060));
+    }
     if let Some(c) = glint {
         let phase = ((ctx.time * 3.0) as u32).wrapping_add(u.id.idx) % 4;
         if phase != 3 {

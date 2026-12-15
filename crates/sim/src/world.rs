@@ -13,6 +13,7 @@ use crate::era::{self, EraState};
 use crate::events::{Event, LogEntry, LogKind};
 use crate::genetics::{self, Heritage, Lineage};
 use crate::grid::{CHUNK, Grid, nearest_walkable};
+use crate::health::{self, Disease};
 use crate::laws::Laws;
 use crate::names;
 use crate::path::Pathfinder;
@@ -80,6 +81,7 @@ pub struct World {
     pub clans: Vec<Clan>,
     pub cultures: Vec<Culture>,
     pub religions: Vec<Religion>,
+    pub diseases: Vec<Disease>,
 }
 
 impl World {
@@ -121,6 +123,7 @@ impl World {
             clans: Vec::new(),
             cultures: Vec::new(),
             religions: Vec::new(),
+            diseases: Vec::new(),
         }
     }
 
@@ -166,6 +169,7 @@ impl World {
         genetics::update(self);
         society::update(self);
         religion::update(self);
+        health::update(self);
         era::update(self);
         disasters::update(self);
         self.remove_dead();

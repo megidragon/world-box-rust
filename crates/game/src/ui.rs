@@ -634,6 +634,9 @@ impl Game {
                     lines.push(Line::Pair("Oficio", u.job.name().to_string(), col(ui::TEXT)));
                 }
                 lines.push(Line::Pair("Hace", u.activity().to_string(), col(ui::TEXT)));
+                if let Some(d) = (u.illness > 0).then(|| w.diseases.get(u.illness as usize - 1)).flatten() {
+                    lines.push(Line::Pair("Enfermo de", d.name.clone(), col(0x9ad060)));
+                }
                 if let Some((res, n)) = u.carry {
                     let what = match res {
                         Resource::Food => "comida",
@@ -696,6 +699,12 @@ impl Game {
                 }
                 lines.push(Line::Gap);
                 lines.push(Line::Pair("Habitantes", format!("{} ({} adultos)", c.pop, c.adults), col(ui::TEXT)));
+                let sick = w.census.city_members.get(cid as usize).map_or(0, |m| {
+                    m.iter().filter(|&&i| w.units.get_idx(i).is_some_and(|u| u.city == Some(cid) && u.illness > 0)).count()
+                });
+                if sick > 0 {
+                    lines.push(Line::Pair("Enfermos", sick.to_string(), col(0x9ad060)));
+                }
                 if let Some(k) = w.cultures.get(c.culture as usize) {
                     lines.push(Line::Pair("Cultura", format!("de {}", k.name), col(0xb8a0e8)));
                     lines.push(Line::Chips(society::customs_of(k.customs).map(custom_chip).collect()));

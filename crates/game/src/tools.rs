@@ -38,7 +38,8 @@ impl Tool {
             Action::Power(p) if p.is_brush() => 0.05,
             Action::Power(Power::Spawn(_)) => 0.15,
             Action::Power(Power::Lightning | Power::Rain) => 0.3,
-            Action::Power(Power::Bless | Power::Curse | Power::Mutate) => 0.25,
+            Action::Power(Power::Bless | Power::Curse | Power::Mutate | Power::Heal) => 0.25,
+            Action::Power(Power::Plague) => 0.6,
             _ => 0.0,
         }
     }
@@ -118,6 +119,13 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Action::Power(Power::Mutate),
                     Icon::Sprite(i.mutate),
                 ),
+                tool(
+                    "Peste",
+                    "Desata una enfermedad nueva entre la gente tocada; se contagia por cercanía y puede matar.",
+                    Action::Power(Power::Plague),
+                    Icon::Sprite(i.plague),
+                ),
+                tool("Sanación", "Cura y sana a las criaturas tocadas, que quedan inmunes a su mal.", Action::Power(Power::Heal), Icon::Sprite(i.heal)),
             ],
         },
         Category {

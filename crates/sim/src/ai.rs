@@ -269,6 +269,12 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         wander_near(w, u, hx, hy + 2, 5);
         return;
     }
+    if u.illness > 0 && w.rng.chance(0.6) {
+        // too ill to work: rest at home
+        wander_near(w, u, hx, hy + 2, 3);
+        u.task = Task::Wait { until: w.tick + 40 };
+        return;
+    }
     // Starving with empty stores: look after yourself first.
     if u.hunger > u.eat_every() * 2 && food == 0 && (find_forage(w, u, None) || find_hunt(w, u, 10)) {
         return;
@@ -714,7 +720,8 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
         t if t.is_water() => 0.5,
         _ => 1.0,
     };
-    let speed = def.speed * u.mods.speed * mul * if u.is_adult() { 1.0 } else { 0.8 };
+    let sick = if u.illness > 0 { 0.7 } else { 1.0 };
+    let speed = def.speed * u.mods.speed * mul * sick * if u.is_adult() { 1.0 } else { 0.8 };
     if d <= speed {
         u.x = tx;
         u.y = ty;

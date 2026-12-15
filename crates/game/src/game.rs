@@ -231,6 +231,8 @@ fn action_by_name(n: &str) -> Option<Action> {
         "bless" => Power::Bless,
         "curse" => Power::Curse,
         "mutate" => Power::Mutate,
+        "plague" => Power::Plague,
+        "heal" => Power::Heal,
         _ => return None,
     };
     Some(Action::Power(p))
