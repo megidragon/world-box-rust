@@ -27,9 +27,10 @@ pub enum Law {
     Mutations,
     Evolution,
     Seafaring,
+    Faith,
 }
 
-pub const LAW_COUNT: usize = 22;
+pub const LAW_COUNT: usize = 23;
 
 pub struct LawInfo {
     pub law: Law,
@@ -95,6 +96,13 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Civilización",
         "Navegación",
         "Las ciudades costeras construyen puertos y barcos para pescar, colonizar otras islas e invadir por mar.",
+        true,
+    ),
+    law(
+        Law::Faith,
+        "Civilización",
+        "Religiones",
+        "Surgen profetas que fundan religiones, y las religiones se extienden de ciudad en ciudad.",
         true,
     ),
 ];

@@ -16,6 +16,7 @@ pub mod names;
 pub mod noise;
 pub mod path;
 pub mod powers;
+pub mod religion;
 pub mod rng;
 pub mod save;
 pub mod sea;

@@ -51,6 +51,17 @@ fuente e interfaz son propios.
     de ultramar pueden fundar culturas hijas. Las ciudades conquistadas se
     rebelan más mientras conservan su cultura y con los años adoptan la del
     reino. Los reinos de la misma cultura se declaran menos guerras.
+- **Religiones**:
+  - *Profetas*: en las ciudades sin fe surgen profetas que fundan religiones
+    con nombre y dogmas propios: guerra santa, concordia, fecundidad, cosecha,
+    proselitismo, obediencia y tolerancia.
+  - *Difusión*: las religiones se extienden entre ciudades cercanas, sobre
+    todo dentro del mismo reino y desde ciudades con templo. Los templos,
+    teñidos con el color de su fe, también resisten conversiones.
+  - *Cismas*: las religiones grandes pueden partirse y dar lugar a otras.
+  - *Fe de Estado*: la religión de la capital es la del reino. Los reinos de
+    la misma fe pelean menos, y los de guerra santa atacan a los infieles.
+    Las ciudades de otra fe se rebelan más, salvo si el reino es tolerante.
 - **Linajes**: cuando la mayoría de una población aislada (una ciudad, o los
   animales de una isla) llega a compartir un rasgo que su linaje no tenía, o
   pierde uno que tenía, se separa en un linaje nuevo con nombre propio: «Conejos
@@ -91,8 +102,8 @@ fuente e interfaz son propios.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
   meteoritos, terremotos, incendios forestales y erupciones volcánicas, más o
   menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 22 interruptores para permitir o prohibir
-  asentamientos, colonias, navegación, guerras, rebeliones, natalidad, envejecimiento,
+- **Leyes del mundo**: 23 interruptores para permitir o prohibir
+  asentamientos, colonias, navegación, religiones, guerras, rebeliones, natalidad, envejecimiento,
   hambre, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, cada tipo de desastre, el ciclo de eras,
   las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -112,8 +123,8 @@ fuente e interfaz son propios.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
   - *Inspector*: de criaturas (con linaje, casa, generación, rasgos, genes
-    recesivos que portan y armas), de ciudades (con su cultura, dinastía,
-    defensas y puerto) y de barcos (con su rumbo y su pasaje).
+    recesivos que portan y armas), de ciudades (con su cultura, religión,
+    dinastía, defensas y puerto) y de barcos (con su rumbo y su pasaje).
   - *Árbol de linajes* de cada especie.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -193,6 +204,7 @@ crates/
   carácter aprendido y árbol de linajes con especiación.
 - `defense`: torres de vigía, murallas y armas de los guerreros.
 - `society`: casas, dinastías, culturas y sus costumbres.
+- `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
   mar. Usan el mismo A* que los caminantes, pero sobre agua, y las masas de
   agua se etiquetan para distinguir mares de lagos.
@@ -223,7 +235,7 @@ cargo test --workspace
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
 # NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
-# SOCIETY=1 imprime dinastías, casas y culturas al final
+# SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 # GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
 # TRAIT=Albino dice dónde hay criaturas con ese rasgo
@@ -235,7 +247,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 - Sonido y música.
 - Ciclo de día y noche y estaciones.
 - Más edificios (templos, mercados, graneros) y progreso por eras.
-- Religiones, templos y profetas.
 - Más criaturas, monstruos, plagas y enfermedades.
 - Diplomacia más rica: alianzas, vasallaje y tributos.
 - Minimapa, estadísticas e historial con gráficas.

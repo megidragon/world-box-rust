@@ -11,6 +11,7 @@ use crate::genetics::Heritage;
 use crate::grid::{Grid, nearest_walkable, search_ring};
 use crate::laws::Law;
 use crate::path::{PathResult, line_path};
+use crate::religion::{self, Tenet};
 use crate::sea;
 use crate::society::{self, Custom};
 use crate::species::{self, Kind, SpeciesDef};
@@ -918,7 +919,9 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             give_food(u, n);
         }
         Work::Farm => {
-            let harvest = if u.city.is_some_and(|c| society::city_has(w, c, Custom::Farming)) { 13 } else { 10 };
+            let farming = u.city.is_some_and(|c| society::city_has(w, c, Custom::Farming));
+            let blessed = u.city.is_some_and(|c| religion::city_holds(w, c, Tenet::Harvest));
+            let harvest = 10 + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 };
             let g = &mut w.grid;
             match g.flora[i] {
                 Flora::Crop if g.flora_stage[i] >= 3 => {

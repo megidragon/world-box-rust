@@ -45,9 +45,10 @@ pub enum Trait {
     Survivor,
     Blessed,
     Cursed,
+    Prophet,
 }
 
-pub const TRAIT_COUNT: usize = 28;
+pub const TRAIT_COUNT: usize = 29;
 /// Traits `0..GENETIC` are carried by genes.
 pub const GENETIC: usize = 16;
 /// Bit mask of every hereditary trait.
@@ -291,6 +292,7 @@ pub const TRAITS: [TraitInfo; TRAIT_COUNT] = [
         Some(Blessed),
         m(0.75, 0.8, 1.0, 1.0, 0.7, 0.5),
     ),
+    trait_(Prophet, Group::Acquired, "Profeta", "Fundó una fe y la predicó a su pueblo.", Good, 0.0, None, NONE),
 ];
 
 impl Trait {

@@ -9,6 +9,7 @@ use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
 use orbis_sim::defense::{ARMOURS, WALLS, WEAPONS};
 use orbis_sim::sea::{self, Mission, Voyage};
+use orbis_sim::religion::{self, Tenet};
 use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
 use orbis_sim::traits::{self, Tone, Trait};
@@ -101,11 +102,14 @@ fn kind_color(k: LogKind) -> u32 {
         LogKind::Info => ui::BLUE,
         LogKind::Era => 0xc8a0f0,
         LogKind::Life => LIFE,
+        LogKind::Faith => FAITH,
     }
 }
 
 /// Colour of lineages and other matters of life.
 const LIFE: u32 = 0x6ad0b0;
+/// Colour of faiths in the chronicle and their dogmas.
+const FAITH: u32 = 0xf0d070;
 
 fn tone_color(t: Tone) -> u32 {
     match t {
@@ -137,6 +141,11 @@ fn trait_chip(t: Trait) -> Chip {
 fn custom_chip(c: Custom) -> Chip {
     let i = c.info();
     Chip { label: i.name, color: 0xb8a0e8, kind: "Costumbre", desc: i.desc }
+}
+
+fn tenet_chip(t: Tenet) -> Chip {
+    let i = t.info();
+    Chip { label: i.name, color: FAITH, kind: "Dogma", desc: i.desc }
 }
 
 /// Lays chips out in rows: (chip, x offset, row, width).
@@ -690,6 +699,10 @@ impl Game {
                 if let Some(k) = w.cultures.get(c.culture as usize) {
                     lines.push(Line::Pair("Cultura", format!("de {}", k.name), col(0xb8a0e8)));
                     lines.push(Line::Chips(society::customs_of(k.customs).map(custom_chip).collect()));
+                }
+                if let Some(r) = c.religion.and_then(|r| w.religions.get(r as usize)) {
+                    lines.push(Line::Pair("Religión", r.name.clone(), col(r.color)));
+                    lines.push(Line::Chips(religion::tenets_of(r.tenets).map(tenet_chip).collect()));
                 }
                 let mut kin: Vec<(u32, u32)> = Vec::new();
                 for &idx in w.census.city_members.get(cid as usize).map_or(&[][..], |m| &m[..]) {

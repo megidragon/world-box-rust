@@ -16,6 +16,8 @@ pub enum LogKind {
     Era,
     /// Lineages that arise or die out.
     Life,
+    /// Prophets, conversions and schisms.
+    Faith,
 }
 
 #[derive(Clone, Debug)]

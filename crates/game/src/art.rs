@@ -72,6 +72,9 @@ pub struct Art {
     pub tower_mask: Option<Spr>,
     /// Wall segments: [palisade, stone].
     pub walls: [Spr; 2],
+    /// Temple; its emblem is tinted with the faith's colour.
+    pub temple: Spr,
+    pub temple_mask: Option<Spr>,
     pub port: Spr,
     pub port_mask: Option<Spr>,
     pub boat: Spr,
@@ -259,6 +262,11 @@ const TOWER: Rows = &[
     "..TT..", "..pT..", "sSsSsS", "ssssss", ".sdss.", ".ssss.", ".sSss.", ".ssss.", ".ssds.", ".Ssss.", ".ssss.", "ssddss",
 ];
 const TOWER_PAL: Pal = &[('s', 0xa0a0ac), ('S', 0x64646e), ('d', 0x241e28), ('p', 0x6a4426)];
+/// Temple with the faith's emblem on its spire.
+const TEMPLE: Rows = &[
+    "...TT...", "..TTTT..", "...TT...", "..rRRr..", ".rRRRRr.", "rRRRRRRr", ".wcwwcw.", ".wcwwcw.", ".wcwdcw.", "wwwwwwww", "SSSSSSSS",
+];
+const TEMPLE_PAL: Pal = &[('r', 0x7a7a8a), ('R', 0x9a9aaa), ('w', 0xe0dccc), ('c', 0xb0aa98), ('d', 0x3a2a30), ('S', 0x8a8476)];
 const PALISADE: Rows = &["u.u.", "uuuu", "uUuU", "uUuU", "uUuU", "UUUU"];
 const STONE_WALL: Rows = &["s.s.", "ssss", "sSss", "ssss", "ssSs", "SSSS"];
 const WALL_PAL: Pal = &[('u', 0xb88a52), ('U', 0x6a4426), ('s', 0xd0d0d8), ('S', 0x6a6a76)];
@@ -709,6 +717,8 @@ impl Art {
         let tower = b.outlined(TOWER, TOWER_PAL);
         let tower_mask = b.mask_ex(TOWER, true);
         let walls = [b.ascii(PALISADE, WALL_PAL), b.ascii(STONE_WALL, WALL_PAL)];
+        let temple = b.outlined(TEMPLE, TEMPLE_PAL);
+        let temple_mask = b.mask_ex(TEMPLE, true);
         let port = b.outlined(PORT, PORT_PAL);
         let port_mask = b.mask_ex(PORT, true);
         let boat = b.outlined(BOAT, BOAT_PAL);
@@ -771,6 +781,8 @@ impl Art {
             tower,
             tower_mask,
             walls,
+            temple,
+            temple_mask,
             port,
             port_mask,
             boat,

@@ -8,6 +8,7 @@ use orbis_sim::species::{self, Kind};
 use orbis_sim::traits::{self, Trait};
 use orbis_sim::civ::BuildingKind;
 use orbis_sim::sea::BoatKind;
+use orbis_sim::religion;
 use orbis_sim::society;
 use orbis_sim::{GenParams, MapShape, TICKS_PER_YEAR, World};
 
@@ -120,6 +121,17 @@ fn print_society(w: &World) {
         })
         .collect();
     println!("cultures: {} | {}", living.len(), living.join("; "));
+    let faiths: Vec<String> = w
+        .religions
+        .iter()
+        .filter(|r| r.cities > 0)
+        .map(|r| {
+            let dogmas: Vec<&str> = religion::tenets_of(r.tenets).map(|t| t.info().name).collect();
+            format!("{} [{}] {} ciudades (de {})", r.name, dogmas.join("+"), r.cities, r.origin)
+        })
+        .collect();
+    let faithless = w.living_cities().filter(|c| c.religion.is_none()).count();
+    println!("faiths: {} ({} towns without one) | {}", faiths.len(), faithless, faiths.join("; "));
 }
 
 /// Lineage tree and how common each trait is in every species.

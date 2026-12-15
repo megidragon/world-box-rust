@@ -17,6 +17,7 @@ use crate::laws::Laws;
 use crate::names;
 use crate::path::Pathfinder;
 use crate::rng::Rng;
+use crate::religion::{self, Religion};
 use crate::sea::{self, Boat};
 use crate::society::{self, Clan, Culture, NO_CLAN};
 use crate::spatial::SpatialGrid;
@@ -78,6 +79,7 @@ pub struct World {
     /// Houses of the thinking peoples, by id.
     pub clans: Vec<Clan>,
     pub cultures: Vec<Culture>,
+    pub religions: Vec<Religion>,
 }
 
 impl World {
@@ -118,6 +120,7 @@ impl World {
             boats: Vec::new(),
             clans: Vec::new(),
             cultures: Vec::new(),
+            religions: Vec::new(),
         }
     }
 
@@ -162,6 +165,7 @@ impl World {
         civ::update(self);
         genetics::update(self);
         society::update(self);
+        religion::update(self);
         era::update(self);
         disasters::update(self);
         self.remove_dead();

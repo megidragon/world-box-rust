@@ -195,7 +195,8 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         BuildingKind::House if b.done() => (art.houses[sp], None),
         BuildingKind::Port if b.done() => (art.port, art.port_mask),
         BuildingKind::Tower if b.done() => (art.tower, art.tower_mask),
-        BuildingKind::House | BuildingKind::Port | BuildingKind::Tower => (art.scaffold, None),
+        BuildingKind::Temple if b.done() => (art.temple, art.temple_mask),
+        BuildingKind::House | BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple => (art.scaffold, None),
     };
     let (sw, sh) = art.size(spr);
     let (fx, fy) = ctx.cam.world_to_screen(b.x as f32, (b.y + b.h) as f32);
@@ -205,7 +206,10 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
     let tint = if ruined { col(0x8a7a7a) } else { WHITE };
     art.draw(spr, sx, sy, s, false, tint);
     if let Some(m) = mask {
-        art.draw(m, sx, sy, s, false, team_color(w, city.map(|c| c.kingdom)));
+        // temples fly their faith's colour; everything else, the realm's
+        let faith = (b.kind == BuildingKind::Temple).then(|| city.and_then(|c| c.religion).and_then(|r| w.religions.get(r as usize))).flatten();
+        let c = faith.map_or_else(|| team_color(w, city.map(|c| c.kingdom)), |r| col(r.color));
+        art.draw(m, sx, sy, s, false, c);
     }
     if !b.done() {
         let p = b.progress as f32 / b.needed.max(1) as f32;

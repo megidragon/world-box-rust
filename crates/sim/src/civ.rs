@@ -9,6 +9,7 @@ use crate::grid::{Grid, ring_point};
 use crate::laws::Law;
 use crate::names;
 use crate::rng::hash2;
+use crate::religion::{self, Tenet};
 use crate::sea;
 use crate::society::{self, Custom};
 use crate::species::{self, STONEBORN, SpeciesId};
@@ -34,6 +35,8 @@ pub enum BuildingKind {
     Port,
     /// Watchtower: shoots at enemies in range.
     Tower,
+    /// House of worship: spreads the town's faith and guards it.
+    Temple,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -86,6 +89,7 @@ pub struct City {
     pub walls: u8,
     /// Its way of life (index into `World::cultures`).
     pub culture: u32,
+    pub religion: Option<u32>,
     pub pop: u32,
     pub adults: u32,
     pub housing: u32,
@@ -243,6 +247,7 @@ fn city_think(w: &mut World, cid: u32) {
     plan_construction(w, cid);
     sea::city_think(w, cid);
     defense::city_think(w, cid);
+    religion::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
     expansion(w, cid);
@@ -267,7 +272,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
             housing += match b.kind {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
                 BuildingKind::House => 4,
-                BuildingKind::Port | BuildingKind::Tower => 0,
+                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple => 0,
             };
             if b.hp < b.max_hp {
                 b.hp = (b.hp + 4).min(b.max_hp);
@@ -476,6 +481,17 @@ fn house_cost(w: &World, cid: u32) -> (i32, i32) {
     }
 }
 
+/// Lays out a temple somewhere in town; false if there is no room.
+pub fn place_temple(w: &mut World, cid: u32) -> bool {
+    let Some((x, y)) = find_site(w, cid, 2, 2, true) else { return false };
+    let Some(c) = w.city_mut(cid) else { return false };
+    c.wood -= religion::TEMPLE_WOOD;
+    c.stone -= religion::TEMPLE_STONE;
+    c.sites += 1;
+    place_building(w, cid, BuildingKind::Temple, x, y, 2, 2, 110);
+    true
+}
+
 /// Lays out a watchtower at (x, y).
 pub fn place_tower(w: &mut World, cid: u32, x: i32, y: i32) -> u32 {
     if let Some(c) = w.city_mut(cid) {
@@ -557,7 +573,7 @@ fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32, y: i32, b
         BuildingKind::Hall => 200,
         BuildingKind::House => 60,
         BuildingKind::Port => 120,
-        BuildingKind::Tower => 150,
+        BuildingKind::Tower | BuildingKind::Temple => 150,
     };
     w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
     if let Some(c) = w.city_mut(cid) {
@@ -665,7 +681,8 @@ fn births(w: &mut World, cid: u32) {
     }
     let Some(((ia, a), (ib, b))) = pick_parents(w, cid, species) else { return };
     let fertility = ((a.fertility() + b.fertility()) / 2.0).clamp(0.3, 1.6);
-    let prolific = if society::city_has(w, cid, Custom::Prolific) { 1.2 } else { 1.0 };
+    let prolific = if society::city_has(w, cid, Custom::Prolific) { 1.2 } else { 1.0 }
+        * if religion::city_holds(w, cid, Tenet::Fertility) { 1.15 } else { 1.0 };
     let odds = species::def(species).breed * era::def(w.era.era).births * fertility * prolific;
     if !w.rng.chance(odds) {
         return;
@@ -857,6 +874,7 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         ore: 0,
         walls: 0,
         culture: 0,
+        religion: None,
         pop: 1,
         adults: 1,
         housing: 4,
@@ -875,7 +893,11 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
     }));
     w.census.city_members.push(Vec::new());
     let culture = society::culture_for_new_city(w, cid, existing.is_some());
-    w.city_mut(cid).unwrap().culture = culture;
+    // colonists carry their realm's faith with them
+    let faith = existing.and_then(|k| religion::of_realm(w, k));
+    let c = w.city_mut(cid).unwrap();
+    c.culture = culture;
+    c.religion = faith;
     let hall = place_building(w, cid, BuildingKind::Hall, x - 1, y - 1, 3, 3, 0);
     let me = cid + 1;
     let mut tiles = 0;
@@ -1095,6 +1117,7 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
             * if foreign { 3.0 } else { 1.0 }
             * if alien { 2.0 } else { 1.0 }
             * if loyal { 0.4 } else { 1.0 }
+            * religion::unrest_factor(w, cid, kid)
             * unrest;
         if w.rng.chance(p) {
             rebel(w, cid, kid);
@@ -1167,7 +1190,8 @@ fn crown(w: &mut World, kid: u32) {
 
 /// "el Belicoso", "el Gigante"...: the most telling trait of a ruler.
 pub fn epithet(traits: u64) -> Option<&'static str> {
-    const ORDER: [Trait; 13] = [
+    const ORDER: [Trait; 14] = [
+        Trait::Prophet,
         Trait::Blessed,
         Trait::Cursed,
         Trait::Warlike,
@@ -1277,6 +1301,7 @@ fn diplomacy(w: &mut World, kid: u32) {
         if my_culture.is_some() && society::realm_culture(w, oid) == my_culture {
             p *= 0.7;
         }
+        p *= religion::war_factor(w, kid, oid);
         p *= temper;
         if w.laws.get(Law::Wars) && w.rng.chance(p * era::def(w.era.era).war) {
             declare_war(w, kid, oid);
