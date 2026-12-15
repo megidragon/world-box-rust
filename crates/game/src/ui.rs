@@ -7,6 +7,7 @@ use orbis_sim::MapShape;
 use orbis_sim::era::{self, ERAS};
 use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
+use orbis_sim::defense::{ARMOURS, WALLS, WEAPONS};
 use orbis_sim::sea::{self, Mission, Voyage};
 use orbis_sim::genetics::{self, Lineage};
 use orbis_sim::traits::{self, Tone, Trait};
@@ -608,11 +609,18 @@ impl Game {
                         Resource::Food => "comida",
                         Resource::Wood => "madera",
                         Resource::Stone => "piedra",
+                        Resource::Ore => "mineral",
                     };
                     lines.push(Line::Pair("Lleva", format!("{n} de {what}"), col(ui::TEXT)));
                 }
                 if u.kills > 0 {
                     lines.push(Line::Pair("Bajas", u.kills.to_string(), col(ui::RED)));
+                }
+                if u.weapon > 0 {
+                    lines.push(Line::Pair("Arma", WEAPONS[u.weapon.min(3) as usize].0.to_string(), col(ui::TEXT)));
+                }
+                if u.armour > 0 {
+                    lines.push(Line::Pair("Armadura", ARMOURS[u.armour.min(2) as usize].0.to_string(), col(ui::TEXT)));
                 }
                 if sapient {
                     let city = u.city.and_then(|c| w.city(c)).map_or("Nómada".to_string(), |c| c.name.clone());
@@ -669,9 +677,21 @@ impl Game {
                 lines.push(Line::Pair("Comida", c.food.to_string(), col(if c.food < c.pop as i32 { ui::RED } else { ui::TEXT })));
                 lines.push(Line::Pair("Madera", c.wood.to_string(), col(ui::TEXT)));
                 lines.push(Line::Pair("Piedra", c.stone.to_string(), col(ui::TEXT)));
+                if c.ore > 0 {
+                    lines.push(Line::Pair("Mineral", c.ore.to_string(), col(ui::TEXT)));
+                }
                 lines.push(Line::Pair("Territorio", format!("{} casillas", c.tiles), col(ui::TEXT)));
                 let fields = if def.orchards { "Huertos" } else { "Cultivos" };
                 lines.push(Line::Pair(fields, c.farms.to_string(), col(ui::TEXT)));
+                let towers = c.buildings.iter().filter(|&&b| w.building(b).is_some_and(|b| b.kind == BuildingKind::Tower && b.done())).count();
+                if c.walls > 0 || towers > 0 {
+                    let mut d = if c.walls > 0 { WALLS[c.walls.min(2) as usize].0.to_string() } else { String::new() };
+                    if towers > 0 {
+                        let t = if towers == 1 { "1 torre".to_string() } else { format!("{towers} torres") };
+                        d = if d.is_empty() { t } else { format!("{d}, {t}") };
+                    }
+                    lines.push(Line::Pair("Defensas", d, col(ui::TEXT)));
+                }
                 if let Some(p) = sea::port_of(w, cid) {
                     let boats = sea::boats_of(w, p.id).count();
                     let v = match (p.done(), boats) {

@@ -4,6 +4,7 @@
 //! picks a new task when idle and then advances its current task.
 
 use crate::civ;
+use crate::defense;
 use crate::era;
 use crate::events::Event;
 use crate::genetics::Heritage;
@@ -890,7 +891,19 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
                 replant(w, tx, ty);
             }
         }
-        Work::Mine => u.carry = Some((Resource::Stone, 2 + w.rng.below(2) as u8)),
+        Work::Mine => {
+            // mountains hide veins of iron ore; hills are mostly bare stone
+            let ore = match w.grid.terrain_i(i) {
+                Terrain::Mountain => 0.35,
+                Terrain::Hills => 0.08,
+                _ => 0.0,
+            };
+            u.carry = if w.rng.chance(ore) {
+                Some((Resource::Ore, 1 + w.rng.below(2) as u8))
+            } else {
+                Some((Resource::Stone, 2 + w.rng.below(2) as u8))
+            };
+        }
         Work::Forage => {
             let berries = w.grid.flora_stage[i];
             w.grid.flora_stage[i] = 0;
@@ -984,6 +997,7 @@ fn deliver(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
                 Resource::Food => c.food += n as i32,
                 Resource::Wood => c.wood += n as i32,
                 Resource::Stone => c.stone += n as i32,
+                Resource::Ore => c.ore += n as i32,
             }
         }
         u.task = Task::Idle;
@@ -1039,10 +1053,11 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
     if u.job == Job::Warrior {
         dmg += 2 + (u.kills.min(12) / 3) as i32;
     }
+    dmg += defense::WEAPONS[u.weapon.min(3) as usize].1;
     if !u.is_adult() {
         dmg /= 2;
     }
-    let dmg = dmg.max(1);
+    let Some(dmg) = w.units.get(target).map(|t| defense::mitigate(w, t, dmg.max(1))) else { return };
     let now = w.tick;
     let Some(t) = w.units.get_mut(target) else { return };
     t.hp -= dmg;

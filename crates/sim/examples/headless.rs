@@ -56,11 +56,20 @@ fn main() {
             let ports = w.buildings.iter().flatten().filter(|b| b.kind == BuildingKind::Port && b.done()).count();
             let boats = w.boats.iter().flatten().filter(|b| b.kind == BoatKind::Fishing).count();
             let ships = w.boats.iter().flatten().filter(|b| b.kind == BoatKind::Transport).count();
+            let towers = w.buildings.iter().flatten().filter(|b| b.kind == BuildingKind::Tower && b.done()).count();
+            let walls: Vec<usize> = (1..=2).map(|l| w.living_cities().filter(|c| c.walls == l).count()).collect();
+            let fighters: Vec<_> = w.units.iter().filter(|u| u.job == orbis_sim::unit::Job::Warrior).collect();
+            let armed = fighters.iter().filter(|u| u.weapon > 0).count();
+            let iron = fighters.iter().filter(|u| u.weapon == 3).count();
+            let ore: i32 = w.living_cities().map(|c| c.ore).sum();
             println!(
-                "year {year:>4}: units {:>5} | {} | cities {sapient_cities} (max pop {biggest}, food {food}) | realms {kingdoms} | wars {} | ports {ports} boats {boats} ships {ships} | fires {} | {:.3} ms/tick",
+                "year {year:>4}: units {:>5} | {} | cities {sapient_cities} (max pop {biggest}, food {food}) | realms {kingdoms} | wars {} | ports {ports} boats {boats} ships {ships} | towers {towers} walls {}/{} armed {armed}/{} iron {iron} ore {ore} | fires {} | {:.3} ms/tick",
                 w.units.len(),
                 per_species.join(" "),
                 w.wars.len(),
+                walls[0],
+                walls[1],
+                fighters.len(),
                 w.fires.len(),
                 ms_per_tick
             );

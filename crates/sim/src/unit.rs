@@ -55,6 +55,8 @@ pub enum Resource {
     Food,
     Wood,
     Stone,
+    /// Iron ore, dug out of mountains.
+    Ore,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -146,6 +148,9 @@ pub struct Unit {
     pub lineage: u32,
     /// Generations since the first creatures of the world.
     pub generation: u16,
+    /// Arms handed out by its town: see `defense::WEAPONS` and `ARMOURS`.
+    pub weapon: u8,
+    pub armour: u8,
     /// Stat multipliers of `traits`, cached.
     #[serde(skip)]
     pub mods: Mods,
@@ -188,6 +193,8 @@ impl Unit {
             traits: 0,
             lineage: species as u32,
             generation: 0,
+            weapon: 0,
+            armour: 0,
             mods: Mods::ONE,
         }
     }

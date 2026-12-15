@@ -32,6 +32,8 @@ pub struct Scene {
     unit_rows: Vec<Vec<u32>>,
     building_rows: Vec<Vec<u32>>,
     boat_rows: Vec<Vec<u32>>,
+    /// Wall segments per row: (tile x, wall level).
+    wall_rows: Vec<Vec<(i32, u8)>>,
 }
 
 #[inline]
@@ -61,6 +63,28 @@ impl Scene {
                 v.resize_with(rows, Vec::new);
             }
             v.iter_mut().for_each(Vec::clear);
+        }
+        if self.wall_rows.len() < rows {
+            self.wall_rows.resize_with(rows, Vec::new);
+        }
+        self.wall_rows.iter_mut().for_each(Vec::clear);
+        // walls ring the town hall three tiles out, with a gate on every side
+        const R: i32 = 3;
+        for c in ctx.world.living_cities().filter(|c| c.walls > 0) {
+            if c.cx + R < x0 || c.cx - R > x1 || c.cy + R < y0 || c.cy - R > y1 {
+                continue;
+            }
+            for dy in -R..=R {
+                for dx in -R..=R {
+                    let (x, y) = (c.cx + dx, c.cy + dy);
+                    let ring = dx.abs() == R || dy.abs() == R;
+                    let gate = dx == 0 || dy == 0;
+                    if !ring || gate || y < y0 || y > y1 || !g.walkable(x, y) || g.building[g.idx(x, y)] != 0 {
+                        continue;
+                    }
+                    self.wall_rows[(y - y0) as usize].push((x, c.walls));
+                }
+            }
         }
         for u in ctx.world.units.iter().filter(|u| !u.aboard()) {
             let (ux, uy) = unit_pos(u, ctx.alpha);
@@ -95,6 +119,12 @@ impl Scene {
                 if g.fire[i] > 0 {
                     draw_flame(ctx, x, y, s, g.flora[i] == Flora::Tree || g.building[i] != 0);
                 }
+            }
+            for &(x, level) in &self.wall_rows[row] {
+                let spr = ctx.art.walls[(level as usize - 1).min(1)];
+                let (_, h) = ctx.art.size(spr);
+                let (bx, by) = ctx.cam.world_to_screen(x as f32, (y + 1) as f32);
+                ctx.art.draw(spr, bx, by - h * s, s, false, WHITE);
             }
             for &bid in &self.building_rows[row] {
                 if let Some(b) = ctx.world.building(bid) {
@@ -164,7 +194,8 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         }
         BuildingKind::House if b.done() => (art.houses[sp], None),
         BuildingKind::Port if b.done() => (art.port, art.port_mask),
-        BuildingKind::House | BuildingKind::Port => (art.scaffold, None),
+        BuildingKind::Tower if b.done() => (art.tower, art.tower_mask),
+        BuildingKind::House | BuildingKind::Port | BuildingKind::Tower => (art.scaffold, None),
     };
     let (sw, sh) = art.size(spr);
     let (fx, fy) = ctx.cam.world_to_screen(b.x as f32, (b.y + b.h) as f32);
@@ -281,11 +312,18 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     if u.is_king() {
         art.draw(art.crown, sx + ((w - 5.0) / 2.0).floor() * s, sy - 3.0 * s, s, false, WHITE);
     }
+    if u.weapon > 0 && u.carry.is_none() {
+        // the blade (or spear tip) its town gave it, held in front
+        let c = [0x9a6a3a, 0x9a9aa6, 0xe0e6ee][(u.weapon as usize - 1).min(2)];
+        let fx = if flip { sx - s } else { sx + w * s };
+        draw_rectangle(fx, sy + s, s, 3.0 * s, col(c));
+    }
     if let Some((res, _)) = u.carry {
         let c = art.carry[match res {
             Resource::Food => 0,
             Resource::Wood => 1,
             Resource::Stone => 2,
+            Resource::Ore => 3,
         }];
         let cx = if flip { sx - 2.0 * s } else { sx + w * s };
         art.draw(c, cx, sy + 2.0 * s, s, false, WHITE);

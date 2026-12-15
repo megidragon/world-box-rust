@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::defense;
 use crate::era;
 use crate::events::{Event, LogKind};
 use crate::grid::{Grid, ring_point};
@@ -30,6 +31,8 @@ pub enum BuildingKind {
     House,
     /// Pier on the shore where the city's boats moor.
     Port,
+    /// Watchtower: shoots at enemies in range.
+    Tower,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -77,6 +80,9 @@ pub struct City {
     pub food: i32,
     pub wood: i32,
     pub stone: i32,
+    pub ore: i32,
+    /// 0 none, 1 palisade, 2 stone walls (see `defense::WALLS`).
+    pub walls: u8,
     pub pop: u32,
     pub adults: u32,
     pub housing: u32,
@@ -221,6 +227,7 @@ fn city_think(w: &mut World, cid: u32) {
         c.food = c.food.min(40 + c.pop as i32 * 6);
         c.wood = c.wood.min(150 + c.pop as i32 * 4);
         c.stone = c.stone.min(150 + c.pop as i32 * 4);
+        c.ore = c.ore.min(60 + c.pop as i32 * 2);
     }
     refresh_buildings(w, cid);
     survey_land(w, cid);
@@ -229,6 +236,7 @@ fn city_think(w: &mut World, cid: u32) {
     assign_jobs(w, cid);
     plan_construction(w, cid);
     sea::city_think(w, cid);
+    defense::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
     expansion(w, cid);
@@ -253,7 +261,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
             housing += match b.kind {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
                 BuildingKind::House => 4,
-                BuildingKind::Port => 0,
+                BuildingKind::Port | BuildingKind::Tower => 0,
             };
             if b.hp < b.max_hp {
                 b.hp = (b.hp + 4).min(b.max_hp);
@@ -378,8 +386,8 @@ fn assign_jobs(w: &mut World, cid: u32) {
         } else {
             0
         }
-    } else if c.stone < 20 {
-        share(0.05)
+    } else if c.stone < 20 || (c.tier >= 2 && c.stone < 60) {
+        share(0.06).max(if c.tier >= 2 { 1 } else { 0 })
     } else {
         0
     };
@@ -446,6 +454,14 @@ fn plan_construction(w: &mut World, cid: u32) {
     c.stone -= def.house_stone;
     c.sites += 1;
     place_building(w, cid, BuildingKind::House, x, y, 2, 2, 70);
+}
+
+/// Lays out a watchtower at (x, y).
+pub fn place_tower(w: &mut World, cid: u32, x: i32, y: i32) -> u32 {
+    if let Some(c) = w.city_mut(cid) {
+        c.sites += 1;
+    }
+    place_building(w, cid, BuildingKind::Tower, x, y, 1, 1, 60)
 }
 
 /// Lays out the city's port at (x, y); builders take it from there.
@@ -521,6 +537,7 @@ fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32, y: i32, b
         BuildingKind::Hall => 200,
         BuildingKind::House => 60,
         BuildingKind::Port => 120,
+        BuildingKind::Tower => 150,
     };
     w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
     if let Some(c) = w.city_mut(cid) {
@@ -809,6 +826,8 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         food: 12,
         wood: 12,
         stone: if species == STONEBORN { 10 } else { 0 },
+        ore: 0,
+        walls: 0,
         pop: 1,
         adults: 1,
         housing: 4,
@@ -1290,7 +1309,7 @@ pub fn siege_pressure(w: &mut World, cid: u32, attacker: u32) {
         c.siege = 0;
         c.siege_by = Some(attacker);
     }
-    c.siege += 10;
+    c.siege += defense::siege_step(c.walls);
     c.last_siege = now;
     if c.siege >= SIEGE_TO_CAPTURE {
         capture_city(w, cid, attacker);

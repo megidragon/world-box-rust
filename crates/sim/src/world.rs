@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::ai;
 use crate::civ::{self, Building, City, Kingdom, War};
 use crate::disasters::{self, Ongoing};
+use crate::defense;
 use crate::ecology;
 use crate::era::{self, EraState};
 use crate::events::{Event, LogEntry, LogKind};
@@ -150,6 +151,7 @@ impl World {
             self.units.put_back(idx, u);
         }
         sea::update(self);
+        defense::update(self);
         ecology::update(self);
         civ::update(self);
         genetics::update(self);

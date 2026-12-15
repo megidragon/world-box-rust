@@ -51,6 +51,14 @@ struct Ring {
     life: f32,
 }
 
+struct Arrow {
+    from: (f32, f32),
+    to: (f32, f32),
+    life: f32,
+}
+
+const ARROW_TIME: f32 = 0.3;
+
 struct Shower {
     x: f32,
     y: f32,
@@ -63,6 +71,7 @@ pub struct Fx {
     bolts: Vec<Bolt>,
     rings: Vec<Ring>,
     showers: Vec<Shower>,
+    arrows: Vec<Arrow>,
     flash: f32,
     shake: f32,
     rng: Rng,
@@ -70,7 +79,16 @@ pub struct Fx {
 
 impl Fx {
     pub fn new() -> Self {
-        Fx { parts: Vec::new(), bolts: Vec::new(), rings: Vec::new(), showers: Vec::new(), flash: 0.0, shake: 0.0, rng: Rng::new(99) }
+        Fx {
+            parts: Vec::new(),
+            bolts: Vec::new(),
+            rings: Vec::new(),
+            showers: Vec::new(),
+            arrows: Vec::new(),
+            flash: 0.0,
+            shake: 0.0,
+            rng: Rng::new(99),
+        }
     }
 
     pub fn clear(&mut self) {
@@ -78,6 +96,7 @@ impl Fx {
         self.bolts.clear();
         self.rings.clear();
         self.showers.clear();
+        self.arrows.clear();
         self.flash = 0.0;
         self.shake = 0.0;
     }
@@ -194,6 +213,11 @@ impl Fx {
                 }
                 self.spawn(x, y, 1.2, 0.1, 1.0, 1.2, 1.0, 0xffffff, 0.0);
             }
+            Event::Arrow { x0, y0, x1, y1 } => {
+                if self.arrows.len() < 400 {
+                    self.arrows.push(Arrow { from: (x0, y0), to: (x1, y1), life: ARROW_TIME });
+                }
+            }
             Event::BuildingLost { x, y } => {
                 for _ in 0..20 {
                     let c = *self.rng.pick(&[0x6a4a2a, 0x9a7a5a, 0x5a5a5a]);
@@ -222,6 +246,8 @@ impl Fx {
         self.bolts.retain(|b| b.life > 0.0);
         self.rings.iter_mut().for_each(|r| r.life -= dt);
         self.rings.retain(|r| r.life > 0.0);
+        self.arrows.iter_mut().for_each(|a| a.life -= dt);
+        self.arrows.retain(|a| a.life > 0.0);
 
         // falling rain
         let mut drops = Vec::new();
@@ -302,6 +328,18 @@ impl Fx {
                     art.draw(art.ghost, (sx - w * s / 2.0).round(), (sy - h * s).round(), s, false, Color::new(1.0, 1.0, 1.0, fade * 0.8));
                 }
             }
+        }
+        for a in &self.arrows {
+            // a short shaft flying along a shallow arc
+            let t = 1.0 - a.life / ARROW_TIME;
+            let at = |t: f32| {
+                let lift = 4.0 * t * (1.0 - t) * 1.2;
+                (a.from.0 + (a.to.0 - a.from.0) * t, a.from.1 + (a.to.1 - a.from.1) * t - lift)
+            };
+            let (hx, hy) = cam.world_to_screen(at(t).0, at(t).1);
+            let (tx, ty) = cam.world_to_screen(at((t - 0.12).max(0.0)).0, at((t - 0.12).max(0.0)).1);
+            draw_line(tx, ty, hx, hy, s.max(1.0), col(0x5a3a22));
+            draw_rectangle(hx - s / 2.0, hy - s / 2.0, s, s, col(0xe0e0e8));
         }
         for b in &self.bolts {
             let a = (b.life / 0.28).clamp(0.0, 1.0);

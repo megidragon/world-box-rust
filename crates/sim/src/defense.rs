@@ -1,0 +1,292 @@
+//! Defences: watchtowers that shoot at whoever threatens the town, walls
+//! that make it hard to take, and the arms its warriors carry.
+
+use crate::civ::{self, BuildingKind};
+use crate::events::{Event, LogKind};
+use crate::species::{self, Kind};
+use crate::unit::{Job, Task, Unit};
+use crate::world::World;
+
+/// Weapons: name and extra damage per blow.
+pub const WEAPONS: [(&str, i32); 4] = [("Sin arma", 0), ("Lanza de madera", 2), ("Hacha de piedra", 3), ("Espada de hierro", 5)];
+/// Armour: name and share of each blow it stops.
+pub const ARMOURS: [(&str, f32); 3] = [("Sin armadura", 0.0), ("Escudo de madera", 0.15), ("Cota de malla", 0.3)];
+/// Town walls: name and share of each blow they spare defenders near the hall.
+pub const WALLS: [(&str, f32); 3] = [("Sin murallas", 0.0), ("Empalizada", 0.2), ("Muralla de piedra", 0.35)];
+
+const TOWER_RANGE: f32 = 7.5;
+const TOWER_EVERY: u64 = 24;
+const TOWER_DAMAGE: i32 = 5;
+pub const TOWER_WOOD: i32 = 15;
+pub const TOWER_STONE: i32 = 5;
+const PALISADE_WOOD: i32 = 30;
+const WALL_STONE: i32 = 40;
+const WALL_WOOD: i32 = 10;
+/// Defenders this close to the hall fight from behind the walls.
+const SHELTER: f32 = 4.5;
+/// Arms handed out per city review, so that building never stalls.
+const ARMS_PER_REVIEW: usize = 3;
+
+/// Watchtowers a town keeps at each tier.
+pub fn towers_wanted(tier: u8) -> usize {
+    [0, 1, 2, 4][tier.min(3) as usize]
+}
+
+/// Builds walls and towers and arms the warriors of a town.
+pub fn city_think(w: &mut World, cid: u32) {
+    build_walls(w, cid);
+    build_towers(w, cid);
+    equip(w, cid);
+}
+
+fn build_walls(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let upgrade = match c.walls {
+        0 if c.tier >= 2 && c.wood >= PALISADE_WOOD + 30 => Some((1, PALISADE_WOOD, 0)),
+        1 if c.tier >= 3 && c.stone >= WALL_STONE + 10 && c.wood >= WALL_WOOD + 30 => Some((2, WALL_WOOD, WALL_STONE)),
+        _ => None,
+    };
+    let Some((level, wood, stone)) = upgrade else { return };
+    let c = w.city_mut(cid).unwrap();
+    c.walls = level;
+    c.wood -= wood;
+    c.stone -= stone;
+    let (name, x, y) = (c.name.clone(), c.cx, c.cy);
+    let text = if level == 1 { format!("{name} levanta una empalizada") } else { format!("{name} se rodea de una muralla de piedra") };
+    w.log(LogKind::Civ, text, x, y);
+}
+
+fn build_towers(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    let have = c.buildings.iter().filter(|&&b| w.building(b).is_some_and(|b| b.kind == BuildingKind::Tower)).count();
+    if have >= towers_wanted(c.tier) || c.sites > 0 || c.wood < TOWER_WOOD + 20 || c.stone < TOWER_STONE {
+        return;
+    }
+    let Some((x, y)) = tower_site(w, cid) else { return };
+    let c = w.city_mut(cid).unwrap();
+    c.wood -= TOWER_WOOD;
+    c.stone -= TOWER_STONE;
+    civ::place_tower(w, cid, x, y);
+}
+
+/// A spot for a watchtower: towards the edge of town and away from the others.
+fn tower_site(w: &World, cid: u32) -> Option<(i32, i32)> {
+    let c = w.city(cid)?;
+    let (cx, cy, me, r) = (c.cx, c.cy, cid + 1, c.radius());
+    let towers: Vec<(i32, i32)> =
+        c.buildings.iter().filter_map(|&b| w.building(b)).filter(|b| b.kind == BuildingKind::Tower).map(|b| (b.x, b.y)).collect();
+    let mut best: Option<((i32, i32), i32)> = None;
+    for y in cy - r..=cy + r {
+        for x in cx - r..=cx + r {
+            let d = (x - cx).pow(2) + (y - cy).pow(2);
+            if d < 9 || d > r * r || !civ::footprint_ok(&w.grid, x, y, 1, 1, true, Some(me)) {
+                continue;
+            }
+            let gap = towers.iter().map(|&(tx, ty)| (tx - x).pow(2) + (ty - y).pow(2)).min().unwrap_or(400);
+            if gap < 36 {
+                continue;
+            }
+            let score = d + gap.min(144);
+            if best.is_none_or(|b| score > b.1) {
+                best = Some(((x, y), score));
+            }
+        }
+    }
+    best.map(|b| b.0)
+}
+
+/// Hands out weapons and armour to the warriors (and the ruler) of a town,
+/// the best its stores allow: iron, then stone, then wood.
+fn equip(w: &mut World, cid: u32) {
+    let members = w.census.city_members.get(cid as usize).cloned().unwrap_or_default();
+    let mut handed = 0;
+    for idx in members {
+        if handed >= ARMS_PER_REVIEW {
+            break;
+        }
+        let Some((wood, stone, ore)) = w.city(cid).map(|c| (c.wood, c.stone, c.ore)) else { return };
+        let Some(u) = w.units.get_idx(idx) else { continue };
+        if u.city != Some(cid) || !u.is_adult() || !(u.job == Job::Warrior || u.is_king()) {
+            continue;
+        }
+        // (weapon, armour, wood, stone, ore)
+        let upgrade = if u.weapon < 3 && ore >= 3 {
+            Some((3, u.armour, 0, 0, 3))
+        } else if u.armour < 2 && ore >= 4 {
+            Some((u.weapon, 2, 0, 0, 4))
+        } else if u.weapon < 2 && stone >= 25 {
+            Some((2, u.armour, 1, 3, 0))
+        } else if u.weapon < 1 && wood >= 30 {
+            Some((1, u.armour, 3, 0, 0))
+        } else if u.armour < 1 && wood >= 35 {
+            Some((u.weapon, 1, 3, 0, 0))
+        } else {
+            None
+        };
+        let Some((weapon, armour, dw, ds, dore)) = upgrade else { continue };
+        let u = w.units.get_idx_mut(idx).unwrap();
+        (u.weapon, u.armour) = (weapon, armour);
+        let c = w.city_mut(cid).unwrap();
+        c.wood -= dw;
+        c.stone -= ds;
+        c.ore -= dore;
+        handed += 1;
+    }
+}
+
+/// What gets through a target's armour, and its town's walls when it
+/// defends near the hall.
+pub fn mitigate(w: &World, t: &Unit, dmg: i32) -> i32 {
+    let mut keep = 1.0 - ARMOURS[t.armour.min(2) as usize].1;
+    if let Some(c) = t.city.and_then(|c| w.city(c)) {
+        if c.walls > 0 && Some(c.kingdom) == t.kingdom && t.dist2(c.cx as f32 + 0.5, c.cy as f32 + 0.5) <= SHELTER * SHELTER {
+            keep *= 1.0 - WALLS[c.walls.min(2) as usize].1;
+        }
+    }
+    ((dmg as f32 * keep).round() as i32).max(1)
+}
+
+/// Siege progress per besieger visit: walls slow the capture down.
+pub fn siege_step(walls: u8) -> u32 {
+    [10, 6, 4][walls.min(2) as usize]
+}
+
+/// Watchtowers loose arrows at the nearest enemy soldier, or at a beast on
+/// the attack, within range.
+pub fn update(w: &mut World) {
+    let now = w.tick;
+    for bid in 0..w.buildings.len() {
+        let Some(b) = w.buildings[bid].as_ref() else { continue };
+        if b.kind != BuildingKind::Tower || !b.done() || (now + bid as u64) % TOWER_EVERY != 0 {
+            continue;
+        }
+        let (x, y) = (b.x as f32 + 0.5, b.y as f32 + 0.5);
+        let Some(realm) = w.city(b.city).map(|c| c.kingdom) else { continue };
+        let mut best: Option<(u32, f32)> = None;
+        w.spatial.for_each_near(x, y, TOWER_RANGE, |idx| {
+            let Some(u) = w.units.get_idx(idx) else { return };
+            if u.aboard() {
+                return;
+            }
+            let hostile = match species::def(u.species).kind {
+                Kind::Sapient => u.kingdom.is_some_and(|k| w.at_war(k, realm)),
+                Kind::Predator => matches!(u.task, Task::Attack { .. }),
+                Kind::Grazer => false,
+            };
+            let d = u.dist2(x, y);
+            if hostile && d <= TOWER_RANGE * TOWER_RANGE && best.is_none_or(|b| d < b.1) {
+                best = Some((idx, d));
+            }
+        });
+        let Some((idx, _)) = best else { continue };
+        let roll = TOWER_DAMAGE + w.rng.range(0, 3);
+        let Some(dmg) = w.units.get_idx(idx).map(|t| mitigate(w, t, roll)) else { continue };
+        let t = w.units.get_idx_mut(idx).unwrap();
+        t.hp -= dmg;
+        t.last_hit = now;
+        t.think = 0;
+        if t.hp <= 0 {
+            t.dead = true;
+        }
+        let (tx, ty) = (t.x, t.y);
+        w.push_event(Event::Arrow { x0: x, y0: y - 1.5, x1: tx, y1: ty });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::species;
+    use crate::terrain::H_LAND;
+
+    /// Two towns of realms at war on an open plain.
+    fn frontier() -> (World, u32, u32) {
+        let mut w = World::empty(96, 64, 3);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        let found = |w: &mut World, x: i32, y: i32| {
+            let id = w.spawn_unit(species::HUMAN, x, y, 30.0).unwrap();
+            let mut founder = w.units.take(id.idx as usize).unwrap();
+            let cid = civ::found_city(w, &mut founder, x, y, None).unwrap();
+            w.units.put_back(id.idx as usize, founder);
+            cid
+        };
+        let a = found(&mut w, 24, 32);
+        let b = found(&mut w, 70, 32);
+        let (ka, kb) = (w.city(a).unwrap().kingdom, w.city(b).unwrap().kingdom);
+        civ::declare_war(&mut w, ka, kb);
+        (w, a, b)
+    }
+
+    #[test]
+    fn towers_shoot_enemies_in_range() {
+        let (mut w, a, b) = frontier();
+        let c = w.city_mut(a).unwrap();
+        (c.tier, c.wood, c.stone) = (1, 100, 20);
+        // give the town some land to raise a tower on
+        for y in 24..41 {
+            for x in 16..33 {
+                let i = w.grid.idx(x, y);
+                w.grid.owner[i] = a + 1;
+            }
+        }
+        city_think(&mut w, a);
+        let tower = w.buildings.iter().flatten().find(|b| b.kind == BuildingKind::Tower).expect("a tower is planned").id;
+        let t = w.buildings[tower as usize].as_mut().unwrap();
+        t.progress = t.needed;
+        let (tx, ty) = (t.x, t.y);
+        let foe = w.spawn_unit(species::HUMAN, tx + 3, ty, 30.0).unwrap();
+        let kb = w.city(b).unwrap().kingdom;
+        w.units.get_mut(foe).unwrap().kingdom = Some(kb);
+        let hp = w.units.get(foe).unwrap().hp;
+        for _ in 0..TOWER_EVERY {
+            w.spatial.rebuild(&w.units);
+            update(&mut w);
+            w.tick += 1;
+        }
+        assert!(w.units.get(foe).is_none_or(|u| u.hp < hp), "the enemy was shot");
+    }
+
+    #[test]
+    fn walls_and_armour_soak_up_blows() {
+        let (mut w, a, _) = frontier();
+        let c = w.city_mut(a).unwrap();
+        (c.tier, c.wood, c.stone) = (3, 200, 100);
+        build_walls(&mut w, a);
+        assert_eq!(w.city(a).unwrap().walls, 1, "a palisade first");
+        build_walls(&mut w, a);
+        assert_eq!(w.city(a).unwrap().walls, 2, "then stone");
+        let id = w.spawn_unit(species::HUMAN, 24, 33, 30.0).unwrap();
+        let ka = w.city(a).unwrap().kingdom;
+        let u = w.units.get_mut(id).unwrap();
+        (u.city, u.kingdom, u.armour) = (Some(a), Some(ka), 2);
+        let u = w.units.get(id).unwrap();
+        assert_eq!(mitigate(&w, u, 20), 9, "mail and stone walls");
+        assert!(siege_step(2) < siege_step(0));
+    }
+
+    #[test]
+    fn warriors_get_the_best_arms_the_town_affords() {
+        let (mut w, a, _) = frontier();
+        let ka = w.city(a).unwrap().kingdom;
+        let id = w.spawn_unit(species::HUMAN, 25, 33, 30.0).unwrap();
+        let u = w.units.get_mut(id).unwrap();
+        (u.city, u.kingdom, u.job) = (Some(a), Some(ka), Job::Warrior);
+        // the founder (a ruler, also armed) moves out so the test sees one warrior
+        for u in w.units.iter_mut().filter(|u| u.is_king()) {
+            u.city = None;
+        }
+        civ::census(&mut w);
+        let c = w.city_mut(a).unwrap();
+        (c.wood, c.stone, c.ore) = (100, 0, 0);
+        equip(&mut w, a);
+        assert_eq!(w.units.get(id).unwrap().weapon, 1, "a wooden spear");
+        w.city_mut(a).unwrap().ore = 10;
+        equip(&mut w, a);
+        equip(&mut w, a);
+        let u = w.units.get(id).unwrap();
+        assert_eq!((u.weapon, u.armour), (3, 2), "iron sword and mail");
+        assert_eq!(w.city(a).unwrap().ore, 3);
+    }
+}

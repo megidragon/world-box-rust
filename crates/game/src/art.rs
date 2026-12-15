@@ -67,7 +67,11 @@ pub struct Art {
     pub flame: [Spr; 3],
     pub ghost: Spr,
     pub crown: Spr,
-    pub carry: [Spr; 3],
+    pub carry: [Spr; 4],
+    pub tower: Spr,
+    pub tower_mask: Option<Spr>,
+    /// Wall segments: [palisade, stone].
+    pub walls: [Spr; 2],
     pub port: Spr,
     pub port_mask: Option<Spr>,
     pub boat: Spr,
@@ -244,8 +248,20 @@ const GHOST: Rows = &[".w.", "wWw", ".w.", "w.."];
 const GHOST_PAL: Pal = &[('w', 0xd8e0f0), ('W', 0xffffff)];
 const CROWN: Rows = &["y.y", "yyy"];
 const CROWN_PAL: Pal = &[('y', 0xffd040)];
-const CARRY: [Rows; 3] = [&["rr", "rR"], &["ab", "ab"], &["ss", "sS"]];
-const CARRY_PAL: Pal = &[('r', 0xe8584c), ('R', 0xa83028), ('a', 0xa0703a), ('b', 0x6a4420), ('s', 0xb0b0b8), ('S', 0x707078)];
+const CARRY: [Rows; 4] = [&["rr", "rR"], &["ab", "ab"], &["ss", "sS"], &["oO", "Oo"]];
+const CARRY_PAL: Pal =
+    &[('r', 0xe8584c), ('R', 0xa83028), ('a', 0xa0703a), ('b', 0x6a4420), ('s', 0xb0b0b8), ('S', 0x707078), ('o', 0xa86a48), ('O', 0x5a3428)];
+
+// ------------------------------------------------------------ defences
+
+/// Watchtower with the realm's pennant.
+const TOWER: Rows = &[
+    "..TT..", "..pT..", "sSsSsS", "ssssss", ".sdss.", ".ssss.", ".sSss.", ".ssss.", ".ssds.", ".Ssss.", ".ssss.", "ssddss",
+];
+const TOWER_PAL: Pal = &[('s', 0xa0a0ac), ('S', 0x64646e), ('d', 0x241e28), ('p', 0x6a4426)];
+const PALISADE: Rows = &["u.u.", "uuuu", "uUuU", "uUuU", "uUuU", "UUUU"];
+const STONE_WALL: Rows = &["s.s.", "ssss", "sSss", "ssss", "ssSs", "SSSS"];
+const WALL_PAL: Pal = &[('u', 0xb88a52), ('U', 0x6a4426), ('s', 0xd0d0d8), ('S', 0x6a6a76)];
 
 // ------------------------------------------------------------ tool icons (12x12)
 
@@ -689,7 +705,10 @@ impl Art {
         let flame = [b.ascii(FLAME[0], FLAME_PAL), b.ascii(FLAME[1], FLAME_PAL), b.ascii(FLAME[2], FLAME_PAL)];
         let ghost = b.ascii(GHOST, GHOST_PAL);
         let crown = b.outlined(CROWN, CROWN_PAL);
-        let carry = [b.ascii(CARRY[0], CARRY_PAL), b.ascii(CARRY[1], CARRY_PAL), b.ascii(CARRY[2], CARRY_PAL)];
+        let carry = [b.ascii(CARRY[0], CARRY_PAL), b.ascii(CARRY[1], CARRY_PAL), b.ascii(CARRY[2], CARRY_PAL), b.ascii(CARRY[3], CARRY_PAL)];
+        let tower = b.outlined(TOWER, TOWER_PAL);
+        let tower_mask = b.mask_ex(TOWER, true);
+        let walls = [b.ascii(PALISADE, WALL_PAL), b.ascii(STONE_WALL, WALL_PAL)];
         let port = b.outlined(PORT, PORT_PAL);
         let port_mask = b.mask_ex(PORT, true);
         let boat = b.outlined(BOAT, BOAT_PAL);
@@ -749,6 +768,9 @@ impl Art {
             ghost,
             crown,
             carry,
+            tower,
+            tower_mask,
+            walls,
             port,
             port_mask,
             boat,

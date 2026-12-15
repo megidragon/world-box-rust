@@ -51,6 +51,16 @@ fuente e interfaz son propios.
   ciudades, declaran guerras a sus vecinos, asedian y conquistan ciudades y
   firman la paz. Los imperios demasiado grandes sufren rebeliones. Cuando hay
   un incendio en su territorio, los habitantes acuden a apagarlo.
+- **Defensas y armas**:
+  - *Torres de vigía*: las aldeas levantan torres (más cuanto más crecen) que
+    disparan flechas a los soldados enemigos y a las fieras que atacan.
+  - *Murallas*: los pueblos se rodean de una empalizada y las ciudades, de una
+    muralla de piedra. Frenan los asedios y protegen a quienes defienden junto
+    al ayuntamiento.
+  - *Armas*: las ciudades arman a sus guerreros y a su soberano con lo que hay
+    en sus almacenes: lanzas de madera, hachas de piedra y espadas de hierro;
+    escudos y cotas de malla.
+  - *Mineral de hierro*: los mineros lo sacan sobre todo de las montañas.
 - **Puertos y barcos**: las ciudades costeras levantan un puerto en la orilla
   de un mar abierto (los lagos no cuentan).
   - *Barcas de pesca*: salen a faenar mar adentro, mejor en aguas profundas,
@@ -88,9 +98,9 @@ fuente e interfaz son propios.
   - *Reinos*: sembrar discordia o imponer la paz.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
-  - *Inspector*: de criaturas (con linaje, generación, rasgos y genes
-    recesivos que portan), de ciudades (con su puerto) y de barcos (con
-    su rumbo y su pasaje).
+  - *Inspector*: de criaturas (con linaje, generación, rasgos, genes
+    recesivos que portan y armas), de ciudades (con sus defensas y su
+    puerto) y de barcos (con su rumbo y su pasaje).
   - *Árbol de linajes* de cada especie.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -168,6 +178,7 @@ crates/
 - `laws`, `era` y `disasters`: leyes del mundo, eras y desastres espontáneos.
 - `traits` y `genetics`: catálogo de rasgos, herencia mendeliana, mutaciones,
   carácter aprendido y árbol de linajes con especiación.
+- `defense`: torres de vigía, murallas y armas de los guerreros.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
   mar. Usan el mismo A* que los caminantes, pero sobre agua, y las masas de
   agua se etiquetan para distinguir mares de lagos.
@@ -177,9 +188,8 @@ crates/
 Un tick equivale a un día; un año son 360 ticks.
 
 Las partidas se guardan en `~/.local/share/orbis/saves/` (o `$XDG_DATA_HOME`,
-y su equivalente en macOS y Windows). El formato lleva versión: las partidas
-de versiones anteriores del formato (antes de los barcos, formato 3) no se
-pueden cargar.
+y su equivalente en macOS y Windows). El formato lleva versión, y las partidas
+guardadas con un formato anterior no se pueden cargar.
 
 **`orbis`** genera todo su arte al arrancar a partir de sprites definidos como
 texto, empaquetados en un único atlas:
@@ -209,7 +219,7 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 - Sonido y música.
 - Ciclo de día y noche y estaciones.
-- Más edificios (murallas, torres, templos) y progreso por eras.
+- Más edificios (templos, mercados, graneros) y progreso por eras.
 - Familias, clanes y cultura.
 - Más criaturas, monstruos, plagas y enfermedades.
 - Diplomacia más rica: alianzas, vasallaje y tributos.
