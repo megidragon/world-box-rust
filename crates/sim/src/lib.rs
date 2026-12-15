@@ -12,6 +12,7 @@ pub mod events;
 pub mod genetics;
 pub mod grid;
 pub mod health;
+pub mod history;
 pub mod laws;
 pub mod names;
 pub mod noise;

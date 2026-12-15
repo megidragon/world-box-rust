@@ -169,6 +169,62 @@ fn article(species: u8) -> &'static str {
     if species::def(species).fem { "las" } else { "los" }
 }
 
+/// A line in a history chart.
+struct Series {
+    name: String,
+    color: Color,
+    values: Vec<f32>,
+}
+
+/// Rounds a chart's top up to 1, 2 or 5 times a power of ten.
+fn nice_top(max: f32) -> f32 {
+    let max = max.max(1.0);
+    let p = 10f32.powf(max.log10().floor());
+    [1.0, 2.0, 5.0, 10.0].iter().map(|m| m * p).find(|&v| v >= max).unwrap_or(10.0 * p)
+}
+
+/// Draws a line chart; returns the data index under the mouse, if any.
+fn line_chart(cx: &Ctx, art: &Art, r: Rect, years: &[u32], series: &[Series]) -> Option<usize> {
+    let s = cx.s;
+    draw_rectangle(r.x, r.y, r.w, r.h, col(ui::SHADOW));
+    outline(r, s, col(ui::BORDER));
+    let n = years.len();
+    if n < 2 {
+        let msg = "Aún no hay historia: deja pasar algún año";
+        text::draw(art, msg, r.x + (r.w - text::width(art, msg, s)) / 2.0, r.y + r.h / 2.0 - 4.0 * s, s, col(ui::DIM));
+        return None;
+    }
+    let top = nice_top(series.iter().flat_map(|se| se.values.iter().copied()).fold(0.0, f32::max));
+    let pad_l = text::width(art, &format!("{top}"), s) + 8.0 * s;
+    let plot = Rect::new(r.x + pad_l, r.y + 6.0 * s, r.w - pad_l - 6.0 * s, r.h - 20.0 * s);
+    for f in [0.0f32, 0.5, 1.0] {
+        let y = (plot.y + plot.h * (1.0 - f)).round();
+        draw_rectangle(plot.x, y, plot.w, s.max(1.0), col_a(ui::BORDER, if f == 0.0 { 1.0 } else { 0.5 }));
+        let label = format!("{}", (top * f).round());
+        text::draw(art, &label, plot.x - text::width(art, &label, s) - 4.0 * s, y - 3.0 * s, s, col(ui::DIM));
+    }
+    for (k, i) in [0, n / 2, n - 1].into_iter().enumerate() {
+        let label = format!("año {}", years[i]);
+        let x = plot.x + plot.w * i as f32 / (n - 1) as f32 - [0.0, 0.5, 1.0][k] * text::width(art, &label, s);
+        text::draw(art, &label, x, plot.y + plot.h + 4.0 * s, s, col(ui::DIM));
+    }
+    let at = |i: usize, v: f32| (plot.x + plot.w * i as f32 / (n - 1) as f32, plot.y + plot.h * (1.0 - v / top));
+    for se in series {
+        for i in 1..n.min(se.values.len()) {
+            let (x0, y0) = at(i - 1, se.values[i - 1]);
+            let (x1, y1) = at(i, se.values[i]);
+            draw_line(x0, y0, x1, y1, (1.5 * s).max(1.0), se.color);
+        }
+    }
+    if !cx.hit(plot) {
+        return None;
+    }
+    let i = (((cx.mouse.x - plot.x) / plot.w) * (n - 1) as f32).round().clamp(0.0, (n - 1) as f32) as usize;
+    let x = at(i, 0.0).0.round();
+    draw_rectangle(x, plot.y, s.max(1.0), plot.h, col_a(ui::HILITE, 0.6));
+    Some(i)
+}
+
 /// Lineages of a species, depth-first from its root: (id, depth).
 fn lineage_tree(all: &[Lineage], species: u8) -> Vec<(u32, usize)> {
     fn walk(all: &[Lineage], id: u32, depth: usize, out: &mut Vec<(u32, usize)>) {
@@ -261,8 +317,14 @@ impl Game {
         if self.show_saves {
             self.saves_dialog(&mut cx);
         }
+        if self.show_minimap {
+            self.minimap(&mut cx);
+        }
         if self.show_lineages {
             self.lineages_dialog(&mut cx);
+        }
+        if self.show_stats {
+            self.stats_dialog(&mut cx);
         }
         if self.show_help {
             self.help(&mut cx);
@@ -328,6 +390,7 @@ impl Game {
             ("Fronteras".into(), self.show_territory),
             ("Reinos".into(), self.show_kingdoms),
             ("Linajes".into(), self.show_lineages),
+            ("Historia".into(), self.show_stats),
         ];
         let mut rx = screen_width() - 4.0 * s;
         let mut clicked: Option<usize> = None;
@@ -388,6 +451,7 @@ impl Game {
             Some(4) => self.show_territory = !self.show_territory,
             Some(5) => self.show_kingdoms = !self.show_kingdoms,
             Some(6) => self.toggle_lineages(),
+            Some(7) => self.show_stats = !self.show_stats,
             _ => {}
         }
     }
@@ -1164,6 +1228,119 @@ impl Game {
         }
     }
 
+    fn stats_dialog(&mut self, cx: &mut Ctx) {
+        const TABS: [&str; 4] = ["Pueblos", "Fauna", "Reinos", "Mundo"];
+        const SPECIES_COLORS: [u32; 8] = [0xe0b070, 0x7ac060, 0xa8a8b8, 0x50c8a0, 0xf0f0e8, 0xc0a080, 0x8a8aa0, 0x9a6a40];
+        let s = cx.s;
+        let art = &self.art;
+        let w = &self.world;
+        let dw = 430.0 * s;
+        let dh = 250.0 * s;
+        let r = Rect::new(((screen_width() - dw) / 2.0).round(), ((screen_height() - dh) / 2.0).round(), dw, dh);
+        cx.over = true;
+        panel(r, s);
+        let tx = text::draw(art, "Historia", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        let mut bx = r.x + 16.0 * s + tx;
+        let mut tab_click = None;
+        for (i, t) in TABS.iter().enumerate() {
+            let (b, clicked) = text_button(cx, art, t, bx, r.y + 3.0 * s, 11.0 * s, self.stats_tab == i);
+            if clicked {
+                tab_click = Some(i);
+            }
+            bx += b.w + 2.0 * s;
+        }
+        let years: Vec<u32> = w.history.iter().map(|y| y.year).collect();
+        let per = |sp: u8| w.history.iter().map(move |y| y.species.get(sp as usize).copied().unwrap_or(0) as f32).collect::<Vec<f32>>();
+        let series: Vec<Series> = match self.stats_tab {
+            0 => species::SAPIENTS
+                .iter()
+                .map(|&sp| Series { name: species::def(sp).plural.to_string(), color: col(SPECIES_COLORS[sp as usize]), values: per(sp) })
+                .collect(),
+            1 => species::ANIMALS
+                .iter()
+                .map(|&sp| Series { name: species::def(sp).plural.to_string(), color: col(SPECIES_COLORS[sp as usize]), values: per(sp) })
+                .collect(),
+            2 => {
+                let mut realms: Vec<_> = w.living_kingdoms().collect();
+                realms.sort_by(|a, b| b.pop.cmp(&a.pop));
+                realms
+                    .iter()
+                    .take(6)
+                    .map(|k| Series {
+                        name: k.name.clone(),
+                        color: crate::palette::kingdom(k.color),
+                        values: w.history.iter().map(|y| y.realm_pop(k.id).unwrap_or(0) as f32).collect(),
+                    })
+                    .collect()
+            }
+            _ => {
+                let pick = |f: fn(&orbis_sim::history::YearStats) -> u16| w.history.iter().map(|y| f(y) as f32).collect::<Vec<f32>>();
+                vec![
+                    Series { name: "Ciudades".into(), color: col(ui::ACCENT), values: pick(|y| y.cities) },
+                    Series { name: "Reinos".into(), color: col(ui::BLUE), values: pick(|y| y.kingdoms) },
+                    Series { name: "Guerras".into(), color: col(ui::RED), values: pick(|y| y.wars) },
+                    Series { name: "Barcos".into(), color: col(0x8ad0e0), values: pick(|y| y.boats) },
+                    Series { name: "Religiones".into(), color: col(FAITH), values: pick(|y| y.faiths) },
+                ]
+            }
+        };
+        let legend_w = 120.0 * s;
+        let chart = Rect::new(r.x + 8.0 * s, r.y + 20.0 * s, dw - legend_w - 20.0 * s, dh - 42.0 * s);
+        let hover = line_chart(cx, art, chart, &years, &series);
+        // legend: colour, name and the value at the hovered year (or the last)
+        let lx = chart.x + chart.w + 8.0 * s;
+        let at = hover.unwrap_or(years.len().saturating_sub(1));
+        let year_label = years.get(at).map_or(String::new(), |y| format!("Año {y}"));
+        text::draw(art, &year_label, lx, chart.y, s, col(ui::DIM));
+        for (k, se) in series.iter().enumerate() {
+            let y = chart.y + 12.0 * s + k as f32 * 11.0 * s;
+            draw_rectangle(lx, y + 2.0 * s, 5.0 * s, 3.0 * s, se.color);
+            let v = se.values.get(at).map_or("-".to_string(), |v| format!("{}", v.round()));
+            let vw = text::width(art, &v, s);
+            let name = text::fit(art, &se.name, s, legend_w - vw - 14.0 * s);
+            text::draw(art, &name, lx + 8.0 * s, y, s, col(ui::TEXT));
+            text::draw(art, &v, r.x + dw - 8.0 * s - vw, y, s, col(ui::DIM));
+        }
+        let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + dh - 16.0 * s, 12.0 * s, false);
+        if let Some(i) = tab_click {
+            self.stats_tab = i;
+        }
+        if close || (cx.pressed && !cx.hit(r)) {
+            self.show_stats = false;
+        }
+    }
+
+    /// The whole world in a corner: click (or drag) to fly there.
+    fn minimap(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let (gw, gh) = (self.world.grid.w as f32, self.world.grid.h as f32);
+        let k = (110.0 * s / gw).min(80.0 * s / gh);
+        let (mw, mh) = ((gw * k).round(), (gh * k).round());
+        let r = Rect::new(screen_width() - mw - 6.0 * s, screen_height() - 40.0 * s - mh - 6.0 * s, mw, mh);
+        let frame = Rect::new(r.x - s, r.y - s, r.w + 2.0 * s, r.h + 2.0 * s);
+        cx.claim(frame);
+        draw_rectangle(frame.x + s, frame.y + s, frame.w, frame.h, col_a(ui::SHADOW, 0.6));
+        self.terrain.draw_mini(r, self.show_territory);
+        outline(frame, s, col(ui::BORDER));
+        // what the camera sees
+        let (x0, y0, x1, y1) = self.cam.view_tiles(0);
+        let to = |x: i32, y: i32| (r.x + (x.clamp(0, gw as i32) as f32) * k, r.y + (y.clamp(0, gh as i32) as f32) * k);
+        let (ax, ay) = to(x0, y0);
+        let (bx, by) = to(x1 + 1, y1 + 1);
+        outline(Rect::new(ax.round(), ay.round(), (bx - ax).max(2.0).round(), (by - ay).max(2.0).round()), s.max(1.0), col(0xffffff));
+        if let Selection::Unit(id) = self.selection {
+            if let Some(u) = self.world.units.get(id) {
+                draw_rectangle(r.x + u.x * k - s, r.y + u.y * k - s, 2.0 * s, 2.0 * s, col(ui::ACCENT));
+            }
+        }
+        let held = cx.hit(r) && (cx.pressed || (self.interactive() && is_mouse_button_down(MouseButton::Left)));
+        if held {
+            let (wx, wy) = ((cx.mouse.x - r.x) / k, (cx.mouse.y - r.y) / k);
+            self.cam.center_on(wx, wy);
+            self.follow = false;
+        }
+    }
+
     fn saves_dialog(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let art = &self.art;
@@ -1259,6 +1436,8 @@ impl Game {
             ("L", "leyes del mundo y eras"),
             ("P", "partidas guardadas"),
             ("G", "linajes y genética"),
+            ("T", "historia en gráficas"),
+            ("M", "mostrar u ocultar el minimapa"),
             ("F5 / F9", "guardado y carga rápidos"),
             ("N", "nuevo mundo"),
             ("Esc", "inspeccionar / cerrar"),

@@ -51,6 +51,7 @@ pub struct Options {
     pub laws_dialog: bool,
     pub saves_dialog: bool,
     pub lineages_dialog: bool,
+    pub stats_dialog: bool,
     pub select_ruler: bool,
     pub select_boat: bool,
     pub quicksave: bool,
@@ -80,6 +81,7 @@ impl Default for Options {
             laws_dialog: false,
             saves_dialog: false,
             lineages_dialog: false,
+            stats_dialog: false,
             select_ruler: false,
             select_boat: false,
             quicksave: false,
@@ -138,6 +140,7 @@ impl Options {
                 "--laws" => o.laws_dialog = true,
                 "--saves" => o.saves_dialog = true,
                 "--lineages" => o.lineages_dialog = true,
+                "--stats" => o.stats_dialog = true,
                 "--select-ruler" => o.select_ruler = true,
                 "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
@@ -291,6 +294,10 @@ pub struct Game {
     pub show_lineages: bool,
     /// Species shown in the lineages dialog.
     pub lineage_species: usize,
+    pub show_stats: bool,
+    /// Chart shown in the history dialog.
+    pub stats_tab: usize,
+    pub show_minimap: bool,
     /// Save slot summaries, refreshed when the saves dialog opens.
     pub slots: Vec<Option<Result<SaveMeta, String>>>,
     pub new_shape: MapShape,
@@ -360,6 +367,9 @@ impl Game {
             show_saves: false,
             show_lineages: false,
             lineage_species: 0,
+            show_stats: opts.stats_dialog,
+            stats_tab: 0,
+            show_minimap: true,
             slots: Vec::new(),
             new_shape: opts.shape,
             new_size: opts.size.min(2),
@@ -709,6 +719,12 @@ impl Game {
         if is_key_pressed(KeyCode::G) {
             self.toggle_lineages();
         }
+        if is_key_pressed(KeyCode::T) {
+            self.show_stats = !self.show_stats;
+        }
+        if is_key_pressed(KeyCode::M) {
+            self.show_minimap = !self.show_minimap;
+        }
         if is_key_pressed(KeyCode::F5) {
             self.save_slot(0);
         }
@@ -729,12 +745,13 @@ impl Game {
             self.cat = (self.cat + 1) % self.cats.len();
         }
         if is_key_pressed(KeyCode::Escape) {
-            if self.show_help || self.show_new_world || self.show_laws || self.show_saves || self.show_lineages {
+            if self.show_help || self.show_new_world || self.show_laws || self.show_saves || self.show_lineages || self.show_stats {
                 self.show_help = false;
                 self.show_new_world = false;
                 self.show_laws = false;
                 self.show_saves = false;
                 self.show_lineages = false;
+                self.show_stats = false;
             } else if self.tool.is_some() {
                 self.tool = None;
             } else {

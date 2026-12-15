@@ -156,6 +156,11 @@ fuente e interfaz son propios.
     recesivos que portan y armas), de ciudades (con su cultura, religión,
     dinastía, defensas y puerto) y de barcos (con su rumbo y su pasaje).
   - *Árbol de linajes* de cada especie.
+  - *Historia en gráficas*: población de cada pueblo y de la fauna, de los
+    reinos más poblados y del mundo (ciudades, reinos, guerras, barcos y
+    religiones), año a año.
+  - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
+    vista a cualquier parte del mundo.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
   - *Zoom pixel-perfect*: con vista general del mapa al alejarse.
@@ -181,6 +186,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--years N` | Simula N años antes de empezar |
 | `--load N` | Carga la partida de la ranura N |
 | `--lineages` | Abre el árbol de linajes |
+| `--stats` | Abre la historia en gráficas |
 | `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
@@ -199,6 +205,8 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `L` | Leyes del mundo y cambio de era |
 | `P` | Partidas guardadas |
 | `G` | Linajes y genética |
+| `T` | Historia en gráficas |
+| `M` | Mostrar u ocultar el minimapa |
 | `F5` / `F9` | Guardado y carga rápidos (ranura 1) |
 | `[` / `]` | Tamaño del pincel |
 | `Tab` | Siguiente categoría de poderes |
@@ -236,6 +244,7 @@ crates/
 - `society`: casas, dinastías, culturas y sus costumbres.
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
+- `history`: el anuario del mundo, una instantánea por año para las gráficas.
 - `health`: enfermedades, contagio, letalidad e inmunidad.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
   mar. Usan el mismo A* que los caminantes, pero sobre agua, y las masas de
@@ -281,5 +290,5 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 - Más edificios (templos, mercados, graneros) y progreso por eras.
 - Más criaturas y monstruos (de bioma, voladores, no-muertos).
 - Comercio entre ciudades y rutas mercantes.
-- Minimapa, estadísticas e historial con gráficas.
+- Logros.
 - Versión web (WASM), que macroquad ya soporta.

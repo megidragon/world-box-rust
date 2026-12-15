@@ -462,6 +462,15 @@ impl TerrainView {
         self.overlays[c].update(&self.scratch_ov);
     }
 
+    /// The whole map squeezed into `r`, for the minimap.
+    pub fn draw_mini(&self, r: Rect, territory: bool) {
+        let params = || DrawTextureParams { dest_size: Some(vec2(r.w, r.h)), ..Default::default() };
+        draw_texture_ex(&self.overview, r.x, r.y, WHITE, params());
+        if territory {
+            draw_texture_ex(&self.overview_ov, r.x, r.y, WHITE, params());
+        }
+    }
+
     pub fn draw(&self, cam: &Camera, w: i32, h: i32, territory: bool) {
         let tp = cam.tile_px;
         if !cam.detailed() {

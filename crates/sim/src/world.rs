@@ -14,6 +14,7 @@ use crate::events::{Event, LogEntry, LogKind};
 use crate::genetics::{self, Heritage, Lineage};
 use crate::grid::{CHUNK, Grid, nearest_walkable, nearest_water};
 use crate::health::{self, Disease};
+use crate::history::{self, YearStats};
 use crate::laws::Laws;
 use crate::names;
 use crate::path::Pathfinder;
@@ -84,6 +85,8 @@ pub struct World {
     pub religions: Vec<Religion>,
     pub diseases: Vec<Disease>,
     pub alliances: Vec<Alliance>,
+    /// One snapshot per year, for the history charts.
+    pub history: Vec<YearStats>,
 }
 
 impl World {
@@ -127,6 +130,7 @@ impl World {
             religions: Vec::new(),
             diseases: Vec::new(),
             alliances: Vec::new(),
+            history: Vec::new(),
         }
     }
 
@@ -176,6 +180,7 @@ impl World {
         era::update(self);
         disasters::update(self);
         self.remove_dead();
+        history::update(self);
     }
 
     /// Frees the slots of creatures that died, emitting their last events.
