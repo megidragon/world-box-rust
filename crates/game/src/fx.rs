@@ -178,6 +178,16 @@ impl Fx {
                     self.spawn(x, y + 0.5, 0.2, 1.2, 0.8, 0.8, 2.0, 0xc8b08a, 1.0);
                 }
             }
+            Event::Eruption { x, y } => {
+                self.shake = self.shake.max(0.4);
+                for _ in 0..24 {
+                    let c = *self.rng.pick(&[0xff8a30, 0xffd050, 0xf05a20]);
+                    self.spawn(x, y, 0.8, 1.6, 7.0, 1.1, 1.0, c, 9.0);
+                }
+                for _ in 0..10 {
+                    self.spawn(x, y, 1.0, 0.4, 1.8, 2.5, 3.0, 0x3a3230, -0.2);
+                }
+            }
             Event::BuildingLost { x, y } => {
                 for _ in 0..20 {
                     let c = *self.rng.pick(&[0x6a4a2a, 0x9a7a5a, 0x5a5a5a]);

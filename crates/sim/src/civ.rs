@@ -1,7 +1,11 @@
 //! Settlements, realms, diplomacy and war.
 
+use serde::{Deserialize, Serialize};
+
+use crate::era;
 use crate::events::{Event, LogKind};
 use crate::grid::{Grid, ring_point};
+use crate::laws::Law;
 use crate::names;
 use crate::rng::hash2;
 use crate::species::{self, STONEBORN, SpeciesId};
@@ -17,13 +21,13 @@ const TIER_POP: [u32; 4] = [0, 8, 22, 45];
 pub const TIER_NAMES: [&str; 4] = ["Campamento", "Aldea", "Pueblo", "Ciudad"];
 const TIER_ARTICLE: [&str; 4] = ["un campamento", "una aldea", "un pueblo", "una ciudad"];
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum BuildingKind {
     Hall,
     House,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Building {
     pub id: u32,
     pub kind: BuildingKind,
@@ -54,7 +58,7 @@ impl Building {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct City {
     pub id: u32,
     pub name: String,
@@ -103,7 +107,7 @@ impl City {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Kingdom {
     pub id: u32,
     pub name: String,
@@ -120,7 +124,7 @@ pub struct Kingdom {
     pub target: Option<u32>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct War {
     pub a: u32,
     pub b: u32,
@@ -590,10 +594,12 @@ fn plan_orchards(w: &mut World, cid: u32) {
 
 fn births(w: &mut World, cid: u32) {
     let Some(c) = w.city(cid) else { return };
-    let ok = c.pop < c.housing && c.food >= 3 + c.pop as i32 / 4 && c.adults >= 2 && !c.buildings.is_empty();
+    // at most three children for every two adults who feed them
+    let ok = c.pop < c.housing && c.food >= 3 + c.pop as i32 / 4 && c.adults >= 2 && c.adults * 5 >= c.pop * 2 && !c.buildings.is_empty();
     let (species, kingdom, cx, cy) = (c.species, c.kingdom, c.cx, c.cy);
     let homes = c.buildings.clone();
-    if !ok || !w.rng.chance(species::def(species).breed) {
+    let odds = species::def(species).breed * era::def(w.era.era).births;
+    if !ok || !w.laws.get(Law::Births) || !w.rng.chance(odds) {
         return;
     }
     let b = homes[w.rng.below(homes.len() as u32) as usize];
@@ -615,7 +621,7 @@ fn expansion(w: &mut World, cid: u32) {
     let kcities = w.kingdom(c.kingdom).map(|k| k.cities).unwrap_or(1);
     let eligible = c.pop >= 16 + 8 * kcities && c.food >= 12 && c.adults >= 10;
     let (cx, cy, species, name) = (c.cx, c.cy, c.species, c.name.clone());
-    if !eligible || !w.rng.chance(0.06) {
+    if !eligible || !w.laws.get(Law::Colonies) || !w.rng.chance(0.06) {
         return;
     }
     let region = w.grid.region[w.grid.idx(cx, cy)];
@@ -933,9 +939,10 @@ fn kingdom_think(w: &mut World, kid: u32) {
 /// Large realms risk losing provinces, especially conquered foreign ones.
 /// Keeps any single realm from swallowing the whole world.
 fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
-    if cities.len() < 4 {
+    if cities.len() < 4 || !w.laws.get(Law::Rebellions) {
         return false;
     }
+    let unrest = era::def(w.era.era).rebellion;
     let Some(k) = w.kingdom(kid) else { return false };
     let (capital, ksp) = (k.capital, k.species);
     for &cid in cities {
@@ -944,7 +951,7 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
             continue;
         }
         let foreign = c.species != ksp;
-        let p = 0.004 * (cities.len() as f32 - 3.0) * if foreign { 3.0 } else { 1.0 };
+        let p = 0.004 * (cities.len() as f32 - 3.0) * if foreign { 3.0 } else { 1.0 } * unrest;
         if w.rng.chance(p) {
             rebel(w, cid, kid);
             return true;
@@ -1082,7 +1089,7 @@ fn diplomacy(w: &mut World, kid: u32) {
         if my_pop < 10 {
             p *= 0.2;
         }
-        if w.rng.chance(p) {
+        if w.laws.get(Law::Wars) && w.rng.chance(p * era::def(w.era.era).war) {
             declare_war(w, kid, oid);
         }
     }

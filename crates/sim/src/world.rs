@@ -2,11 +2,16 @@
 
 use std::collections::VecDeque;
 
+use serde::{Deserialize, Serialize};
+
 use crate::ai;
 use crate::civ::{self, Building, City, Kingdom, War};
+use crate::disasters::{self, Ongoing};
 use crate::ecology;
+use crate::era::{self, EraState};
 use crate::events::{Event, LogEntry, LogKind};
-use crate::grid::{Grid, nearest_walkable};
+use crate::grid::{CHUNK, Grid, nearest_walkable};
+use crate::laws::Laws;
 use crate::names;
 use crate::path::Pathfinder;
 use crate::rng::Rng;
@@ -29,6 +34,7 @@ pub struct Census {
     pub city_members: Vec<Vec<u32>>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct World {
     pub seed: u64,
     pub grid: Grid,
@@ -41,16 +47,26 @@ pub struct World {
     pub truces: Vec<(u32, u32, u64)>,
     pub tick: u64,
     pub rng: Rng,
+    /// Visual cues for the client; drained every frame, never saved.
+    #[serde(skip)]
     pub events: Vec<Event>,
     pub chronicle: VecDeque<LogEntry>,
     pub log_seq: u64,
+    #[serde(skip)]
     pub spatial: SpatialGrid,
+    #[serde(skip)]
     pub pathfinder: Pathfinder,
     pub fires: Vec<u32>,
     pub lava: Vec<u32>,
+    #[serde(skip)]
     pub regions_dirty: bool,
+    #[serde(skip)]
     pub path_budget: u32,
+    #[serde(skip)]
     pub census: Census,
+    pub laws: Laws,
+    pub era: EraState,
+    pub ongoing: Vec<Ongoing>,
 }
 
 impl World {
@@ -61,6 +77,8 @@ impl World {
     pub fn empty(w: i32, h: i32, seed: u64) -> World {
         let grid = Grid::new(w, h);
         let n = grid.len();
+        let mut rng = Rng::new(seed ^ 0x5EED_0F_0B15);
+        let era = EraState::new(&mut rng, 0);
         World {
             seed,
             grid,
@@ -71,7 +89,7 @@ impl World {
             wars: Vec::new(),
             truces: Vec::new(),
             tick: 0,
-            rng: Rng::new(seed ^ 0x5EED_0F_0B15),
+            rng,
             events: Vec::new(),
             chronicle: VecDeque::new(),
             log_seq: 0,
@@ -82,7 +100,26 @@ impl World {
             regions_dirty: true,
             path_budget: PATH_BUDGET,
             census: Census::default(),
+            laws: Laws::default(),
+            era,
+            ongoing: Vec::new(),
         }
+    }
+
+    /// Rebuilds the caches that are not saved (spatial index, pathfinding
+    /// buffers, regions, census, render flags) after loading a world.
+    pub fn rebuild_runtime(&mut self) {
+        let (w, h) = (self.grid.w, self.grid.h);
+        self.spatial = SpatialGrid::new(w, h);
+        self.pathfinder = Pathfinder::new(self.grid.len());
+        self.grid.chunks_x = (w + CHUNK - 1) / CHUNK;
+        self.grid.chunks_y = (h + CHUNK - 1) / CHUNK;
+        self.grid.dirty = vec![true; (self.grid.chunks_x * self.grid.chunks_y) as usize];
+        self.grid.compute_regions();
+        self.regions_dirty = false;
+        self.path_budget = PATH_BUDGET;
+        self.laws.normalize();
+        civ::census(self);
     }
 
     /// Advances the simulation by one tick (one in-game day).
@@ -103,6 +140,8 @@ impl World {
         }
         ecology::update(self);
         civ::update(self);
+        era::update(self);
+        disasters::update(self);
         self.remove_dead();
     }
 

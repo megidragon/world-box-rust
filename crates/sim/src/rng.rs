@@ -1,6 +1,8 @@
 //! Small, fast and deterministic random number generation (xoshiro256++).
 
-#[derive(Clone, Debug)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Rng {
     s: [u64; 4],
 }

@@ -4,6 +4,7 @@ use crate::unit::UnitStore;
 
 pub const CELL: i32 = 8;
 
+#[derive(Default)]
 pub struct SpatialGrid {
     cw: i32,
     ch: i32,

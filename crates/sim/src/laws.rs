@@ -1,0 +1,170 @@
+//! World laws: switches that allow or forbid whole families of behaviour.
+//! They restrain the world, never the player: god powers always work.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Law {
+    Founding,
+    Colonies,
+    Wars,
+    Rebellions,
+    Births,
+    Aging,
+    Hunger,
+    AnimalBreeding,
+    PredatorsHuntPeople,
+    PlantGrowth,
+    ForestSpread,
+    FireSpread,
+    Disasters,
+    Storms,
+    Meteors,
+    Quakes,
+    Wildfires,
+    Eruptions,
+    Eras,
+}
+
+pub const LAW_COUNT: usize = 19;
+
+pub struct LawInfo {
+    pub law: Law,
+    pub group: &'static str,
+    pub name: &'static str,
+    pub desc: &'static str,
+    pub default: bool,
+}
+
+const fn law(law: Law, group: &'static str, name: &'static str, desc: &'static str, default: bool) -> LawInfo {
+    LawInfo { law, group, name, desc, default }
+}
+
+/// In the same order as [`Law`].
+pub const LAWS: [LawInfo; LAW_COUNT] = [
+    law(Law::Founding, "Civilización", "Nuevos asentamientos", "Los nómadas pueden fundar aldeas y reinos nuevos.", true),
+    law(Law::Colonies, "Civilización", "Colonización", "Las ciudades prósperas envían colonos a fundar ciudades nuevas.", true),
+    law(
+        Law::Wars,
+        "Civilización",
+        "Guerras",
+        "Los reinos pueden declararse la guerra por su cuenta. Tu poder de Discordia sigue funcionando.",
+        true,
+    ),
+    law(Law::Rebellions, "Civilización", "Rebeliones", "Las provincias de los reinos grandes pueden independizarse.", true),
+    law(Law::Births, "Civilización", "Natalidad", "Nacen nuevos habitantes en las ciudades.", true),
+    law(Law::Aging, "Criaturas", "Envejecimiento", "Las criaturas mueren de viejas. Desactivada, nadie muere por la edad.", true),
+    law(Law::Hunger, "Criaturas", "Hambre", "Las criaturas necesitan comer. Desactivada, nadie pasa hambre ni caza para comer.", true),
+    law(Law::AnimalBreeding, "Criaturas", "Cría animal", "Los animales tienen crías.", true),
+    law(
+        Law::PredatorsHuntPeople,
+        "Criaturas",
+        "Depredadores audaces",
+        "Los depredadores hambrientos se atreven con las crías de los pueblos.",
+        true,
+    ),
+    law(Law::PlantGrowth, "Naturaleza", "Crecimiento vegetal", "La hierba, los arbustos y los árboles crecen.", true),
+    law(Law::ForestSpread, "Naturaleza", "Bosques que avanzan", "Los árboles siembran brotes a su alrededor.", true),
+    law(Law::FireSpread, "Naturaleza", "Propagación del fuego", "El fuego salta a la vegetación y a los edificios cercanos.", true),
+    law(Law::Disasters, "Desastres", "Desastres naturales", "El mundo sufre catástrofes por sí solo de vez en cuando.", true),
+    law(Law::Storms, "Desastres", "Tormentas eléctricas", "Rayos que caen sobre una región durante un rato.", true),
+    law(Law::Meteors, "Desastres", "Lluvias de meteoritos", "Rocas del cielo que abren cráteres.", true),
+    law(Law::Quakes, "Desastres", "Terremotos", "Sacudidas que deforman el relieve y dañan edificios.", true),
+    law(Law::Wildfires, "Desastres", "Incendios forestales", "Bosques que arden solos, sobre todo en épocas secas.", true),
+    law(Law::Eruptions, "Desastres", "Erupciones", "Las montañas expulsan lava que fluye ladera abajo.", true),
+    law(
+        Law::Eras,
+        "Mundo",
+        "Ciclo de eras",
+        "Las eras se suceden cada pocas décadas y cambian el clima y el ánimo del mundo. Desactivado, la era actual no termina.",
+        true,
+    ),
+];
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Laws {
+    flags: Vec<bool>,
+}
+
+impl Default for Laws {
+    fn default() -> Self {
+        Laws { flags: LAWS.iter().map(|l| l.default).collect() }
+    }
+}
+
+impl Laws {
+    #[inline]
+    pub fn get(&self, law: Law) -> bool {
+        self.flags.get(law as usize).copied().unwrap_or(LAWS[law as usize].default)
+    }
+
+    pub fn set(&mut self, law: Law, on: bool) {
+        self.normalize();
+        self.flags[law as usize] = on;
+    }
+
+    pub fn toggle(&mut self, law: Law) {
+        let on = self.get(law);
+        self.set(law, !on);
+    }
+
+    /// Saves from older versions may know fewer laws: fill the gaps with defaults.
+    pub fn normalize(&mut self) {
+        while self.flags.len() < LAW_COUNT {
+            let next = LAWS[self.flags.len()].default;
+            self.flags.push(next);
+        }
+        self.flags.truncate(LAW_COUNT);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_matches_enum_order() {
+        for (i, info) in LAWS.iter().enumerate() {
+            assert_eq!(info.law as usize, i, "{}", info.name);
+        }
+    }
+
+    #[test]
+    fn aging_law_decides_old_age_deaths() {
+        use crate::world::World;
+        use crate::worldgen::GenParams;
+        let mut w = World::new(&GenParams { width: 64, height: 48, seed: 8, civilizations: false, ..Default::default() });
+        w.laws.set(Law::Aging, false);
+        for u in w.units.iter_mut() {
+            u.age = u.lifespan + 5;
+        }
+        let elders = w.units.len();
+        w.step();
+        assert_eq!(w.units.iter().filter(|u| u.age > u.lifespan).count(), elders);
+        w.laws.set(Law::Aging, true);
+        w.step();
+        assert_eq!(w.units.iter().filter(|u| u.age > u.lifespan).count(), 0);
+    }
+
+    #[test]
+    fn founding_law_keeps_nomads_wandering() {
+        use crate::world::World;
+        use crate::worldgen::GenParams;
+        let mut w = World::new(&GenParams { width: 128, height: 96, seed: 5, ..Default::default() });
+        w.laws.set(Law::Founding, false);
+        for _ in 0..300 {
+            w.step();
+        }
+        assert_eq!(w.living_cities().count(), 0);
+    }
+
+    #[test]
+    fn old_saves_get_defaults() {
+        let mut laws = Laws { flags: vec![false; 3] };
+        assert!(!laws.get(Law::Founding));
+        assert!(laws.get(Law::Eras), "unknown laws read as their default");
+        laws.toggle(Law::Eras);
+        assert!(!laws.get(Law::Eras));
+        assert_eq!(laws.flags.len(), LAW_COUNT);
+    }
+}

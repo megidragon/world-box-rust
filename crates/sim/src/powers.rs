@@ -199,9 +199,14 @@ fn damage_units(w: &mut World, x: f32, y: f32, r: f32, dmg: i32) {
 }
 
 fn lightning(w: &mut World, x: i32, y: i32) {
+    strike(w, x, y, 2.2, 60);
+}
+
+/// A lightning bolt; storms use weaker ones than the player's.
+pub fn strike(w: &mut World, x: i32, y: i32, reach: f32, damage: i32) {
     let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
     w.push_event(Event::Lightning { x: fx, y: fy });
-    damage_units(w, fx, fy, 2.2, 60);
+    damage_units(w, fx, fy, reach, damage);
     for_circle(w, x, y, 1, |w, xx, yy, _| {
         let i = w.grid.idx(xx, yy);
         ecology::ignite(&mut w.grid, &mut w.fires, i);

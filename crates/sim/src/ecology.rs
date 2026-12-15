@@ -1,6 +1,8 @@
 //! Living landscape: plant growth (random tile ticks), lava flows and fire.
 
 use crate::civ;
+use crate::era;
+use crate::laws::Law;
 use crate::grid::Grid;
 use crate::noise::smoothstep;
 use crate::terrain::*;
@@ -25,6 +27,9 @@ fn random_ticks(w: &mut World) {
 }
 
 fn tick_tile(w: &mut World, i: usize) {
+    let growth = era::def(w.era.era).growth;
+    let plants = w.laws.get(Law::PlantGrowth);
+    let forests = w.laws.get(Law::ForestSpread);
     let g = &mut w.grid;
     let rng = &mut w.rng;
     match g.surface[i] {
@@ -50,7 +55,7 @@ fn tick_tile(w: &mut World, i: usize) {
                 }
             } else {
                 g.surface_timer[i] = 0;
-                if g.flora[i] == Flora::Crop && g.flora_stage[i] < 3 && rng.chance(0.25) {
+                if g.flora[i] == Flora::Crop && g.flora_stage[i] < 3 && plants && rng.chance(0.25 * growth) {
                     g.flora_stage[i] += 1;
                     g.mark_dirty_i(i);
                 }
@@ -61,11 +66,11 @@ fn tick_tile(w: &mut World, i: usize) {
     }
 
     let t = g.terrain_i(i);
-    if !matches!(t, Terrain::Land | Terrain::Hills) || g.building[i] != 0 || g.fire[i] > 0 {
+    if !plants || !matches!(t, Terrain::Land | Terrain::Hills) || g.building[i] != 0 || g.fire[i] > 0 {
         return;
     }
     let (x, y) = g.xy(i);
-    let fert = g.biome[i].fertility() * if t == Terrain::Hills { 0.7 } else { 1.0 };
+    let fert = g.biome[i].fertility() * if t == Terrain::Hills { 0.7 } else { 1.0 } * growth;
     let moist = g.moisture[i] as f32 / 255.0;
     match g.flora[i] {
         Flora::None => {
@@ -85,7 +90,7 @@ fn tick_tile(w: &mut World, i: usize) {
                 if trees >= 9 {
                     p *= 0.25;
                 }
-                if rng.chance(p) {
+                if forests && rng.chance(p) {
                     g.flora[i] = Flora::Sapling;
                     g.flora_stage[i] = 0;
                     g.mark_dirty_i(i);
@@ -99,13 +104,13 @@ fn tick_tile(w: &mut World, i: usize) {
         Flora::Bush => {
             // tended orchards inside a settlement ripen faster
             let tended = g.owner[i] != 0;
-            if g.flora_stage[i] < 3 && rng.chance(if tended { 1.0 } else { 0.7 }) {
+            if g.flora_stage[i] < 3 && rng.chance(if tended { 1.0 } else { 0.7 } * growth) {
                 g.flora_stage[i] = (g.flora_stage[i] + if tended { 2 } else { 1 }).min(3);
                 g.mark_dirty_i(i);
             }
         }
         Flora::Sapling => {
-            if rng.chance(0.6) {
+            if rng.chance(0.6 * growth) {
                 g.flora_stage[i] += 1;
                 if g.flora_stage[i] >= 3 {
                     g.flora[i] = Flora::Tree;
@@ -116,7 +121,7 @@ fn tick_tile(w: &mut World, i: usize) {
         }
         Flora::Tree => {
             if g.flora_stage[i] < 2 {
-                if rng.chance(0.3) {
+                if rng.chance(0.3 * growth) {
                     g.flora_stage[i] += 1;
                     g.mark_dirty_i(i);
                 }
@@ -282,6 +287,8 @@ fn update_fire(w: &mut World) {
     if w.fires.is_empty() {
         return;
     }
+    let spreading = w.laws.get(Law::FireSpread);
+    let heat = era::def(w.era.era).fire;
     let mut lit: Vec<u32> = Vec::new();
     let mut k = 0;
     while k < w.fires.len() {
@@ -306,12 +313,12 @@ fn update_fire(w: &mut World) {
         let (x, y) = w.grid.xy(i);
         for (dx, dy) in NEIGHBORS8 {
             let (nx, ny) = (x + dx, y + dy);
-            if !w.grid.in_bounds(nx, ny) {
+            if !spreading || !w.grid.in_bounds(nx, ny) {
                 continue;
             }
             let n = w.grid.idx(nx, ny);
             let diagonal = dx != 0 && dy != 0;
-            let p = spread_chance(&w.grid, n) * if diagonal { 0.5 } else { 1.0 };
+            let p = spread_chance(&w.grid, n) * if diagonal { 0.5 } else { 1.0 } * heat;
             if p > 0.0 && w.rng.chance(p) {
                 ignite(&mut w.grid, &mut lit, n);
             }

@@ -1,11 +1,14 @@
 //! The tile map, stored as a struct of arrays for cache-friendly sweeps.
 
+use serde::{Deserialize, Serialize};
+
 use crate::rng::Rng;
 use crate::terrain::{Flora, Surface, Terrain};
 
 /// Side of a render chunk, in tiles. The renderer redraws whole chunks.
 pub const CHUNK: i32 = 32;
 
+#[derive(Serialize, Deserialize)]
 pub struct Grid {
     pub w: i32,
     pub h: i32,
@@ -28,6 +31,8 @@ pub struct Grid {
     pub region: Vec<u32>,
     pub chunks_x: i32,
     pub chunks_y: i32,
+    /// Render chunks to redraw; rebuilt after loading a save.
+    #[serde(skip)]
     pub dirty: Vec<bool>,
 }
 

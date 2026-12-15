@@ -9,6 +9,9 @@ use orbis_sim::powers::{self, Power};
 use orbis_sim::species;
 use orbis_sim::terrain::Terrain;
 use orbis_sim::unit::UnitId;
+use orbis_sim::disasters::{self, Disaster};
+use orbis_sim::era::{self, Era};
+use orbis_sim::save::SaveMeta;
 use orbis_sim::{GenParams, MapShape, World};
 
 use crate::art::Art;
@@ -16,6 +19,7 @@ use crate::camera::Camera;
 use crate::fx::Fx;
 use crate::palette::{col, ui};
 use crate::scene::{Scene, SceneCtx};
+use crate::saves;
 use crate::terrain_view::TerrainView;
 use crate::tools::{self, Action, Category, Tool};
 
@@ -41,6 +45,12 @@ pub struct Options {
     pub speed: usize,
     /// Powers applied at start-up, for testing: (power, x, y, radius).
     pub apply: Vec<(String, i32, i32, i32)>,
+    pub era: Option<Era>,
+    pub disaster: Option<Disaster>,
+    pub laws_dialog: bool,
+    pub saves_dialog: bool,
+    pub quicksave: bool,
+    pub load: Option<usize>,
 }
 
 impl Default for Options {
@@ -61,6 +71,12 @@ impl Default for Options {
             ui_scale: None,
             speed: 1,
             apply: Vec::new(),
+            era: None,
+            disaster: None,
+            laws_dialog: false,
+            saves_dialog: false,
+            quicksave: false,
+            load: None,
         }
     }
 }
@@ -104,6 +120,24 @@ impl Options {
                 "--tool" => o.tool = Some(val("--tool")?),
                 "--ui-scale" => o.ui_scale = Some(val("--ui-scale")?.parse().map_err(|_| "escala inválida")?),
                 "--speed" => o.speed = val("--speed")?.parse::<usize>().map_err(|_| "velocidad inválida")?.min(SPEEDS.len() - 1),
+                "--era" => {
+                    let v = val("--era")?;
+                    o.era = Some(era_by_name(&v).ok_or_else(|| format!("era desconocida: {v}"))?);
+                }
+                "--disaster" => {
+                    let v = val("--disaster")?;
+                    o.disaster = Some(disaster_by_name(&v).ok_or_else(|| format!("desastre desconocido: {v}"))?);
+                }
+                "--laws" => o.laws_dialog = true,
+                "--saves" => o.saves_dialog = true,
+                "--quicksave" => o.quicksave = true,
+                "--load" => {
+                    let n: usize = val("--load")?.parse().map_err(|_| "ranura inválida")?;
+                    if !(1..=saves::SLOTS).contains(&n) {
+                        return Err(format!("la ranura debe estar entre 1 y {}", saves::SLOTS));
+                    }
+                    o.load = Some(n - 1);
+                }
                 "--apply" => {
                     let v = val("--apply")?;
                     let mut parts = v.split(':');
@@ -122,6 +156,36 @@ impl Options {
         }
         Ok(o)
     }
+}
+
+fn era_by_name(n: &str) -> Option<Era> {
+    Some(match n {
+        "calma" => Era::Calm,
+        "bonanza" => Era::Bounty,
+        "sequia" => Era::Drought,
+        "tormentas" => Era::Storms,
+        "escarcha" => Era::Frost,
+        "ignea" => Era::Fire,
+        "discordia" => Era::Strife,
+        _ => return None,
+    })
+}
+
+fn disaster_by_name(n: &str) -> Option<Disaster> {
+    Some(match n {
+        "storm" => Disaster::Storm,
+        "meteors" => Disaster::Meteors,
+        "quake" => Disaster::Quake,
+        "wildfire" => Disaster::Wildfire,
+        "eruption" => Disaster::Eruption,
+        _ => return None,
+    })
+}
+
+/// Short label for an era (its name without the leading "Era").
+pub fn era_label(e: Era) -> &'static str {
+    let name = era::def(e).name;
+    name.strip_prefix("Era de ").or_else(|| name.strip_prefix("Era ")).unwrap_or(name)
 }
 
 /// Command-line names for the god powers.
@@ -199,6 +263,10 @@ pub struct Game {
     pub show_kingdoms: bool,
     pub show_help: bool,
     pub show_new_world: bool,
+    pub show_laws: bool,
+    pub show_saves: bool,
+    /// Save slot summaries, refreshed when the saves dialog opens.
+    pub slots: Vec<Option<Result<SaveMeta, String>>>,
     pub new_shape: MapShape,
     pub new_size: usize,
     pub new_civs: bool,
@@ -262,6 +330,9 @@ impl Game {
             show_kingdoms: opts.kingdoms,
             show_help: false,
             show_new_world: false,
+            show_laws: opts.laws_dialog,
+            show_saves: false,
+            slots: Vec::new(),
             new_shape: opts.shape,
             new_size: opts.size.min(2),
             new_civs: !opts.empty,
@@ -286,7 +357,49 @@ impl Game {
         if let Some(name) = game.opts.tool.clone() {
             game.select_tool_by_name(&name);
         }
+        if let Some(slot) = game.opts.load {
+            game.load_slot(slot);
+        }
+        if game.opts.saves_dialog {
+            game.open_saves();
+        }
         game
+    }
+
+    pub fn open_saves(&mut self) {
+        self.slots = (0..saves::SLOTS).map(saves::read_meta).collect();
+        self.show_saves = true;
+    }
+
+    pub fn save_slot(&mut self, slot: usize) {
+        let view = (self.cam.x, self.cam.y, self.cam.level as u8);
+        let meta = SaveMeta::describe(&self.world, &self.params, view, saves::now());
+        match saves::write(slot, &self.world, &meta) {
+            Ok(_) => self.toast(format!("Mundo guardado en la ranura {}", slot + 1)),
+            Err(e) => self.toast(format!("No se pudo guardar: {e}")),
+        }
+        if self.show_saves {
+            self.open_saves();
+        }
+    }
+
+    pub fn load_slot(&mut self, slot: usize) {
+        match saves::load(slot) {
+            Ok((meta, world)) => {
+                self.world = world;
+                self.params = meta.params;
+                self.terrain = TerrainView::new(&mut self.world);
+                self.cam = Camera::new(meta.view.0, meta.view.1, meta.view.2 as usize);
+                self.fx.clear();
+                self.selection = Selection::None;
+                self.follow = false;
+                self.toasts.clear();
+                self.log_seen = self.world.log_seq;
+                self.show_saves = false;
+                self.toast(format!("Partida de la ranura {} cargada: año {}", slot + 1, self.world.year()));
+            }
+            Err(e) => self.toast(format!("No se pudo cargar la ranura {}: {e}", slot + 1)),
+        }
     }
 
     pub fn regenerate(&mut self) {
@@ -333,6 +446,21 @@ impl Game {
         self.time += dt as f64;
         self.ui_scale = self.opts.ui_scale.unwrap_or_else(|| (screen_height() / 380.0).floor().clamp(1.0, 4.0));
         if self.frames == 2 {
+            if let Some(e) = self.opts.era.take() {
+                era::start(&mut self.world, e);
+            }
+            if let Some(d) = self.opts.disaster.take() {
+                if disasters::start(&mut self.world, d) {
+                    if let Some(e) = self.world.chronicle.back() {
+                        self.cam.center_on(e.x as f32 + 0.5, e.y as f32 + 0.5);
+                    }
+                } else {
+                    self.toast("No hay lugar para ese desastre en este mundo".into());
+                }
+            }
+            if std::mem::take(&mut self.opts.quicksave) {
+                self.save_slot(0);
+            }
             for (name, x, y, r) in std::mem::take(&mut self.opts.apply) {
                 if let Some(a) = action_by_name(&name) {
                     self.run_action(a, x, y, r);
@@ -373,6 +501,10 @@ impl Game {
         self.scene.draw(&ctx);
         self.fx.draw(&self.cam, &self.art);
         self.fx.draw_flash();
+        let tint = era::def(self.world.era.era).tint;
+        if tint[3] > 0 {
+            draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::from_rgba(tint[0], tint[1], tint[2], tint[3]));
+        }
         self.draw_brush();
         self.draw_ui();
         if self.interactive() {
@@ -494,6 +626,26 @@ impl Game {
         if is_key_pressed(KeyCode::H) || is_key_pressed(KeyCode::F1) {
             self.show_help = !self.show_help;
         }
+        if is_key_pressed(KeyCode::L) {
+            self.show_laws = !self.show_laws;
+        }
+        if is_key_pressed(KeyCode::P) {
+            if self.show_saves {
+                self.show_saves = false;
+            } else {
+                self.open_saves();
+            }
+        }
+        if is_key_pressed(KeyCode::F5) {
+            self.save_slot(0);
+        }
+        if is_key_pressed(KeyCode::F9) {
+            if saves::read_meta(0).is_some() {
+                self.load_slot(0);
+            } else {
+                self.toast("La ranura 1 está vacía: guarda primero con F5".into());
+            }
+        }
         if is_key_pressed(KeyCode::N) {
             self.show_new_world = !self.show_new_world;
         }
@@ -504,9 +656,11 @@ impl Game {
             self.cat = (self.cat + 1) % self.cats.len();
         }
         if is_key_pressed(KeyCode::Escape) {
-            if self.show_help || self.show_new_world {
+            if self.show_help || self.show_new_world || self.show_laws || self.show_saves {
                 self.show_help = false;
                 self.show_new_world = false;
+                self.show_laws = false;
+                self.show_saves = false;
             } else if self.tool.is_some() {
                 self.tool = None;
             } else {

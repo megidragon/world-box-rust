@@ -3,6 +3,8 @@
 //! Every tile stores a height (0..=255). The terrain class is derived from the
 //! height band, so "raise"/"lower" and "paint X" tools stay consistent.
 
+use serde::{Deserialize, Serialize};
+
 pub const H_SHALLOW: u8 = 70;
 pub const H_SAND: u8 = 100;
 pub const H_LAND: u8 = 108;
@@ -10,7 +12,7 @@ pub const H_HILLS: u8 = 170;
 pub const H_MOUNTAIN: u8 = 200;
 pub const H_PEAK: u8 = 230;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]
 pub enum Terrain {
     Deep,
     Shallow,
@@ -83,7 +85,7 @@ impl Terrain {
 }
 
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]
 pub enum Biome {
     Temperate,
     Arid,
@@ -114,7 +116,7 @@ impl Biome {
 
 /// Man-made or catastrophic overlays on top of the natural ground.
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]
 pub enum Surface {
     Natural,
     Farmland,
@@ -126,7 +128,7 @@ pub enum Surface {
 /// grass density 1..=3, berries 0..=3, sapling growth 0..=2,
 /// tree age 0 (young) ..= 2 (old), crop growth 0..=3 (3 = ripe).
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]
 pub enum Flora {
     None,
     Grass,

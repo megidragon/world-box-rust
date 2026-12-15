@@ -14,6 +14,9 @@ fn main() {
     let t0 = Instant::now();
     let civilizations = std::env::var("NOCIV").is_err();
     let mut w = World::new(&GenParams { seed, civilizations, ..Default::default() });
+    if std::env::var("NODISASTERS").is_ok() {
+        w.laws.set(orbis_sim::laws::Law::Disasters, false);
+    }
     println!("generated {}x{} world in {:?}, {} creatures", w.grid.w, w.grid.h, t0.elapsed(), w.units.len());
     let mut last_log = 0;
     let t0 = Instant::now();

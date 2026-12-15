@@ -4,14 +4,18 @@
 
 pub mod ai;
 pub mod civ;
+pub mod disasters;
 pub mod ecology;
+pub mod era;
 pub mod events;
 pub mod grid;
+pub mod laws;
 pub mod names;
 pub mod noise;
 pub mod path;
 pub mod powers;
 pub mod rng;
+pub mod save;
 pub mod spatial;
 pub mod species;
 pub mod terrain;

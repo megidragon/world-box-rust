@@ -4,6 +4,8 @@
 
 use macroquad::prelude::*;
 use orbis_sim::MapShape;
+use orbis_sim::era::{self, ERAS};
+use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{BuildingKind, TIER_NAMES};
 use orbis_sim::events::LogKind;
 use orbis_sim::species::{self, Kind};
@@ -11,7 +13,8 @@ use orbis_sim::terrain::Terrain;
 use orbis_sim::unit::{Job, Resource};
 
 use crate::art::Art;
-use crate::game::{Game, SIZES, SPEEDS, Selection};
+use crate::game::{Game, SIZES, SPEEDS, Selection, era_label};
+use crate::saves;
 use crate::palette::{col, col_a, ui};
 use crate::scene::team_color;
 use crate::text;
@@ -90,6 +93,7 @@ fn kind_color(k: LogKind) -> u32 {
         LogKind::Disaster => 0xf08a3a,
         LogKind::Death => 0x9a94a8,
         LogKind::Info => ui::BLUE,
+        LogKind::Era => 0xc8a0f0,
     }
 }
 
@@ -150,6 +154,12 @@ impl Game {
         if self.selection != Selection::None {
             self.inspector(&mut cx);
         }
+        if self.show_laws {
+            self.laws_dialog(&mut cx);
+        }
+        if self.show_saves {
+            self.saves_dialog(&mut cx);
+        }
         if self.show_help {
             self.help(&mut cx);
         }
@@ -209,6 +219,8 @@ impl Game {
         let labels: Vec<(String, bool)> = vec![
             ("?".into(), self.show_help),
             ("Nuevo".into(), self.show_new_world),
+            ("Partidas".into(), self.show_saves),
+            ("Leyes".into(), self.show_laws),
             ("Fronteras".into(), self.show_territory),
             ("Reinos".into(), self.show_kingdoms),
         ];
@@ -223,22 +235,6 @@ impl Game {
             }
             rx -= 2.0 * s;
         }
-        rx -= 6.0 * s;
-        let mut speed_click = None;
-        for i in (0..SPEEDS.len()).rev() {
-            let w = text::width(art, SPEEDS[i].0, s) + 8.0 * s;
-            rx -= w;
-            let (_, c) = text_button(cx, art, SPEEDS[i].0, rx, by, h, !self.paused && self.speed == i);
-            if c {
-                speed_click = Some(i);
-            }
-            rx -= s;
-        }
-        let pause_label = if self.paused { ">" } else { "II" };
-        let w = text::width(art, pause_label, s) + 8.0 * s;
-        rx -= w + s;
-        let (_, pause_click) = text_button(cx, art, pause_label, rx, by, h, self.paused);
-
         let limit = rx - 8.0 * s;
         let mut x = 6.0 * s;
         let put = |x: &mut f32, t: &str, c: Color, gap: f32| {
@@ -251,7 +247,9 @@ impl Game {
             }
         };
         put(&mut x, "ORBIS", col(ui::ACCENT), 10.0 * s);
-        put(&mut x, &format!("Año {}  Mes {}", self.world.year(), self.world.month() + 1), col(ui::TEXT), 12.0 * s);
+        put(&mut x, &format!("Año {}  Mes {}", self.world.year(), self.world.month() + 1), col(ui::TEXT), 8.0 * s);
+        let age = era::def(self.world.era.era);
+        put(&mut x, age.name, col(age.color), 12.0 * s);
         let stats = [
             ("Población", self.world.sapient_population()),
             ("Reinos", self.world.living_kingdoms().count() as u32),
@@ -274,16 +272,17 @@ impl Game {
         match clicked {
             Some(0) => self.show_help = !self.show_help,
             Some(1) => self.show_new_world = !self.show_new_world,
-            Some(2) => self.show_territory = !self.show_territory,
-            Some(3) => self.show_kingdoms = !self.show_kingdoms,
+            Some(2) => {
+                if self.show_saves {
+                    self.show_saves = false;
+                } else {
+                    self.open_saves();
+                }
+            }
+            Some(3) => self.show_laws = !self.show_laws,
+            Some(4) => self.show_territory = !self.show_territory,
+            Some(5) => self.show_kingdoms = !self.show_kingdoms,
             _ => {}
-        }
-        if let Some(i) = speed_click {
-            self.speed = i;
-            self.paused = false;
-        }
-        if pause_click {
-            self.paused = !self.paused;
         }
     }
 
@@ -309,6 +308,29 @@ impl Game {
         }
         if let Some(i) = tab_click {
             self.cat = i;
+        }
+
+        // time controls, right-aligned on the tab row
+        let mut rx = sw - 4.0 * s;
+        let mut speed_click = None;
+        for i in (0..SPEEDS.len()).rev() {
+            let w = text::width(&self.art, SPEEDS[i].0, s) + 8.0 * s;
+            rx -= w;
+            let (_, c) = text_button(cx, &self.art, SPEEDS[i].0, rx, ty, 11.0 * s, !self.paused && self.speed == i);
+            if c {
+                speed_click = Some(i);
+            }
+            rx -= s;
+        }
+        let pause_label = if self.paused { "Reanudar" } else { "Pausa" };
+        rx -= text::width(&self.art, pause_label, s) + 8.0 * s + s;
+        let (_, pause_click) = text_button(cx, &self.art, pause_label, rx, ty, 11.0 * s, self.paused);
+        if let Some(i) = speed_click {
+            self.speed = i;
+            self.paused = false;
+        }
+        if pause_click {
+            self.paused = !self.paused;
         }
 
         // tools
@@ -646,6 +668,180 @@ impl Game {
         }
     }
 
+    fn laws_dialog(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let art = &self.art;
+        let columns: [&[&str]; 2] = [&["Civilización", "Criaturas"], &["Naturaleza", "Desastres", "Mundo"]];
+        let rows_in = |groups: &[&str]| -> usize { groups.iter().map(|g| 1 + LAWS.iter().filter(|l| l.group == *g).count()).sum() };
+        let rows = columns.iter().map(|c| rows_in(c)).max().unwrap_or(0);
+        let (col_w, row_h) = (150.0 * s, 10.0 * s);
+        let w = 2.0 * col_w + 18.0 * s;
+        let laws_h = rows as f32 * row_h;
+        let h = 20.0 * s + laws_h + 6.0 * s + 40.0 * s + 22.0 * s + 18.0 * s;
+        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
+        cx.over = true;
+        panel(r, s);
+        text::draw(art, "Leyes del mundo", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+
+        let mut hint: Option<String> = None;
+        let mut toggle: Option<Law> = None;
+        for (ci, groups) in columns.iter().enumerate() {
+            let x0 = r.x + 8.0 * s + ci as f32 * (col_w + 2.0 * s);
+            let mut y = r.y + 20.0 * s;
+            for g in groups.iter() {
+                text::draw(art, g, x0, y, s, col(ui::DIM));
+                y += row_h;
+                for info in LAWS.iter().filter(|l| l.group == *g) {
+                    let row = Rect::new(x0, y - s, col_w, row_h);
+                    let hov = cx.hit(row);
+                    if hov {
+                        draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+                        hint = Some(info.desc.to_string());
+                    }
+                    let on = self.world.laws.get(info.law);
+                    let b = Rect::new(x0 + 2.0 * s, y, 7.0 * s, 7.0 * s);
+                    draw_rectangle(b.x, b.y, b.w, b.h, col(if on { ui::GREEN } else { ui::BG3 }));
+                    outline(b, s, col(if hov { ui::HILITE } else { ui::BORDER }));
+                    text::draw(art, info.name, x0 + 13.0 * s, y, s, col(if on { ui::TEXT } else { ui::DIM }));
+                    if hov && cx.pressed {
+                        toggle = Some(info.law);
+                    }
+                    y += row_h;
+                }
+            }
+        }
+
+        let mut y = r.y + 20.0 * s + laws_h + 4.0 * s;
+        draw_rectangle(r.x + 6.0 * s, y, w - 12.0 * s, s, col(ui::BORDER));
+        y += 4.0 * s;
+        let current = self.world.era.era;
+        let d = era::def(current);
+        let status = if self.world.laws.get(Law::Eras) {
+            format!("Era actual: {} (quedan {} años)", d.name, self.world.era.years_left(self.world.tick))
+        } else {
+            format!("Era actual: {} (ciclo detenido)", d.name)
+        };
+        text::draw(art, &status, r.x + 8.0 * s, y, s, col(d.color));
+        y += 11.0 * s;
+        let mut bx = r.x + 8.0 * s;
+        let mut pick = None;
+        for e in ERAS {
+            let label = era_label(e);
+            let bw = text::width(art, label, s) + 8.0 * s;
+            if bx + bw > r.x + w - 8.0 * s {
+                bx = r.x + 8.0 * s;
+                y += 13.0 * s;
+            }
+            let (b, clicked) = text_button(cx, art, label, bx, y, 11.0 * s, e == current);
+            if cx.hit(b) {
+                let ed = era::def(e);
+                hint = Some(format!("{}: {}. Haz clic para que empiece ahora.", ed.name, ed.desc));
+            }
+            if clicked {
+                pick = Some(e);
+            }
+            bx += bw + 2.0 * s;
+        }
+        y += 15.0 * s;
+        let help = hint.unwrap_or_else(|| "Pasa el ratón por una ley para ver qué hace; haz clic para activarla o desactivarla. Tus poderes siempre funcionan.".to_string());
+        for (k, line) in text::wrap(art, &help, s, w - 16.0 * s).iter().take(2).enumerate() {
+            text::draw(art, line, r.x + 8.0 * s, y + k as f32 * 9.0 * s, s, col(ui::TEXT));
+        }
+        let by = r.y + h - 16.0 * s;
+        let (b1, reset) = text_button(cx, art, "Valores por defecto", r.x + 8.0 * s, by, 12.0 * s, false);
+        let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s + b1.w + 4.0 * s, by, 12.0 * s, false);
+
+        if let Some(l) = toggle {
+            self.world.laws.toggle(l);
+        }
+        if let Some(e) = pick {
+            era::start(&mut self.world, e);
+        }
+        if reset {
+            self.world.laws = Laws::default();
+        }
+        if close || (cx.pressed && !cx.hit(r)) {
+            self.show_laws = false;
+        }
+    }
+
+    fn saves_dialog(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let art = &self.art;
+        let row_h = 24.0 * s;
+        let w = 310.0 * s;
+        let h = 20.0 * s + saves::SLOTS as f32 * row_h + 34.0 * s;
+        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
+        cx.over = true;
+        panel(r, s);
+        text::draw(art, "Partidas guardadas", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        let mut save_to = None;
+        let mut load_from = None;
+        for slot in 0..saves::SLOTS {
+            let y = r.y + 18.0 * s + slot as f32 * row_h;
+            let row = Rect::new(r.x + 4.0 * s, y, w - 8.0 * s, row_h - 2.0 * s);
+            draw_rectangle(row.x, row.y, row.w, row.h, col(if slot % 2 == 0 { ui::BG2 } else { ui::BG }));
+            let tx = row.x + 4.0 * s;
+            let label_w = text::draw(art, &format!("Ranura {}", slot + 1), tx, y + 3.0 * s, s, col(ui::ACCENT)) + 6.0 * s;
+            let info = self.slots.get(slot).and_then(|m| m.as_ref());
+            // buttons right-aligned: [Guardar | Sobrescribir] [Cargar]
+            let save_label = if info.is_some() { "Sobrescribir" } else { "Guardar" };
+            let load_w = text::width(art, "Cargar", s) + 8.0 * s;
+            let save_w = text::width(art, save_label, s) + 8.0 * s;
+            let load_x = row.x + row.w - 4.0 * s - load_w;
+            let save_x = load_x - 3.0 * s - save_w;
+            let text_w = save_x - tx - 6.0 * s;
+            match info {
+                None => {
+                    text::draw(art, "Vacía", tx, y + 12.0 * s, s, col(ui::DIM));
+                }
+                Some(Ok(m)) => {
+                    let head = format!("Año {} · {} hab. · {} reinos · {} ciudades", m.year, m.population, m.kingdoms, m.cities);
+                    let head = text::fit(art, &head, s, text_w - label_w);
+                    text::draw(art, &head, tx + label_w, y + 3.0 * s, s, col(ui::TEXT));
+                    let sub = format!(
+                        "{} · {} {}x{} · {}",
+                        m.era,
+                        m.params.shape.name(),
+                        m.params.width,
+                        m.params.height,
+                        saves::ago(m.saved_at)
+                    );
+                    text::draw(art, &text::fit(art, &sub, s, text_w), tx, y + 12.0 * s, s, col(ui::DIM));
+                }
+                Some(Err(e)) => {
+                    let msg = text::fit(art, &format!("Ilegible: {e}"), s, text_w);
+                    text::draw(art, &msg, tx, y + 12.0 * s, s, col(ui::RED));
+                }
+            }
+            let (_, save) = text_button(cx, art, save_label, save_x, y + 5.0 * s, 12.0 * s, false);
+            if save {
+                save_to = Some(slot);
+            }
+            if matches!(info, Some(Ok(_))) {
+                let (_, load) = text_button(cx, art, "Cargar", load_x, y + 5.0 * s, 12.0 * s, false);
+                if load {
+                    load_from = Some(slot);
+                }
+            }
+        }
+        let fy = r.y + h - 15.0 * s;
+        let (b, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, fy, 12.0 * s, false);
+        let note = format!("F5 guarda en la ranura 1, F9 la carga · {}", saves::dir().display());
+        let note = text::fit(art, &note, s, w - b.w - 24.0 * s);
+        text::draw(art, &note, r.x + 14.0 * s + b.w, fy + 3.0 * s, s, col(ui::DIM));
+
+        if let Some(slot) = save_to {
+            self.save_slot(slot);
+        }
+        if let Some(slot) = load_from {
+            self.load_slot(slot);
+        }
+        if close || (cx.pressed && !cx.hit(r)) {
+            self.show_saves = false;
+        }
+    }
+
     fn help(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let art = &self.art;
@@ -661,6 +857,9 @@ impl Game {
             ("K", "mostrar u ocultar fronteras"),
             ("R", "lista de reinos"),
             ("F", "seguir a la criatura elegida"),
+            ("L", "leyes del mundo y eras"),
+            ("P", "partidas guardadas"),
+            ("F5 / F9", "guardado y carga rápidos"),
             ("N", "nuevo mundo"),
             ("Esc", "inspeccionar / cerrar"),
             ("F12", "captura de pantalla"),

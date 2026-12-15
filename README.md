@@ -30,7 +30,22 @@ fuente e interfaz son propios.
   y reclaman territorio.
 - **Reinos**: tienen soberano y línea de sucesión. Envían colonos a fundar
   ciudades, declaran guerras a sus vecinos, asedian y conquistan ciudades y
-  firman la paz. Los imperios demasiado grandes sufren rebeliones.
+  firman la paz. Los imperios demasiado grandes sufren rebeliones. Cuando hay
+  un incendio en su territorio, los habitantes acuden a apagarlo.
+- **Eras**: cada 25 a 45 años el mundo entra en una nueva era que cambia el
+  crecimiento, el fuego, la natalidad, el hambre, la guerra y los desastres:
+  Calma, Bonanza, Sequía, Tormentas, Escarcha, Ígnea y Discordia.
+- **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
+  meteoritos, terremotos, incendios forestales y erupciones volcánicas, más o
+  menos frecuentes según la era (con 10 años de gracia al principio).
+- **Leyes del mundo**: 19 interruptores para permitir o prohibir
+  asentamientos, colonias, guerras, rebeliones, natalidad, envejecimiento,
+  hambre, cría animal, depredadores, crecimiento vegetal, avance de los
+  bosques, propagación del fuego, cada tipo de desastre y el ciclo de eras.
+  Restringen al mundo, nunca al jugador.
+- **Partidas**: 6 ranuras de guardado con resumen (año, población, reinos,
+  era), guardado y carga rápidos, y escritura atómica para no corromper una
+  partida anterior.
 - **Poderes divinos**:
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
     montaña o cumbre, y lava.
@@ -64,6 +79,9 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--shape continents\|pangea\|archipelago` | Forma de las tierras |
 | `--empty` | Mundo sin pueblos iniciales (solo fauna) |
 | `--years N` | Simula N años antes de empezar |
+| `--load N` | Carga la partida de la ranura N |
+| `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
+| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
 
@@ -75,8 +93,11 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | Clic derecho o rueda pulsada + arrastrar | Mover la cámara |
 | Rueda, `Q` / `E` | Zoom |
 | `WASD` / flechas | Desplazarse |
-| `Espacio` | Pausa |
+| `Espacio` | Pausa (también con los botones de tiempo de la barra inferior) |
 | `1` – `6` | Velocidad del tiempo (x1 a x32) |
+| `L` | Leyes del mundo y cambio de era |
+| `P` | Partidas guardadas |
+| `F5` / `F9` | Guardado y carga rápidos (ranura 1) |
 | `[` / `]` | Tamaño del pincel |
 | `Tab` | Siguiente categoría de poderes |
 | `K` | Mostrar u ocultar fronteras |
@@ -106,8 +127,14 @@ crates/
 - `spatial`: rejilla de cubos para consultas de vecindad.
 - `civ`: ciudades, oficios, construcción, reinos, diplomacia, asedios y rebeliones.
 - `powers`: poderes divinos.
+- `laws`, `era` y `disasters`: leyes del mundo, eras y desastres espontáneos.
+- `save`: formato de partida versionado (serde + postcard) con una cabecera
+  ligera que permite listar ranuras sin cargar el mundo entero.
 
 Un tick equivale a un día; un año son 360 ticks.
+
+Las partidas se guardan en `~/.local/share/orbis/saves/` (o `$XDG_DATA_HOME`,
+y su equivalente en macOS y Windows).
 
 **`orbis`** genera todo su arte al arrancar a partir de sprites definidos como
 texto, empaquetados en un único atlas:
@@ -125,13 +152,12 @@ texto, empaquetados en un único atlas:
 cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
-# CITIES=1 añade el detalle de cada ciudad; NOCIV=1 genera un mundo sin pueblos
+# CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 ```
 
 ## Hoja de ruta
 
-- Guardar y cargar mundos.
 - Sonido y música.
 - Ciclo de día y noche y estaciones.
 - Barcos, pesca en alta mar y migración entre islas.

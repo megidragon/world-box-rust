@@ -1,9 +1,11 @@
 //! Things that happened during a tick: transient visual cues for the
 //! renderer and chronicle entries for the player.
 
+use serde::{Deserialize, Serialize};
+
 use crate::species::SpeciesId;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum LogKind {
     Info,
     Civ,
@@ -11,6 +13,7 @@ pub enum LogKind {
     Peace,
     Disaster,
     Death,
+    Era,
 }
 
 #[derive(Clone, Debug)]
@@ -23,9 +26,10 @@ pub enum Event {
     Rain { x: f32, y: f32, radius: f32 },
     BuildingDone { x: f32, y: f32 },
     BuildingLost { x: f32, y: f32 },
+    Eruption { x: f32, y: f32 },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LogEntry {
     pub seq: u64,
     pub tick: u64,

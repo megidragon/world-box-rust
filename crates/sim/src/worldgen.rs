@@ -1,5 +1,7 @@
 //! Procedural world generation: landmasses, climate, vegetation and the first inhabitants.
 
+use serde::{Deserialize, Serialize};
+
 use crate::grid::Grid;
 use crate::noise::{Noise, smoothstep};
 use crate::rng::Rng;
@@ -7,7 +9,7 @@ use crate::species::{self, BEAR, Habitat, RABBIT, SHEEP, SpeciesId, WOLF};
 use crate::terrain::*;
 use crate::world::World;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum MapShape {
     Continents,
     Pangea,
@@ -26,7 +28,7 @@ impl MapShape {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GenParams {
     pub width: i32,
     pub height: i32,

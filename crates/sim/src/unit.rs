@@ -1,16 +1,18 @@
 //! Creatures and the generational arena that stores them.
 
+use serde::{Deserialize, Serialize};
+
 use crate::species::{self, SpeciesId};
 use crate::world::TICKS_PER_YEAR;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub struct UnitId {
     pub idx: u32,
     pub generation: u32,
 }
 
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Job {
     None,
     Farmer,
@@ -47,14 +49,14 @@ impl Job {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Resource {
     Food,
     Wood,
     Stone,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Work {
     Chop,
     Mine,
@@ -63,6 +65,7 @@ pub enum Work {
     Farm,
     Graze,
     Build,
+    Extinguish,
 }
 
 impl Work {
@@ -75,11 +78,12 @@ impl Work {
             Work::Farm => 15,
             Work::Graze => 15,
             Work::Build => u16::MAX,
+            Work::Extinguish => 12,
         }
     }
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Task {
     Idle,
     Wait { until: u64 },
@@ -97,7 +101,7 @@ pub enum Task {
 pub const FLAG_KING: u8 = 1;
 pub const FLAG_SETTLER: u8 = 2;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Unit {
     pub id: UnitId,
     pub species: SpeciesId,
@@ -208,6 +212,7 @@ impl Unit {
                 Work::Farm => "Trabajando el campo",
                 Work::Graze => "Pastando",
                 Work::Build => "Construyendo",
+                Work::Extinguish => "Apagando un fuego",
             },
             Task::Deliver => "Llevando recursos",
             Task::Attack { .. } => "Combatiendo",
@@ -221,7 +226,7 @@ impl Unit {
 
 /// Generational arena. Slots are taken out while a unit is being updated,
 /// so a unit can freely access the rest of the world during its own turn.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct UnitStore {
     slots: Vec<Option<Unit>>,
     gens: Vec<u32>,

@@ -13,6 +13,7 @@ pub enum PathResult {
     Unreachable,
 }
 
+#[derive(Default)]
 pub struct Pathfinder {
     g: Vec<u32>,
     parent: Vec<u32>,

@@ -6,6 +6,7 @@ mod font_data;
 mod fx;
 mod game;
 mod palette;
+mod saves;
 mod scene;
 mod terrain_view;
 mod text;
@@ -40,6 +41,11 @@ const USAGE: &str = "Uso: orbis [opciones]
   --tool NOMBRE         herramienta inicial (p. ej. Rayo)
   --ui-scale N          escala de la interfaz
   --apply PODER:X,Y[:R] aplica un poder al empezar (fire, meteor, lava, human...)
+  --era NOMBRE          empieza en una era (calma, bonanza, sequia, tormentas, escarcha, ignea, discordia)
+  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption)
+  --load N              carga la partida de la ranura N
+  --quicksave           guarda en la ranura 1 al empezar
+  --laws / --saves      abre el diálogo de leyes o el de partidas
   --screenshot RUTA     guarda una captura y sale (tras --frames N)";
 
 #[macroquad::main(window_conf)]

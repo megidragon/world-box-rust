@@ -4,8 +4,10 @@
 //! picks a new task when idle and then advances its current task.
 
 use crate::civ;
+use crate::era;
 use crate::events::Event;
 use crate::grid::{Grid, nearest_walkable, search_ring};
+use crate::laws::Law;
 use crate::path::{PathResult, line_path};
 use crate::species::{self, Kind, SpeciesDef};
 use crate::terrain::{Flora, Surface, Terrain};
@@ -32,11 +34,24 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     u.acting = false;
 
     u.age += 1;
-    if u.age >= u.lifespan {
+    if u.age >= u.lifespan && w.laws.get(Law::Aging) {
         u.dead = true;
         return;
     }
-    u.hunger = u.hunger.saturating_add(1);
+    if w.laws.get(Law::Hunger) {
+        // harsh eras make creatures hungrier, kind ones less so
+        let extra = era::def(w.era.era).hunger - 1.0;
+        let inc = if extra > 0.0 && w.rng.chance(extra) {
+            2
+        } else if extra < 0.0 && w.rng.chance(-extra) {
+            0
+        } else {
+            1
+        };
+        u.hunger = u.hunger.saturating_add(inc);
+    } else {
+        u.hunger = 0;
+    }
     if u.cooldown > 0 {
         u.cooldown -= 1;
     }
@@ -117,6 +132,14 @@ fn feed(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
 // ------------------------------------------------------------ perception
 
 fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    // Citizens drop what they are doing to fight fires on their own land.
+    if def.kind == Kind::Sapient && u.is_adult() && !matches!(u.task, Task::Work { work: Work::Extinguish, .. }) {
+        if let Some(cid) = u.city {
+            if find_fire(w, u, cid, 7) {
+                return;
+            }
+        }
+    }
     let Some((tid, tx, ty, d2)) = perceive(w, u, def) else { return };
     let fight = match def.kind {
         Kind::Sapient => {
@@ -262,7 +285,7 @@ fn nomad(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         }
     }
     let (tx, ty) = u.tile();
-    if civ::site_ok(w, tx, ty, u.species) {
+    if w.laws.get(Law::Founding) && civ::site_ok(w, tx, ty, u.species) {
         let kingdom = u.kingdom;
         if civ::found_city(w, u, tx, ty, kingdom).is_some() {
             u.task = Task::Wait { until: w.tick + 10 };
@@ -332,7 +355,7 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             }
         }
     }
-    if u.is_adult() && u.hunger < def.eat_every && w.rng.chance(def.breed) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < def.eat_every && w.rng.chance(def.breed * era::def(w.era.era).births) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.5) {
@@ -344,7 +367,7 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
 
 fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     if u.hunger > def.eat_every {
-        let desperate = u.hunger > def.eat_every * 2;
+        let desperate = u.hunger > def.eat_every * 2 && w.laws.get(Law::PredatorsHuntPeople);
         let r = def.sight as f32;
         let mut best: Option<(UnitId, f32)> = None;
         w.spatial.for_each_near(u.x, u.y, r, |idx| {
@@ -370,7 +393,7 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         wander(w, u, 16);
         return;
     }
-    if u.is_adult() && u.hunger < def.eat_every && w.rng.chance(def.breed) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < def.eat_every && w.rng.chance(def.breed * era::def(w.era.era).births) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.4) {
@@ -381,6 +404,9 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
 }
 
 fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
+    if !w.laws.get(Law::AnimalBreeding) {
+        return false;
+    }
     let cap = (def.base_cap as f32 * w.grid.len() as f32 / 50_000.0) as u32;
     if w.census.species[u.species as usize] >= cap.max(4) {
         return false;
@@ -530,6 +556,25 @@ fn find_build(w: &mut World, u: &mut Unit, cid: u32) -> bool {
     let door = w.building(bid).map(|b| b.door()).unwrap();
     let Some(spot) = nearest_walkable(&w.grid, door.0, door.1, 2) else { return false };
     start_work(w, u, Work::Build, pos, spot, bid)
+}
+
+/// A burning tile on the city's land, and an unburnt spot next to it to
+/// fight it from.
+fn find_fire(w: &mut World, u: &mut Unit, cid: u32, r: i32) -> bool {
+    let (now, me) = (w.tick as u32, cid + 1);
+    let (ux, uy) = u.tile();
+    let found = search_ring(&w.grid, &mut w.rng, ux, uy, r, |g, i, _, _| g.fire[i] > 0 && g.owner[i] == me && g.claim[i] <= now);
+    let Some((fx, fy)) = found else { return false };
+    let g = &w.grid;
+    let spot = [(0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
+        .into_iter()
+        .map(|(dx, dy)| (fx + dx, fy + dy))
+        .filter(|&(x, y)| g.walkable(x, y) && g.fire[g.idx(x, y)] == 0)
+        .min_by_key(|&(x, y)| (x - ux).pow(2) + (y - uy).pow(2));
+    match spot {
+        Some(s) => start_work(w, u, Work::Extinguish, (fx, fy), s, 0),
+        None => false,
+    }
 }
 
 fn find_hunt(w: &mut World, u: &mut Unit, r: i32) -> bool {
@@ -761,6 +806,7 @@ fn work_valid(w: &World, work: Work, (tx, ty): (i32, i32), target: u32) -> bool 
         Work::Farm => g.surface[i] == Surface::Farmland && matches!(g.flora[i], Flora::None | Flora::Crop),
         Work::Graze => g.flora[i] == Flora::Grass && g.flora_stage[i] > 0,
         Work::Build => w.building(target).is_some_and(|b| !b.done()),
+        Work::Extinguish => return g.fire[i] > 0,
     }
 }
 
@@ -817,6 +863,19 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             u.hunger = 0;
         }
         Work::Build => {}
+        Work::Extinguish => {
+            // a bucket line douses the tile and its neighbours
+            for (dx, dy) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (x, y) = (tx + dx, ty + dy);
+                if w.grid.in_bounds(x, y) {
+                    let j = w.grid.idx(x, y);
+                    if w.grid.fire[j] > 0 {
+                        w.grid.fire[j] = 0;
+                        w.grid.mark_dirty(x, y);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -971,7 +1030,7 @@ fn settle(w: &mut World, u: &mut Unit, def: &SpeciesDef, x: i32, y: i32) {
         return;
     }
     let kingdom = u.kingdom;
-    if civ::site_ok(w, x, y, u.species) && civ::found_city(w, u, x, y, kingdom).is_some() {
+    if w.laws.get(Law::Colonies) && civ::site_ok(w, x, y, u.species) && civ::found_city(w, u, x, y, kingdom).is_some() {
         u.task = Task::Idle;
         return;
     }
