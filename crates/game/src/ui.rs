@@ -813,6 +813,9 @@ impl Game {
                     Task::Idle | Task::Wait { .. } if u.species == species::BEAR && winter => "Hibernando",
                     Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::flies(u.species) => "Volando",
                     Task::Move { .. } if species::undead(u.species) => "Vagando",
+                    Task::Rampage { .. } if u.species == species::GUARDIAN => "Persigue a los leñadores",
+                    Task::Rampage { .. } if u.species == species::OGRE => "Va a asaltar una despensa",
+                    Task::Idle | Task::Wait { .. } if u.species == species::GUARDIAN => "Dormido entre los árboles",
                     Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::swims(u.species) => "Nadando",
                     _ => u.activity(),
                 };
@@ -1433,7 +1436,7 @@ impl Game {
         const TABS: [&str; 4] = ["Pueblos", "Fauna", "Reinos", "Mundo"];
         const SPECIES_COLORS: [u32; species::COUNT] = [
             0xe0b070, 0x7ac060, 0xa8a8b8, 0x50c8a0, 0xf0f0e8, 0xc0a080, 0x8a8aa0, 0x9a6a40, 0x8a8478, 0x3aa08e, 0xc07a40, 0xd8d4c8, 0xe0c080, 0xf08a3a,
-            0x6a5040, 0xe8e4d8, 0x9ac8e0, 0x5a6a88, 0x7a8494, 0xe05030,
+            0x6a5040, 0xe8e4d8, 0x9ac8e0, 0x5a6a88, 0x7a8494, 0xe05030, 0x2f6a30, 0xff7a28, 0x7a8a4a,
         ];
         let s = cx.s;
         let art = &self.art;

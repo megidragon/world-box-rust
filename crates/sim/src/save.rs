@@ -12,7 +12,7 @@ use crate::worldgen::GenParams;
 
 const MAGIC: &[u8; 4] = b"ORBS";
 /// Bump whenever the serialized world layout changes.
-pub const FORMAT: u32 = 15;
+pub const FORMAT: u32 = 16;
 pub const HEADER_LEN: usize = 12;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

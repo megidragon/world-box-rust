@@ -8,6 +8,7 @@ use crate::crafts;
 use crate::lore::{self, Lore};
 use crate::wonders::{self, Wonder};
 use crate::defense;
+use crate::ecology;
 use crate::era;
 use crate::events::Event;
 use crate::genetics::Heritage;
@@ -248,6 +249,8 @@ pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
         // foxes and eagles are no danger to people, nor sharks to those ashore
         (Kind::Sapient, Kind::Predator) => d2 < 25.0 && species::def(o.species).hp >= 20 && !species::swims(o.species),
         (Kind::Grazer, Kind::Predator) => true,
+        // the forest's guardian minds only the woodcutters
+        (Kind::Monster, Kind::Sapient) if u.species == species::GUARDIAN => u.flags & FLAG_AWAKE != 0 && o.job == Job::Woodcutter && d2 < 49.0,
         // a waking golem hunts people; a dozing one only swats the nosy
         (Kind::Monster, Kind::Sapient) => !species::swims(u.species) && d2 < if u.flags & FLAG_AWAKE != 0 { 49.0 } else { 4.0 },
         (Kind::Sapient | Kind::Grazer | Kind::Predator, Kind::Monster) => !species::swims(o.species) && d2 < 36.0,
@@ -303,6 +306,9 @@ fn decide(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         Kind::Predator => decide_predator(w, u, def),
         Kind::Monster if species::swims(u.species) => decide_serpent(w, u),
         Kind::Monster if species::undead(u.species) => decide_undead(w, u),
+        Kind::Monster if u.species == species::GUARDIAN => decide_guardian(w, u),
+        Kind::Monster if u.species == species::EMBERBIRD => decide_ember(w, u),
+        Kind::Monster if u.species == species::OGRE => decide_ogre(w, u),
         Kind::Monster => decide_golem(w, u),
     }
 }
@@ -447,8 +453,194 @@ fn nearest_town(w: &World, u: &Unit, r: i32) -> Option<u32> {
         .map(|(id, _)| id)
 }
 
+/// Back to its lair, and rest there.
+fn go_home(w: &mut World, u: &mut Unit, r: i32) {
+    if let Some((lx, ly)) = u.settle {
+        if u.dist2(lx as f32 + 0.5, ly as f32 + 0.5) > (r * r) as f32 && go_to(w, u, lx, ly) {
+            return;
+        }
+        if w.rng.chance(0.6) {
+            u.task = Task::Wait { until: w.tick + 90 + w.rng.below(180) as u64 };
+        } else {
+            wander_near(w, u, lx, ly, r);
+        }
+        return;
+    }
+    wander(w, u, r);
+}
+
+/// A forest guardian sleeps rooted in its wood. Awake, it goes after the
+/// woodcutters of the town that wronged the forest (see
+/// `disasters::forest_wrath`).
+fn decide_guardian(w: &mut World, u: &mut Unit) {
+    if let Some((city, until)) = u.quarry {
+        if w.tick < until && w.city(city).is_some() {
+            u.task = Task::Rampage { city, until };
+            return;
+        }
+        u.quarry = None;
+        u.flags &= !FLAG_AWAKE;
+    }
+    go_home(w, u, 3);
+}
+
+/// An ember bird flies about and sets the green below it alight.
+fn decide_ember(w: &mut World, u: &mut Unit) {
+    let (x, y) = u.tile();
+    if w.grid.in_bounds(x, y) {
+        let i = w.grid.idx(x, y);
+        let g = &w.grid;
+        // only the wilds catch: towns' land is too trodden
+        let tinder = g.owner[i] == 0 && !g.terrain_i(i).is_water() && g.fire[i] == 0 && (g.flora[i] == Flora::Tree || g.flora[i] == Flora::Grass && g.flora_stage[i] >= 2);
+        if tinder && w.rng.chance(0.5) {
+            ecology::ignite(&mut w.grid, &mut w.fires, i);
+        }
+    }
+    wander(w, u, 14);
+}
+
+/// An ogre eats any sheep or goat that strays near, and now and then goes
+/// down to raid the stores of a small town.
+fn decide_ogre(w: &mut World, u: &mut Unit) {
+    if let Some((city, until)) = u.quarry {
+        if w.tick < until && w.city(city).is_some() {
+            u.task = Task::Rampage { city, until };
+            return;
+        }
+        u.quarry = None;
+    }
+    let r = u.sight();
+    let mut prey: Option<(UnitId, f32)> = None;
+    w.spatial.for_each_near(u.x, u.y, r, |idx| {
+        let Some(o) = w.units.get_idx(idx) else { return };
+        if matches!(o.species, species::SHEEP | species::GOAT | species::DEER | species::CAMEL) {
+            let d2 = u.dist2(o.x, o.y);
+            if prey.is_none_or(|p| d2 < p.1) {
+                prey = Some((o.id, d2));
+            }
+        }
+    });
+    if let Some((id, _)) = prey {
+        attack(u, id);
+        return;
+    }
+    if w.rng.chance(0.06) {
+        // only a town with stores to spare is worth the trip
+        let small = nearest_town(w, u, 35).filter(|&c| w.city(c).is_some_and(|c| c.pop < 40 && c.food > c.pop as i32 * 3 + 20));
+        if let Some(city) = small {
+            let until = w.tick + 360;
+            u.quarry = Some((city, until));
+            u.task = Task::Rampage { city, until };
+            return;
+        }
+    }
+    go_home(w, u, 8);
+}
+
+/// The guardian on the march: after woodcutters, sowing saplings as it goes.
+fn guardian_wrath(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32, until: u64) {
+    let Some((cx, cy)) = w.city(city).map(|c| (c.cx, c.cy)).filter(|_| w.tick < until) else {
+        u.quarry = None;
+        u.flags &= !FLAG_AWAKE;
+        u.task = Task::Idle;
+        return;
+    };
+    // the forest follows in its footsteps
+    if (w.tick + u.id.idx as u64) % 20 == 0 {
+        let (ux, uy) = u.tile();
+        for _ in 0..3 {
+            let (x, y) = (ux + w.rng.range(-3, 4), uy + w.rng.range(-3, 4));
+            if !w.grid.in_bounds(x, y) {
+                continue;
+            }
+            let i = w.grid.idx(x, y);
+            let g = &mut w.grid;
+            if g.terrain_i(i) == Terrain::Land && g.building[i] == 0 && g.surface[i] == Surface::Natural && matches!(g.flora[i], Flora::None | Flora::Grass) {
+                g.flora[i] = Flora::Sapling;
+                g.flora_stage[i] = 0;
+                g.mark_dirty(x, y);
+            }
+        }
+    }
+    // the nearest woodcutter of that town
+    let r = u.sight() * 1.5;
+    let mut target: Option<(UnitId, f32, f32, f32)> = None;
+    w.spatial.for_each_near(u.x, u.y, r, |idx| {
+        let Some(o) = w.units.get_idx(idx) else { return };
+        if o.city == Some(city) && o.job == Job::Woodcutter && !o.aboard() {
+            let d2 = u.dist2(o.x, o.y);
+            if target.is_none_or(|t| d2 < t.3) {
+                target = Some((o.id, o.x, o.y, d2));
+            }
+        }
+    });
+    match target {
+        Some((id, ox, _, d2)) if d2 <= MELEE * MELEE => {
+            u.facing_left = ox < u.x;
+            u.acting = true;
+            if u.cooldown == 0 {
+                strike(w, u, def, id);
+            }
+        }
+        Some((_, ox, oy, _)) => {
+            if u.path.is_empty() || (w.tick + u.id.idx as u64) % 12 == 0 {
+                navigate(w, u, ox.floor() as i32, oy.floor() as i32, 700);
+            }
+            step(w, u, def);
+        }
+        None => {
+            // roam the town's woods looking for them
+            if u.path.is_empty() {
+                let (x, y) = (cx + w.rng.range(-12, 13), cy + w.rng.range(-12, 13));
+                if w.grid.walkable(x, y) {
+                    navigate(w, u, x, y, 1500);
+                }
+            }
+            step(w, u, def);
+        }
+    }
+}
+
+/// An ogre goes down to a town, grabs what it can from the stores and
+/// lumbers home.
+fn ogre_raid(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32, until: u64) {
+    let Some((cx, cy, name)) = w.city(city).map(|c| (c.cx, c.cy, c.name.clone())).filter(|_| w.tick < until) else {
+        u.quarry = None;
+        u.task = Task::Idle;
+        return;
+    };
+    if u.dist2(cx as f32 + 0.5, cy as f32 + 0.5) > 9.0 {
+        if u.path.is_empty() {
+            let door = nearest_walkable(&w.grid, cx, cy + 2, 3).unwrap_or((cx, cy + 2));
+            if navigate(w, u, door.0, door.1, 5000) != Nav::Ok || u.path.is_empty() {
+                u.quarry = None;
+                u.task = Task::Idle;
+                return;
+            }
+        }
+        step(w, u, def);
+        return;
+    }
+    // it grabs what it can carry from the surplus, not the town's last bread
+    let taken = w.city_mut(city).map_or(0, |c| {
+        let n = (c.food - c.pop as i32 * 3).clamp(0, 25);
+        c.food -= n;
+        n
+    });
+    if taken > 0 {
+        w.log(crate::events::LogKind::War, format!("Un ogro asalta las despensas de {name} y se lleva {taken} de comida"), cx, cy);
+    }
+    u.quarry = None;
+    u.task = Task::Idle;
+}
+
 /// A golem in town: it smashes buildings until it is driven off or tires.
 fn rampage(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32, until: u64) {
+    match u.species {
+        species::GUARDIAN => return guardian_wrath(w, u, def, city, until),
+        species::OGRE => return ogre_raid(w, u, def, city, until),
+        _ => {}
+    }
     let target = w.city(city).map(|c| (c.cx, c.cy));
     let Some((cx, cy)) = target.filter(|_| w.tick < until) else {
         // done (or nothing left): back to the mountains
@@ -1327,6 +1519,12 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
     u.task = Task::Idle;
     match work {
         Work::Chop => {
+            // the forest forgives those who replant what they fell
+            if !def.plants_trees {
+                if let Some(c) = u.city.and_then(|c| w.city_mut(c)) {
+                    c.felled = c.felled.saturating_add(1);
+                }
+            }
             let amount = 2 + w.grid.flora_stage[i];
             w.grid.flora[i] = Flora::Grass;
             w.grid.flora_stage[i] = 1;
@@ -1541,7 +1739,8 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
     }
     let pd = species::def(prey);
     if pd.kind == Kind::Monster && def.kind == Kind::Sapient && !species::undead(prey) {
-        let what = if pd.fem { "una" } else { "un" };
+        // feminine nouns that start with a stressed a take "un": un ave
+        let what = if pd.fem && !pd.name.starts_with("Ave") { "una" } else { "un" };
         let text = format!("{} abate a {what} {}", u.name, pd.name.to_lowercase());
         w.log(crate::events::LogKind::War, text, tx as i32, ty as i32);
     }

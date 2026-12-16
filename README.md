@@ -63,6 +63,17 @@ fuente e interfaz son propios.
     marchan sobre la ciudad más cercana y atacan a los vivos. Pasados unos
     años se deshacen, aunque nadie muera ya de viejo. Son más frecuentes en
     la Era de Discordia y en la Ígnea.
+  - *Guardianes del bosque*: gigantes de madera y musgo que duermen en lo
+    hondo de los grandes bosques. Si una ciudad tala demasiado en un año,
+    puede despertar uno (a los silvanos, que replantan lo que talan, el bosque
+    se lo perdona). Persigue a sus leñadores, deja brotes de árbol a su paso
+    y, pasado un año, vuelve a dormir.
+  - *Aves de brasa*: pájaros de fuego que aparecen sobre todo en las eras
+    Ígnea y de Sequía. Vuelan prendiendo árboles y pastos de las tierras
+    salvajes (de noche brillan) y se consumen en uno o dos años.
+  - *Ogros*: brutos solitarios de las colinas. Devoran ovejas, cabras, ciervos
+    y dromedarios, y de vez en cuando bajan a saquear la despensa de un pueblo
+    pequeño con comida de sobra. Se llevan el excedente, no el último pan.
   - *Defensa*: las torres los atacan y los guerreros les plantan cara. Quien
     abate a uno entra en la crónica.
 - **Rasgos y genética**: cada criatura tiene rasgos que cambian su salud, fuerza,
@@ -272,7 +283,7 @@ fuente e interfaz son propios.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
   meteoritos, terremotos, incendios forestales, erupciones volcánicas, plagas
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
-  marinas que aparecen y muertos que se alzan. Son más o menos frecuentes según la era (con 10 años
+  marinas que aparecen, muertos que se alzan, aves de brasa y ogros. Son más o menos frecuentes según la era (con 10 años
   de gracia al principio).
 - **Leyes del mundo**: 32 interruptores para permitir o prohibir
   asentamientos, colonias, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
@@ -305,12 +316,12 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 38 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 40 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
     rebosar, diez talleres, una pesca milagrosa, la Edad de Oro, las seis
-    maravillas...). Se anuncian al conseguirse y se guardan
+    maravillas, un guardián del bosque despierto, un ogro abatido...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -369,7 +380,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--routes` | Muestra las rutas comerciales |
 | `--select-caravan` | Selecciona una caravana o un barco mercante |
 | `--select-wonder` | Selecciona la ciudad de una maravilla |
-| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`) |
+| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`, `embers`, `ogre`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
 | `--audio` | Con `--screenshot`, carga y reproduce el sonido e imprime su estado |
@@ -490,6 +501,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 # LORE=1 muestra la edad y los saberes de cada reino
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras
+# GREP='ogro|guardián' imprime las líneas de la crónica que contienen esas palabras
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 # GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
 # TRAIT=Albino dice dónde hay criaturas con ese rasgo
@@ -499,5 +511,4 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 ## Hoja de ruta
 
 - Más saberes.
-- Más monstruos.
 - Versión web (WASM), que macroquad ya soporta.

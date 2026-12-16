@@ -25,10 +25,14 @@ pub enum Disaster {
     Serpent,
     /// The dead rise where many fell.
     Undead,
+    /// Birds of fire that set the land alight.
+    Embers,
+    /// An ogre comes down from the hills.
+    Ogre,
 }
 
 /// In the order of `EraDef::weights`.
-pub const ALL: [Disaster; 9] = [
+pub const ALL: [Disaster; 11] = [
     Disaster::Storm,
     Disaster::Meteors,
     Disaster::Quake,
@@ -38,6 +42,8 @@ pub const ALL: [Disaster; 9] = [
     Disaster::Golem,
     Disaster::Serpent,
     Disaster::Undead,
+    Disaster::Embers,
+    Disaster::Ogre,
 ];
 
 impl Disaster {
@@ -49,7 +55,7 @@ impl Disaster {
             Disaster::Wildfire => Law::Wildfires,
             Disaster::Eruption => Law::Eruptions,
             Disaster::Locusts => Law::Locusts,
-            Disaster::Golem | Disaster::Serpent | Disaster::Undead => Law::Monsters,
+            Disaster::Golem | Disaster::Serpent | Disaster::Undead | Disaster::Embers | Disaster::Ogre => Law::Monsters,
         }
     }
 
@@ -64,6 +70,8 @@ impl Disaster {
             Disaster::Golem => "Despierta un gólem",
             Disaster::Serpent => "Aparece una sierpe marina",
             Disaster::Undead => "Los muertos se alzan",
+            Disaster::Embers => "Aves de brasa surcan el cielo",
+            Disaster::Ogre => "Un ogro baja de las colinas",
         }
     }
 }
@@ -88,6 +96,9 @@ const GRACE_YEARS: u64 = 10;
 
 pub fn update(w: &mut World) {
     run_ongoing(w);
+    if w.tick % TICKS_PER_YEAR == 330 {
+        forest_wrath(w);
+    }
     if w.tick % CHECK_EVERY != 0 || w.tick < GRACE_YEARS * TICKS_PER_YEAR || !w.laws.get(Law::Disasters) {
         return;
     }
@@ -194,6 +205,29 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
             }
             announce(w, kind, x, y);
         }
+        Disaster::Embers => {
+            let Some((x, y)) = target(w, |w, i| w.grid.flora[i] == Flora::Tree && w.grid.fire[i] == 0) else { return false };
+            let flock = w.rng.range(1, 4);
+            let mut born = 0;
+            for _ in 0..flock {
+                let (dx, dy) = (w.rng.range(-2, 3), w.rng.range(-2, 3));
+                if w.spawn_unit(species::EMBERBIRD, x + dx, y + dy, 0.0).is_some() {
+                    born += 1;
+                }
+            }
+            if born == 0 {
+                return false;
+            }
+            announce(w, kind, x, y);
+        }
+        Disaster::Ogre => {
+            let hills = |w: &World, i: usize| w.grid.terrain_i(i) == Terrain::Hills && w.grid.walkable_i(i);
+            let Some((x, y)) = target(w, hills) else { return false };
+            if w.spawn_unit(species::OGRE, x, y, 0.0).is_none() {
+                return false;
+            }
+            announce(w, kind, x, y);
+        }
         Disaster::Eruption => {
             let vent = |w: &World, i: usize| {
                 matches!(w.grid.terrain_i(i), Terrain::Mountain | Terrain::Peak) && {
@@ -242,7 +276,7 @@ fn run_ongoing(w: &mut World) {
                 let (nx, ny) = swarm(w, o.x, o.y, o.radius);
                 (w.ongoing[k].x, w.ongoing[k].y) = (nx, ny);
             }
-            Disaster::Quake | Disaster::Wildfire | Disaster::Golem | Disaster::Serpent | Disaster::Undead => {}
+            Disaster::Quake | Disaster::Wildfire | Disaster::Golem | Disaster::Serpent | Disaster::Undead | Disaster::Embers | Disaster::Ogre => {}
         }
         let o = &mut w.ongoing[k];
         o.left = o.left.saturating_sub(1);
@@ -355,6 +389,52 @@ fn target(w: &mut World, ok: impl Fn(&World, usize) -> bool) -> Option<(i32, i32
     None
 }
 
+/// Trees a town may fell in a year before the forest takes notice.
+const FELLING: u16 = 9;
+
+/// A town that fells too much of a great forest in a year may wake its
+/// guardian, which comes after the woodcutters. At most one a year, and
+/// never while another is abroad.
+pub fn forest_wrath(w: &mut World) {
+    let felling: Vec<(u32, u16, i32, i32, String)> = w.living_cities().map(|c| (c.id, c.felled, c.cx, c.cy, c.name.clone())).collect();
+    for c in w.cities.iter_mut().flatten() {
+        c.felled = 0;
+    }
+    if !w.laws.get(Law::Monsters) || w.units.iter().any(|u| u.species == species::GUARDIAN && u.flags & FLAG_AWAKE != 0) {
+        return;
+    }
+    let Some((cid, _, cx, cy, name)) = felling.into_iter().filter(|f| f.1 >= FELLING).max_by_key(|f| f.1) else { return };
+    let g = &w.grid;
+    let woods = g.count_around(cx, cy, 15, |j| g.flora[j] == Flora::Tree);
+    if woods < 120 || !w.rng.chance(0.12) {
+        return;
+    }
+    // a sleeping guardian nearby wakes; otherwise one rises from the trees
+    let sleeper = w.units.iter().filter(|u| u.species == species::GUARDIAN).map(|u| (u.id, u.dist2(cx as f32, cy as f32))).filter(|&(_, d)| d < 1600.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(id, _)| id);
+    let id = match sleeper {
+        Some(id) => Some(id),
+        None => {
+            let mut spot = None;
+            for _ in 0..80 {
+                let (x, y) = (cx + w.rng.range(-18, 19), cy + w.rng.range(-18, 19));
+                if (x - cx).pow(2) + (y - cy).pow(2) >= 64 && w.grid.in_bounds(x, y) && w.grid.flora[w.grid.idx(x, y)] == Flora::Tree && w.grid.walkable(x, y) {
+                    spot = Some((x, y));
+                    break;
+                }
+            }
+            spot.and_then(|(x, y)| w.spawn_unit(species::GUARDIAN, x, y, 0.0))
+        }
+    };
+    let Some(id) = id else { return };
+    let until = w.tick + TICKS_PER_YEAR;
+    let Some(u) = w.units.get_mut(id) else { return };
+    u.flags |= FLAG_AWAKE;
+    u.quarry = Some((cid, until));
+    u.task = crate::unit::Task::Rampage { city: cid, until };
+    let (x, y) = u.tile();
+    w.log(LogKind::Disaster, format!("Despierta un guardián del bosque cerca de {name}: la tala ha ido demasiado lejos"), x, y);
+}
+
 /// Where most people fell in the last fifteen years, and how many dead
 /// should rise there; None if nowhere saw enough death.
 fn battlefield(w: &mut World) -> Option<(i32, i32, usize)> {
@@ -393,6 +473,96 @@ fn announce(w: &mut World, kind: Disaster, x: i32, y: i32) {
 mod tests {
     use super::*;
     use crate::worldgen::GenParams;
+
+    /// A human town in the middle of a forest.
+    fn woodland_town() -> (World, u32) {
+        use crate::civ;
+        use crate::terrain::H_LAND;
+        let mut w = World::empty(80, 64, 4);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.flora.fill(Flora::Tree);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        for y in 26..38 {
+            for x in 34..46 {
+                let i = w.grid.idx(x, y);
+                w.grid.flora[i] = Flora::Grass;
+            }
+        }
+        let id = w.spawn_unit(species::HUMAN, 40, 32, 30.0).unwrap();
+        let mut founder = w.units.take(id.idx as usize).unwrap();
+        let cid = civ::found_city(&mut w, &mut founder, 40, 32, None).unwrap();
+        w.units.put_back(id.idx as usize, founder);
+        (w, cid)
+    }
+
+    #[test]
+    fn heavy_felling_wakes_the_forest_guardian() {
+        use crate::unit::Job;
+        let (mut w, cid) = woodland_town();
+        w.city_mut(cid).unwrap().felled = 10;
+        forest_wrath(&mut w);
+        assert!(!w.units.iter().any(|u| u.species == species::GUARDIAN), "a little felling is forgiven");
+        let mut woke = false;
+        for _ in 0..30 {
+            w.city_mut(cid).unwrap().felled = 80;
+            forest_wrath(&mut w);
+            if w.units.iter().any(|u| u.species == species::GUARDIAN) {
+                woke = true;
+                break;
+            }
+        }
+        assert!(woke, "the guardian rises");
+        assert!(w.chronicle.iter().any(|e| e.text.starts_with("Despierta un guardián del bosque")));
+        assert_eq!(w.city(cid).unwrap().felled, 0, "the count starts afresh each year");
+        // it goes after the town's woodcutters and plants trees as it goes
+        let cutter = w.spawn_unit(species::HUMAN, 41, 33, 25.0).unwrap();
+        {
+            let u = w.units.get_mut(cutter).unwrap();
+            (u.city, u.job) = (Some(cid), Job::Woodcutter);
+        }
+        let saplings = |w: &World| (0..w.grid.len()).filter(|&i| w.grid.flora[i] == Flora::Sapling).count();
+        let before = saplings(&w);
+        for _ in 0..1500 {
+            w.step();
+            if w.units.get(cutter).is_none() {
+                break;
+            }
+        }
+        assert!(w.units.get(cutter).is_none() || w.units.get(cutter).unwrap().hp < 25, "the woodcutter was found");
+        assert!(saplings(&w) > before, "saplings in its wake");
+    }
+
+    #[test]
+    fn ogres_raid_small_towns_and_ember_birds_kindle_fires() {
+        let (mut w, cid) = woodland_town();
+        w.city_mut(cid).unwrap().food = 100;
+        let ogre = w.spawn_unit(species::OGRE, 52, 32, 0.0).unwrap();
+        let until = w.tick + 360;
+        {
+            let u = w.units.get_mut(ogre).unwrap();
+            u.quarry = Some((cid, until));
+            u.task = crate::unit::Task::Rampage { city: cid, until };
+        }
+        let raided = |w: &World| w.chronicle.iter().any(|e| e.text.starts_with("Un ogro asalta las despensas"));
+        for _ in 0..1500 {
+            w.step();
+            if raided(&w) {
+                break;
+            }
+        }
+        assert!(raided(&w), "the ogre raided the stores");
+        assert!(w.units.get(ogre).is_some_and(|u| u.quarry.is_none()), "and went home");
+        let (mut w, _) = woodland_town();
+        w.spawn_unit(species::EMBERBIRD, 10, 10, 0.0).unwrap();
+        for _ in 0..600 {
+            w.step();
+            if !w.fires.is_empty() {
+                break;
+            }
+        }
+        assert!(!w.fires.is_empty(), "the forest caught fire");
+    }
 
     #[test]
     fn the_dead_rise_where_many_fell_and_crumble_in_time() {

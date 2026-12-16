@@ -404,6 +404,12 @@ impl Sky {
                 self.light(cam, b.x, b.y - 0.3, 1.3, 0xffd890, 0.45 * d);
             }
         }
+        // ember birds glow as they fly
+        for u in world.units.iter().filter(|u| u.species == orbis_sim::species::EMBERBIRD) {
+            if seen(u.x as i32, u.y as i32) {
+                self.light(cam, u.x, u.y - 1.5, 2.0, 0xff7a28, 0.5 * d);
+            }
+        }
         for c in world.caravans.iter().flatten() {
             if seen(c.x as i32, c.y as i32) {
                 self.light(cam, c.x, c.y - 0.3, 1.1, 0xffd890, 0.4 * d);

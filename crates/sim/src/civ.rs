@@ -107,6 +107,8 @@ pub struct City {
     /// Goods bought and sold this year, and last year.
     pub traded: u32,
     pub traded_last: u32,
+    /// Trees felled this year (the forest may take offence).
+    pub felled: u16,
     /// 0 none, 1 palisade, 2 stone walls (see `defense::WALLS`).
     pub walls: u8,
     /// Its way of life (index into `World::cultures`).
@@ -970,6 +972,7 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         workshop: false,
         traded: 0,
         traded_last: 0,
+        felled: 0,
         walls: 0,
         culture: 0,
         religion: None,

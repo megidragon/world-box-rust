@@ -163,6 +163,9 @@ pub struct Unit {
     pub illness_left: u16,
     /// Diseases it has overcome, one bit per disease id modulo 64.
     pub immune: u64,
+    /// A monster's errand: the town it is after, and until when.
+    #[serde(default)]
+    pub quarry: Option<(u32, u64)>,
     /// Stat multipliers of `traits`, cached.
     #[serde(skip)]
     pub mods: Mods,
@@ -212,6 +215,7 @@ impl Unit {
             illness: 0,
             illness_left: 0,
             immune: 0,
+            quarry: None,
             mods: Mods::ONE,
         }
     }

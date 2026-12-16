@@ -310,6 +310,24 @@ const SHARK: [Rows; 2] = [&["..f..", ".ff..", "ggggg"], &["..f..", ".ff..", "ggg
 const SHARK_PAL: Pal = &[('f', 0x7a8494), ('g', 0x2e5070)];
 const CRAB: [Rows; 2] = [&["r...r", ".rrr.", "r.r.r"], &["r...r", ".rrr.", ".r.r."]];
 const CRAB_PAL: Pal = &[('r', 0xe05030)];
+/// A walking tree with glowing eyes and root feet.
+const GUARDIAN: [Rows; 2] = [
+    &[".GGgGGg..", "GGgGGGgG.", "GgYGGYgG.", ".GGGGGGG.", "b.tttt..b", ".btttt.b.", "..tttt...", "..tttt...", "..t..t...", ".tt..tt.."],
+    &[".GGgGGg..", "GGgGGGgG.", "GgYGGYgG.", ".GGGGGGG.", "b.tttt..b", ".btttt.b.", "..tttt...", "..tttt...", "..tt.t...", "..t..tt.."],
+];
+const GUARDIAN_PAL: Pal = &[('G', 0x2f6a30), ('g', 0x4a9a3a), ('Y', 0xd0ff60), ('t', 0x6a4a2a), ('b', 0x5a3a20)];
+/// A bird of flame, wings up and down.
+const EMBERBIRD: [Rows; 2] = [
+    &["o.....o", "oy...yo", ".ryyyrY", "...rr.y", "......."],
+    &[".......", "....ryY", ".ryyyr.", "oy...yo", "o.....o"],
+];
+const EMBERBIRD_PAL: Pal = &[('o', 0xff5a1a), ('y', 0xffc040), ('r', 0xe03a20), ('Y', 0xfff0a0)];
+/// A hulking ogre with its club.
+const OGRE: [Rows; 2] = [
+    &[".ggg..", ".gkg..", "gggggc", "gGGGgc", ".GGG.c", ".ggg..", ".g.g..", ".g.g.."],
+    &[".ggg..", ".gkg..", "gggggc", "gGGGgc", ".GGG.c", ".ggg..", ".g..g.", "g...g."],
+];
+const OGRE_PAL: Pal = &[('g', 0x7a8a4a), ('k', 0x202010), ('G', 0x6a4a2a), ('c', 0x8a6a40)];
 
 // ------------------------------------------------------------ monsters
 
@@ -913,6 +931,9 @@ impl Art {
             (WHALE, WHALE_PAL),
             (SHARK, SHARK_PAL),
             (CRAB, CRAB_PAL),
+            (GUARDIAN, GUARDIAN_PAL),
+            (EMBERBIRD, EMBERBIRD_PAL),
+            (OGRE, OGRE_PAL),
         ] {
             units.push(b.unit(rows, rows, pal));
         }

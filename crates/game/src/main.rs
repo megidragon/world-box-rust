@@ -51,7 +51,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --hour H              hora del día al empezar (0-24; 22 es de noche)
   --paused              empieza en pausa
   --era NOMBRE          empieza en una era (calma, bonanza, sequia, tormentas, escarcha, ignea, discordia)
-  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent, undead)
+  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent, undead, embers, ogre)
   --load N              carga la partida de la ranura N
   --quicksave           guarda en la ranura 1 al empezar
   --laws / --saves      abre el diálogo de leyes o el de partidas

@@ -239,6 +239,8 @@ fn disaster_by_name(n: &str) -> Option<Disaster> {
         "golem" => Disaster::Golem,
         "serpent" => Disaster::Serpent,
         "undead" => Disaster::Undead,
+        "embers" => Disaster::Embers,
+        "ogre" => Disaster::Ogre,
         _ => return None,
     })
 }
@@ -292,6 +294,9 @@ fn action_by_name(n: &str) -> Option<Action> {
         "whale" => Power::Spawn(species::WHALE),
         "shark" => Power::Spawn(species::SHARK),
         "crab" => Power::Spawn(species::CRAB),
+        "guardian" => Power::Spawn(species::GUARDIAN),
+        "emberbird" => Power::Spawn(species::EMBERBIRD),
+        "ogre-spawn" => Power::Spawn(species::OGRE),
         "golem-spawn" => Power::Spawn(species::GOLEM),
         "serpent-spawn" => Power::Spawn(species::SERPENT),
         "bless" => Power::Bless,

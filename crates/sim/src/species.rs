@@ -24,11 +24,14 @@ pub const FISH: SpeciesId = 16;
 pub const WHALE: SpeciesId = 17;
 pub const SHARK: SpeciesId = 18;
 pub const CRAB: SpeciesId = 19;
-pub const COUNT: usize = 20;
+pub const GUARDIAN: SpeciesId = 20;
+pub const EMBERBIRD: SpeciesId = 21;
+pub const OGRE: SpeciesId = 22;
+pub const COUNT: usize = 23;
 
 pub const SAPIENTS: [SpeciesId; 4] = [HUMAN, SYLVAN, STONEBORN, SAURIAN];
 pub const ANIMALS: [SpeciesId; 13] = [SHEEP, RABBIT, DEER, GOAT, CAMEL, CRAB, WOLF, FOX, BEAR, EAGLE, FISH, WHALE, SHARK];
-pub const MONSTERS: [SpeciesId; 3] = [GOLEM, SERPENT, SKELETON];
+pub const MONSTERS: [SpeciesId; 6] = [GOLEM, SERPENT, SKELETON, GUARDIAN, EMBERBIRD, OGRE];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -612,6 +615,84 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         fem: false,
         genes: &[(Trait::Melanic, 1.5)],
     },
+    SpeciesDef {
+        name: "Guardián del bosque",
+        plural: "Guardianes del bosque",
+        description: "Un gigante de madera y musgo que duerme en lo hondo del bosque. Si una ciudad tala demasiado, despierta, persigue a sus leñadores y replanta lo talado.",
+        kind: Kind::Monster,
+        hp: 220,
+        damage: 12,
+        attack_cooldown: 26,
+        speed: 0.05,
+        lifespan: (300, 500),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 0.6,
+        sight: 8,
+        habitat: Habitat::Forest,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: true,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[],
+    },
+    SpeciesDef {
+        name: "Ave de brasa",
+        plural: "Aves de brasa",
+        description: "Pájaros de fuego que nacen en las eras ardientes. Donde se posan prenden árboles y pastos, y se consumen en pocos años.",
+        kind: Kind::Monster,
+        hp: 26,
+        damage: 6,
+        attack_cooldown: 24,
+        speed: 0.15,
+        lifespan: (1, 2),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 0.3,
+        sight: 10,
+        habitat: Habitat::Forest,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: true,
+        genes: &[],
+    },
+    SpeciesDef {
+        name: "Ogro",
+        plural: "Ogros",
+        description: "Brutos solitarios de las colinas. Devoran ovejas y cabras y, cuando les apetece, asaltan las despensas de los pueblos pequeños.",
+        kind: Kind::Monster,
+        hp: 90,
+        damage: 10,
+        attack_cooldown: 26,
+        speed: 0.08,
+        lifespan: (60, 90),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 0.7,
+        sight: 8,
+        habitat: Habitat::Highland,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[],
+    },
 ];
 
 #[inline]
@@ -627,7 +708,7 @@ pub fn is_sapient(id: SpeciesId) -> bool {
 /// Flies over land and water alike, paying no heed to the ground.
 #[inline]
 pub fn flies(id: SpeciesId) -> bool {
-    id == EAGLE
+    id == EAGLE || id == EMBERBIRD
 }
 
 /// Risen from the dead: crumbles with time whatever the laws say.

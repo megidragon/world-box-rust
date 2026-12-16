@@ -89,6 +89,12 @@ fn main() {
     if std::env::var("TRADE").is_ok() {
         trade_report(&w);
     }
+    if let Ok(words) = std::env::var("GREP") {
+        // chronicle lines mentioning any of the |-separated words
+        for e in w.chronicle.iter().filter(|e| words.split('|').any(|k| e.text.contains(k))) {
+            println!("chronicle: year {:>4}: {}", e.tick / TICKS_PER_YEAR, e.text);
+        }
+    }
     if std::env::var("WONDERS").is_ok() {
         use orbis_sim::wonders;
         for wd in wonders::ALL {

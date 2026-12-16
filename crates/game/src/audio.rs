@@ -434,7 +434,7 @@ impl Audio {
         if kind == LogKind::Disaster && (seen || !text.starts_with("Brota")) {
             self.dread = 1.0;
         }
-        let monster = text.contains("gólem") || text.contains("sierpe");
+        let monster = ["gólem", "sierpe", "guardián", "ogro", "Aves de brasa"].iter().any(|m| text.contains(m));
         let sfx = if kind == LogKind::Disaster && monster {
             Sfx::Roar
         } else {

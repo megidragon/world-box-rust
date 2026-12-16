@@ -438,6 +438,15 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     if let Some(m) = mask {
         art.draw(m, sx, sy, s, flip, team_color(ctx.world, u.kingdom));
     }
+    if u.species == species::EMBERBIRD {
+        // a trail of sparks behind it
+        let back = if flip { sx + w * s } else { sx - s };
+        for k in 0..3u32 {
+            let t = ((ctx.time * 6.0) as u32).wrapping_add(u.id.idx + k);
+            let dx = if flip { k as f32 * 2.0 } else { -(k as f32) * 2.0 };
+            draw_rectangle(back + dx * s, sy + (2.0 + (t % 3) as f32) * s, s, s, col_a(if t % 2 == 0 { 0xffc040 } else { 0xff5a1a }, 0.8 - k as f32 * 0.2));
+        }
+    }
     let glint = if u.has(Trait::Blessed) {
         Some(0xffe070)
     } else if u.has(Trait::Cursed) {
@@ -540,6 +549,9 @@ fn draw_far(ctx: &SceneCtx) {
             species::SKELETON => col(0xe8e4d8),
             species::WHALE => col(0x4a5a78),
             species::SHARK => col(0x7a8494),
+            species::GUARDIAN => col(0x2f6a30),
+            species::EMBERBIRD => col(0xff7a28),
+            species::OGRE => col(0x7a8a4a),
             species::SHEEP => col(0xf4f2ea),
             species::RABBIT => col(0xc0a888),
             species::WOLF => col(0x8a8a96),
