@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::events::LogKind;
 use crate::laws::Law;
 use crate::rng::Rng;
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_YEAR, World};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Era {
@@ -174,7 +174,7 @@ pub struct EraState {
 }
 
 fn duration(rng: &mut Rng) -> u64 {
-    rng.range(25, 46) as u64 * TICKS_PER_YEAR
+    rng.range(25, 46) as u64 * DAYS_PER_YEAR
 }
 
 impl EraState {
@@ -184,13 +184,13 @@ impl EraState {
 
     /// Whole years left in the current era.
     pub fn years_left(&self, tick: u64) -> u64 {
-        self.until.saturating_sub(tick) / TICKS_PER_YEAR
+        self.until.saturating_sub(tick) / DAYS_PER_YEAR
     }
 }
 
 /// Moves on to the next era once the current one has run its course.
 pub fn update(w: &mut World) {
-    if w.tick < w.era.until || !w.laws.get(Law::Eras) {
+    if w.day() < w.era.until || !w.laws.get(Law::Eras) {
         return;
     }
     let current = w.era.era;
@@ -216,7 +216,7 @@ fn odds(e: Era, after_hard_times: bool) -> f32 {
 /// Begins an era right now (also used by the player).
 pub fn start(w: &mut World, era: Era) {
     let d = duration(&mut w.rng);
-    w.era = EraState { era, since: w.tick, until: w.tick + d };
+    w.era = EraState { era, since: w.day(), until: w.day() + d };
     let def = def(era);
     w.log(LogKind::Era, format!("Comienza la {}: {}", def.name, def.desc), 0, 0);
 }
@@ -230,15 +230,15 @@ mod tests {
     fn eras_rotate_when_due() {
         let mut w = World::new(&GenParams { width: 64, height: 48, seed: 3, civilizations: false, ..Default::default() });
         assert_eq!(w.era.era, Era::Calm);
-        w.era.until = w.tick + 1;
-        w.step();
+        w.era.until = w.day() + 1;
+        w.step_days(2);
         assert_ne!(w.era.era, Era::Calm);
         assert!(w.chronicle.iter().any(|e| e.kind == LogKind::Era));
         // a frozen cycle keeps the era
         let now = w.era.era;
         w.laws.set(Law::Eras, false);
-        w.era.until = w.tick;
-        w.step();
+        w.era.until = w.day();
+        w.step_days(1);
         assert_eq!(w.era.era, now);
     }
 }

@@ -205,7 +205,7 @@ impl Achievements {
         if w.chronicle.iter().any(|e| e.text.ends_with("se han extinguido")) {
             self.unlock("extincion");
         }
-        if w.living_kingdoms().any(|k| k.dynasty.is_some() && w.tick.saturating_sub(k.dynasty_since) >= 50 * orbis_sim::TICKS_PER_YEAR) {
+        if w.living_kingdoms().any(|k| k.dynasty.is_some() && w.day().saturating_sub(k.dynasty_since) >= 50 * orbis_sim::DAYS_PER_YEAR) {
             self.unlock("dinastia");
         }
         if w.living_cities().any(|c| c.walls >= 2) {

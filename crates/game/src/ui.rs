@@ -15,7 +15,7 @@ use orbis_sim::religion::{self, Tenet};
 use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
 use orbis_sim::traits::{self, Tone, Trait};
-use orbis_sim::TICKS_PER_YEAR;
+use orbis_sim::{DAYS_PER_YEAR, TICKS_PER_DAY, TICKS_PER_YEAR};
 use orbis_sim::events::LogKind;
 use orbis_sim::species::{self, Kind};
 use orbis_sim::terrain::Terrain;
@@ -263,7 +263,7 @@ fn lineage_tree(all: &[Lineage], species: u8) -> Vec<(u32, usize)> {
 /// Where a lineage comes from and what sets it apart.
 fn describe_lineage(all: &[Lineage], l: &Lineage) -> String {
     let mut out = match l.parent.and_then(|p| all.get(p as usize)) {
-        Some(p) => format!("Surgió en el año {} en {}, a partir de {} {}.", l.founded / TICKS_PER_YEAR, l.place, article(l.species), p.name),
+        Some(p) => format!("Surgió en el año {} en {}, a partir de {} {}.", l.founded / DAYS_PER_YEAR, l.place, article(l.species), p.name),
         None => "Linaje original de la especie.".to_string(),
     };
     let own: Vec<&str> = traits::iter(l.signature).map(|t| t.info().name).collect();
@@ -500,8 +500,17 @@ impl Game {
             clock_icon(x, ty, s, self.sky.hour, self.sky.darkness());
             x += 12.0 * s;
         }
-        if let Some(season) = orbis_sim::season::of(&self.world) {
-            put(&mut x, season.name(), col(season.color()), 8.0 * s);
+        // the date: the season and its day, or the day of the year
+        let into_year = self.world.tick % TICKS_PER_YEAR;
+        match orbis_sim::season::of(&self.world) {
+            Some(season) => {
+                put(&mut x, season.name(), col(season.color()), 4.0 * s);
+                let day = into_year % orbis_sim::season::LENGTH / TICKS_PER_DAY + 1;
+                put(&mut x, &format!("día {day}"), col(ui::DIM), 8.0 * s);
+            }
+            None => {
+                put(&mut x, &format!("día {}", into_year / TICKS_PER_DAY + 1), col(ui::DIM), 8.0 * s);
+            }
         }
         let age = era::def(self.world.era.era);
         put(&mut x, age.name, col(age.color), 12.0 * s);
@@ -520,9 +529,14 @@ impl Game {
             let c = if label == "Guerras" && v > 0 { col(ui::RED) } else { col(ui::TEXT) };
             put(&mut x, &value, c, 10.0 * s);
         }
-        let perf = format!("{:.1} ms", self.sim_ms);
+        // when the world cannot keep up with the chosen speed, say how fast
+        // it really goes
+        let (perf, perf_c) = match self.lagging {
+            Some(days) => (format!("real x{:.0}", days.max(1.0)), col(ui::RED)),
+            None => (format!("{:.1} ms", self.sim_ms), col_a(ui::DIM, 0.6)),
+        };
         if x + text::width(art, &perf, s) <= limit {
-            text::draw(art, &perf, limit - text::width(art, &perf, s), ty, s, col_a(ui::DIM, 0.6));
+            text::draw(art, &perf, limit - text::width(art, &perf, s), ty, s, perf_c);
         }
         // one dialog at a time: opening one from the bar closes the rest
         let open = [
@@ -1020,7 +1034,7 @@ impl Game {
                         lines.push(Line::Pair("Soberano", name, col(ui::ACCENT)));
                     }
                     if let Some(house) = k.dynasty.and_then(|d| society::clan_name(w, d)) {
-                        let since = k.dynasty_since / TICKS_PER_YEAR;
+                        let since = k.dynasty_since / DAYS_PER_YEAR;
                         lines.push(Line::Pair("Dinastía", format!("{house} (año {since})"), col(0xe0c080)));
                     }
                     lines.push(Line::Pair("Ciudades", k.cities.to_string(), col(ui::TEXT)));
@@ -1120,7 +1134,7 @@ impl Game {
                 lines.push(Line::Pair("Carga", cargo, col(GOLD)));
                 if let Some(r) = w.routes.get(c.route as usize).and_then(|r| r.as_ref()) {
                     lines.push(Line::Pair("Viajes", r.trips.to_string(), col(ui::DIM)));
-                    lines.push(Line::Pair("Desde", format!("el año {}", r.founded / TICKS_PER_YEAR), col(ui::DIM)));
+                    lines.push(Line::Pair("Desde", format!("el año {}", r.founded / DAYS_PER_YEAR), col(ui::DIM)));
                 }
                 follow_button = true;
             }
@@ -1276,7 +1290,7 @@ impl Game {
         let current = self.world.era.era;
         let d = era::def(current);
         let status = if self.world.laws.get(Law::Eras) {
-            format!("Era actual: {} (quedan {} años)", d.name, self.world.era.years_left(self.world.tick))
+            format!("Era actual: {} (quedan {} años)", d.name, self.world.era.years_left(self.world.day()))
         } else {
             format!("Era actual: {} (ciclo detenido)", d.name)
         };
@@ -1414,7 +1428,7 @@ impl Game {
             draw_rectangle(x, y + 2.0 * s, 3.0 * s, 3.0 * s, col(if alive { LIFE } else { ui::DIM }));
             let right = match (alive, l.extinct) {
                 (true, _) => l.alive.to_string(),
-                (false, Some(t)) => format!("extinto en el año {}", t / TICKS_PER_YEAR),
+                (false, Some(t)) => format!("extinto en el año {}", t / DAYS_PER_YEAR),
                 (false, None) => "sin miembros".to_string(),
             };
             let rw = text::width(art, &right, s);
@@ -1809,7 +1823,7 @@ impl Game {
             ("Rueda, Q / E", "zoom"),
             ("WASD / flechas", "desplazarse"),
             ("Espacio", "pausa"),
-            ("1 - 6", "velocidad del tiempo"),
+            ("1 - 7", "velocidad del tiempo: x1 es un día por segundo"),
             ("[  ]", "tamaño del pincel"),
             ("Tab", "siguiente categoría"),
             ("K", "mostrar u ocultar fronteras"),

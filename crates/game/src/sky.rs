@@ -193,7 +193,7 @@ impl Sky {
         // the seasons blur into a mild summer when years fly by
         let target = match speed {
             0..=2 => 1.0,
-            3 => 0.5,
+            3 | 4 => 0.5,
             _ => 0.0,
         };
         self.strength += (target - self.strength) * (1.0 - (-dt * 1.5).exp());
@@ -223,7 +223,9 @@ impl Sky {
         let near = ((cam.tile_px.ln() / ZOOMS[ZOOMS.len() - 1].ln() - 0.15) / 0.45).clamp(0.0, 1.0);
         // snow falls in spells through the depth of winter
         let chill = season::chill(world);
-        let spell = 0.5 + 0.5 * ((world.tick as f32) * 0.021).sin() * ((world.tick as f32) * 0.0047 + 1.0).cos();
+        // snowy and clear spells of a few weeks
+        let days = world.tick as f32 / orbis_sim::TICKS_PER_DAY as f32;
+        let spell = 0.5 + 0.5 * (days * 0.021).sin() * (days * 0.0047 + 1.0).cos();
         let want = ((chill - 0.7) / 0.3).clamp(0.0, 1.0) * self.snowy * near * self.strength * spell.clamp(0.0, 1.0);
         self.snowing += (want - self.snowing) * (1.0 - (-dt).exp());
         let leaves = self.leafy * near * self.look.autumn;
@@ -463,7 +465,7 @@ mod tests {
         let winter = at(&mut w, 3);
         assert!(winter.snow[Biome::Cold as usize] > 0.9 && winter.snow[Biome::Temperate as usize] > 0.5);
         assert_eq!(winter.snow[Biome::Arid as usize], 0.0, "deserts stay bare");
-        w.tick = 30;
+        w.tick = 30 * orbis_sim::TICKS_PER_DAY;
         assert!(Look::of(&w).bloom > 0.0, "spring flowers");
         // the law turns it all off
         w.laws.set(Law::Seasons, false);

@@ -18,7 +18,7 @@ use crate::sea;
 use crate::species::{self, Kind};
 use crate::terrain::Terrain;
 use crate::unit::{Job, Resource};
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_MONTH, DAYS_PER_YEAR, TICKS_PER_DAY, World};
 
 pub const MARKET_WOOD: i32 = 30;
 pub const MARKET_STONE: i32 = 12;
@@ -223,11 +223,12 @@ pub fn city_think(w: &mut World, cid: u32) {
     }
 }
 
-pub fn update(w: &mut World) {
-    if w.tick % 30 == 19 {
+/// Every day: monthly takings and route reviews, and once a year new routes.
+pub fn update_day(w: &mut World) {
+    if w.day() % DAYS_PER_MONTH == 19 {
         taxes(w);
     }
-    if w.tick % TICKS_PER_YEAR == 200 {
+    if w.day_of_year() == 200 {
         for c in w.cities.iter_mut().flatten() {
             c.traded_last = c.traded;
             c.traded = 0;
@@ -236,9 +237,13 @@ pub fn update(w: &mut World) {
             open_new_routes(w);
         }
     }
-    if w.tick % 30 == 23 {
+    if w.day() % DAYS_PER_MONTH == 23 {
         review_routes(w);
     }
+}
+
+/// Every step: the convoys on the road and at sea.
+pub fn update(w: &mut World) {
     for id in 0..w.caravans.len() {
         let Some(mut c) = w.caravans[id].take() else { continue };
         if tick_caravan(w, &mut c) {
@@ -264,7 +269,7 @@ fn taxes(w: &mut World) {
 /// Closes routes whose towns fell, lost their market or went to war, and
 /// sends out convoys where they are due.
 fn review_routes(w: &mut World) {
-    let now = w.tick;
+    let now = w.day();
     let mut close = Vec::new();
     let mut send = Vec::new();
     for r in open_routes(w) {
@@ -361,11 +366,11 @@ pub fn open_route(w: &mut World, a: u32, b: u32, by_sea: bool) -> u32 {
         a,
         b,
         sea: by_sea,
-        founded: w.tick,
+        founded: w.day(),
         trips: 0,
         goods: 0,
         convoy: None,
-        next_convoy: w.tick,
+        next_convoy: w.day(),
         closed: None,
     }));
     let (Some(ca), Some(cb)) = (w.city(a), w.city(b)) else { return id };
@@ -469,7 +474,8 @@ fn arrive(w: &mut World, c: &mut Caravan) {
     }
     w.push_event(Event::Trade { x: c.x, y: c.y });
     (c.from, c.to) = (buyer, seller);
-    c.wait = w.tick + w.rng.range(15, 45) as u64;
+    // trading, resting and loading take weeks
+    c.wait = w.tick + w.rng.range(40, 120) as u64 * TICKS_PER_DAY;
     load(w, c);
 }
 
@@ -552,9 +558,10 @@ fn travel(w: &World, c: &mut Caravan) {
 
 /// No way through any more: the route is given up for a while.
 fn lost(w: &mut World, c: &Caravan) -> bool {
+    let today = w.day();
     if let Some(r) = w.routes.get_mut(c.route as usize).and_then(|r| r.as_mut()) {
         r.convoy = None;
-        r.next_convoy = w.tick + TICKS_PER_YEAR;
+        r.next_convoy = today + DAYS_PER_YEAR;
     }
     false
 }
@@ -593,8 +600,9 @@ fn raided(w: &mut World, c: &Caravan) -> bool {
     }
     w.push_event(Event::BuildingLost { x: c.x, y: c.y });
     lost(w, c);
+    let today = w.day();
     if let Some(r) = w.routes.get_mut(c.route as usize).and_then(|r| r.as_mut()) {
-        r.next_convoy = w.tick + TICKS_PER_YEAR / 2;
+        r.next_convoy = today + DAYS_PER_YEAR / 2;
     }
     true
 }
@@ -648,6 +656,9 @@ mod tests {
             w.tick += 1;
             w.spatial.rebuild(&w.units);
             update(w);
+            if w.new_day() {
+                update_day(w);
+            }
         }
     }
 
@@ -658,7 +669,7 @@ mod tests {
         (w.city_mut(b).unwrap().food, w.city_mut(b).unwrap().gold) = (5, 60);
         let r = open_route(&mut w, a, b, false);
         assert!(w.routes[r as usize].as_ref().unwrap().convoy.is_some());
-        run(&mut w, 900);
+        run(&mut w, 900 * TICKS_PER_DAY);
         let route = w.routes[r as usize].as_ref().unwrap();
         assert!(route.trips >= 2, "{} trips", route.trips);
         assert!(route.goods >= CAPACITY as u32, "{} goods", route.goods);
@@ -705,7 +716,7 @@ mod tests {
         run(&mut w, 1);
         assert!(w.caravans.iter().all(|c| c.is_none()), "plundered");
         let route = w.routes[r as usize].as_ref().unwrap();
-        assert!(route.convoy.is_none() && route.next_convoy > w.tick);
+        assert!(route.convoy.is_none() && route.next_convoy > w.day());
         assert!(w.city(enemy).unwrap().food > before, "the loot went home");
         assert!(w.chronicle.iter().any(|e| e.text.contains("saquea una caravana")));
     }
@@ -714,7 +725,8 @@ mod tests {
     fn markets_raise_taxes() {
         let (mut w, a, _) = two_towns(24, true);
         w.city_mut(a).unwrap().gold = 0;
-        w.tick = 18;
+        // the step that opens the 19th day of the month
+        w.tick = 19 * TICKS_PER_DAY - 1;
         run(&mut w, 1);
         assert!(w.city(a).unwrap().gold > 0);
     }

@@ -11,7 +11,7 @@ use crate::events::LogKind;
 use crate::laws::Law;
 use crate::lore::{self, Lore};
 use crate::sea;
-use crate::world::World;
+use crate::world::{DAYS_PER_MONTH, World};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Wonder {
@@ -165,7 +165,7 @@ pub fn city_think(w: &mut World, cid: u32) {
 
 /// Notes wonders finished, lost or changing hands.
 pub fn update(w: &mut World) {
-    if w.tick % 30 != 27 {
+    if w.day() % DAYS_PER_MONTH != 27 {
         return;
     }
     if w.wonders.len() < COUNT {
@@ -245,7 +245,7 @@ mod tests {
         assert!(!owns(&w, kid, Wonder::Library), "not before it stands");
         let b = w.buildings[bid as usize].as_mut().unwrap();
         b.progress = b.needed;
-        w.tick = 27;
+        w.tick = 27 * crate::world::TICKS_PER_DAY;
         update(&mut w);
         assert!(owns(&w, kid, Wonder::Library));
         assert!(w.chronicle.iter().any(|e| e.text.starts_with("Se alza la Gran Biblioteca")));
@@ -269,7 +269,7 @@ mod tests {
         let bid = w.wonders[Wonder::Library as usize].building.unwrap();
         let b = w.buildings[bid as usize].as_mut().unwrap();
         b.progress = b.needed;
-        w.tick = 27;
+        w.tick = 27 * crate::world::TICKS_PER_DAY;
         update(&mut w);
         civ::destroy_building(&mut w, bid);
         update(&mut w);

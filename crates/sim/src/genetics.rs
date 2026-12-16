@@ -21,7 +21,7 @@ use crate::rng::{Rng, hash2};
 use crate::species::{self, SpeciesId};
 use crate::traits::{self, CHARACTER, GENE_MASK, GENETIC, TRAITS};
 use crate::unit::Unit;
-use crate::world::{TICKS_PER_MONTH, TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_MONTH, DAYS_PER_YEAR, World};
 
 /// Chance that a birth flips one gene copy.
 pub const MUTATION_RATE: f32 = 0.06;
@@ -220,10 +220,10 @@ pub fn roots() -> Vec<Lineage> {
 
 /// Recounts the lineages every month and looks for new ones once a year.
 pub fn update(w: &mut World) {
-    if w.tick % TICKS_PER_MONTH == 7 {
+    if w.day() % DAYS_PER_MONTH == 7 {
         census(w);
     }
-    if w.tick % TICKS_PER_YEAR == 180 {
+    if w.day_of_year() == 180 {
         speciation(w);
     }
 }
@@ -236,7 +236,7 @@ pub fn census(w: &mut World) {
             *n += 1;
         }
     }
-    let now = w.tick;
+    let now = w.day();
     let mut gone = Vec::new();
     for (l, &n) in w.lineages.iter_mut().zip(&alive) {
         l.alive = n;
@@ -296,13 +296,13 @@ fn speciation(w: &mut World) {
             *n += 1;
         }
     }
-    let now = w.tick;
+    let now = w.day();
     for ((lid, pool), members) in pools {
         if members.len() < MIN_POOL {
             continue;
         }
         let Some(lin) = w.lineages.get(lid as usize) else { continue };
-        if now < lin.founded + MIN_AGE_YEARS * TICKS_PER_YEAR {
+        if now < lin.founded + MIN_AGE_YEARS * DAYS_PER_YEAR {
             continue;
         }
         let (species, old) = (lin.species, lin.signature);
@@ -389,7 +389,7 @@ fn branch(w: &mut World, parent: u32, signature: u64, members: &[u32], pool: u64
         name: name.clone(),
         parent: Some(parent),
         signature,
-        founded: w.tick,
+        founded: w.day(),
         extinct: None,
         alive: members.len() as u32,
         peak: members.len() as u32,
@@ -402,7 +402,7 @@ fn branch(w: &mut World, parent: u32, signature: u64, members: &[u32], pool: u64
             u.lineage = id;
         }
     }
-    let now = w.tick;
+    let now = w.day();
     let p = &mut w.lineages[parent as usize];
     p.alive = p.alive.saturating_sub(members.len() as u32);
     if whole {
@@ -511,7 +511,7 @@ mod tests {
     /// that no longer matches its lineage.
     fn giant_flock() -> World {
         let mut w = World::new(&GenParams { width: 96, height: 64, seed: 3, civilizations: false, animals: false, ..Default::default() });
-        w.tick = 20 * TICKS_PER_YEAR;
+        w.tick = 20 * crate::world::TICKS_PER_YEAR;
         let (x, y) = (0..w.grid.len())
             .map(|i| w.grid.xy(i))
             .find(|&(x, y)| w.grid.walkable(x, y) && w.grid.count_around(x, y, 2, |j| w.grid.walkable_i(j)) >= 25)

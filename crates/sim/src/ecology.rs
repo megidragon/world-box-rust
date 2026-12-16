@@ -11,13 +11,18 @@ use crate::world::World;
 
 pub const NEIGHBORS8: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
+/// Every step: lava flows and fire spreads.
 pub fn update(w: &mut World) {
-    random_ticks(w);
     update_lava(w);
     update_fire(w);
 }
 
-/// Like a slow heartbeat: a few random tiles per tick get to grow or decay.
+/// Every day: plants grow and scars heal.
+pub fn update_day(w: &mut World) {
+    random_ticks(w);
+}
+
+/// Like a slow heartbeat: a few random tiles a day get to grow or decay.
 fn random_ticks(w: &mut World) {
     let n = (w.grid.len() / 256).max(8);
     let len = w.grid.len() as u32;
@@ -240,7 +245,8 @@ fn spread_chance(g: &Grid, i: usize) -> f32 {
         return 0.0;
     }
     let base = if g.building[i] != 0 {
-        0.035
+        // a burnt-out shell has nothing left to feed the flames
+        if g.surface[i] == Surface::Ash { 0.0 } else { 0.035 }
     } else {
         match g.flora[i] {
             Flora::Tree => 0.045,

@@ -11,7 +11,7 @@ use crate::religion::{self, Tenet};
 use crate::society;
 use crate::traits::Trait;
 use crate::unit::FLAG_KING;
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_YEAR, World};
 
 /// Most alliances a realm keeps at once.
 const MAX_ALLIES: usize = 2;
@@ -62,8 +62,8 @@ pub fn opinion(w: &World, a: u32, b: u32) -> f32 {
     if ea.iter().any(|e| eb.contains(e)) {
         o += 0.3;
     }
-    let now = w.tick;
-    if w.truces.iter().any(|&(x, y, t)| ((x == a && y == b) || (x == b && y == a)) && now - t < 10 * TICKS_PER_YEAR) {
+    let now = w.day();
+    if w.truces.iter().any(|&(x, y, t)| ((x == a && y == b) || (x == b && y == a)) && now - t < 10 * DAYS_PER_YEAR) {
         o -= 0.3;
     }
     for k in [a, b] {
@@ -93,7 +93,7 @@ fn join_war(w: &mut World, joiner: u32, enemy: u32) -> bool {
     if joiner == enemy || w.at_war(joiner, enemy) || w.kingdom(joiner).is_none() || w.kingdom(enemy).is_none() {
         return false;
     }
-    w.wars.push(civ::War { a: joiner, b: enemy, since: w.tick, gains: [0, 0] });
+    w.wars.push(civ::War { a: joiner, b: enemy, since: w.day(), gains: [0, 0], losses: [0, 0] });
     true
 }
 
@@ -176,7 +176,7 @@ fn alliances(w: &mut World, kid: u32) {
     let best = candidates.into_iter().map(|o| (o, opinion(w, kid, o))).max_by(|a, b| a.1.total_cmp(&b.1));
     if let Some((other, o)) = best {
         if o > BEFRIEND && w.rng.chance(0.05) {
-            w.alliances.push(Alliance { a: kid, b: other, since: w.tick });
+            w.alliances.push(Alliance { a: kid, b: other, since: w.day() });
             let a = w.kingdom(kid).map(|k| k.name.clone()).unwrap_or_default();
             let b = w.kingdom(other).map(|k| k.name.clone()).unwrap_or_default();
             w.log(LogKind::Peace, format!("{a} y {b} sellan una alianza"), 0, 0);
@@ -188,7 +188,7 @@ fn alliances(w: &mut World, kid: u32) {
 pub fn vassalize(w: &mut World, lord: u32, vassal: u32) {
     w.wars.retain(|x| !((x.a == lord && x.b == vassal) || (x.a == vassal && x.b == lord)));
     w.alliances.retain(|x| x.a != vassal && x.b != vassal);
-    let now = w.tick;
+    let now = w.day();
     let Some(v) = w.kingdom_mut(vassal) else { return };
     v.overlord = Some(lord);
     v.vassal_since = now;
@@ -226,7 +226,7 @@ fn vassalage(w: &mut World, kid: u32) {
     }
     let my_pop = w.kingdom(kid).map_or(0, |k| k.pop);
     let restless = my_pop as f32 >= lord_pop as f32 * 0.9 || lord_wars >= 2;
-    let years = w.kingdom(kid).map_or(0, |k| (w.tick - k.vassal_since) / TICKS_PER_YEAR);
+    let years = w.kingdom(kid).map_or(0, |k| (w.day() - k.vassal_since) / DAYS_PER_YEAR);
     if restless && years >= 5 && w.rng.chance(0.04) {
         w.kingdom_mut(kid).unwrap().overlord = None;
         let vn = w.kingdom(kid).map(|k| k.name.clone()).unwrap_or_default();
@@ -242,7 +242,7 @@ pub fn force_alliance(w: &mut World, a: u32, b: u32) -> bool {
     if a == b || allied(w, a, b) || w.at_war(a, b) || w.kingdom(a).is_none() || w.kingdom(b).is_none() {
         return false;
     }
-    w.alliances.push(Alliance { a, b, since: w.tick });
+    w.alliances.push(Alliance { a, b, since: w.day() });
     let na = w.kingdom(a).map(|k| k.name.clone()).unwrap_or_default();
     let nb = w.kingdom(b).map(|k| k.name.clone()).unwrap_or_default();
     w.log(LogKind::Peace, format!("{na} y {nb} sellan una alianza"), 0, 0);

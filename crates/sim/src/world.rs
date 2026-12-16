@@ -31,10 +31,15 @@ use crate::species::{self, Kind, SpeciesId};
 use crate::unit::{Unit, UnitId, UnitStore};
 use crate::worldgen::{self, GenParams};
 
-pub const TICKS_PER_YEAR: u64 = 360;
+/// Steps in a day. Creatures walk, work and fight every step; a day goes by
+/// in a second at normal speed, and in that time they get a lot done.
+pub const TICKS_PER_DAY: u64 = 20;
+pub const DAYS_PER_YEAR: u64 = 365;
+pub const TICKS_PER_YEAR: u64 = TICKS_PER_DAY * DAYS_PER_YEAR;
+/// The span of the monthly reviews (censuses, taxes...), in days.
+pub const DAYS_PER_MONTH: u64 = 30;
 /// Recent deaths remembered, for the risen dead.
 const MAX_GRAVES: usize = 400;
-pub const TICKS_PER_MONTH: u64 = 30;
 /// A* node expansions allowed per tick, shared by all creatures.
 pub const PATH_BUDGET: u32 = 30_000;
 const MAX_EVENTS: usize = 6_000;
@@ -43,7 +48,7 @@ const MAX_LOG: usize = 300;
 #[derive(Default)]
 pub struct Census {
     pub species: [u32; species::COUNT],
-    /// Slot indices of the citizens of each city, refreshed every 30 ticks.
+    /// Slot indices of the citizens of each city, refreshed every 30 days.
     pub city_members: Vec<Vec<u32>>,
 }
 
@@ -56,7 +61,7 @@ pub struct World {
     pub kingdoms: Vec<Option<Kingdom>>,
     pub buildings: Vec<Option<Building>>,
     pub wars: Vec<War>,
-    /// Recent peace treaties: (realm a, realm b, tick).
+    /// Recent peace treaties: (realm a, realm b, day).
     pub truces: Vec<(u32, u32, u64)>,
     pub tick: u64,
     pub rng: Rng,
@@ -169,7 +174,10 @@ impl World {
         civ::census(self);
     }
 
-    /// Advances the simulation by one tick (one in-game day).
+    /// Advances the simulation by one step (a twentieth of a day). The
+    /// creatures, ships, caravans, towers, fires and storms move every step;
+    /// the calendar (cities, realms, faiths, plants, seasons...) turns once a
+    /// day, at the first step of each.
     pub fn step(&mut self) {
         self.tick += 1;
         self.path_budget = PATH_BUDGET;
@@ -189,17 +197,31 @@ impl World {
         trade::update(self);
         defense::update(self);
         ecology::update(self);
-        civ::update(self);
-        genetics::update(self);
-        society::update(self);
-        lore::update(self);
-        wonders::update(self);
-        religion::update(self);
-        health::update(self);
-        era::update(self);
         disasters::update(self);
+        if self.new_day() {
+            ecology::update_day(self);
+            trade::update_day(self);
+            civ::update(self);
+            genetics::update(self);
+            society::update(self);
+            lore::update(self);
+            wonders::update(self);
+            religion::update(self);
+            health::update(self);
+            era::update(self);
+            disasters::update_day(self);
+        }
         self.remove_dead();
-        history::update(self);
+        if self.new_day() {
+            history::update(self);
+        }
+    }
+
+    /// Runs whole days, for tests and tools.
+    pub fn step_days(&mut self, days: u64) {
+        for _ in 0..days * TICKS_PER_DAY {
+            self.step();
+        }
     }
 
     /// Frees the slots of creatures that died, emitting their last events.
@@ -213,6 +235,13 @@ impl World {
             *c = c.saturating_sub(1);
             self.push_event(Event::Died { x: u.x, y: u.y, species: u.species });
             if u.hp <= 0 && species::is_sapient(u.species) {
+                // fallen to the enemy: by a blow, or an arrow from the walls
+                if let Some(realm) = u.kingdom.filter(|_| self.tick.saturating_sub(u.last_hit) < 60) {
+                    let foe = u.attacker.and_then(|a| self.units.get(a)).and_then(|a| a.kingdom);
+                    if foe.is_none_or(|f| self.at_war(realm, f)) {
+                        civ::war_loss(self, realm, foe);
+                    }
+                }
                 let (x, y) = u.tile();
                 self.graves.push_back((x as i16, y as i16, self.year() as u32));
                 if self.graves.len() > MAX_GRAVES {
@@ -229,14 +258,34 @@ impl World {
         }
     }
 
+    /// Days since the world began: the clock of the calendar (cities,
+    /// realms, wars, faiths, seasons). Creatures keep to `tick`.
+    #[inline]
+    pub fn day(&self) -> u64 {
+        self.tick / TICKS_PER_DAY
+    }
+
+    /// Day of the year, 0 to 364.
+    #[inline]
+    pub fn day_of_year(&self) -> u64 {
+        self.day() % DAYS_PER_YEAR
+    }
+
+    /// Whether this step opens a new day (when the calendar turns).
+    #[inline]
+    pub fn new_day(&self) -> bool {
+        self.tick % TICKS_PER_DAY == 0
+    }
+
     #[inline]
     pub fn year(&self) -> u64 {
         self.tick / TICKS_PER_YEAR
     }
 
+    /// Month of the year, 0 to 11.
     #[inline]
     pub fn month(&self) -> u64 {
-        (self.tick % TICKS_PER_YEAR) / TICKS_PER_MONTH
+        self.day_of_year() * 12 / DAYS_PER_YEAR
     }
 
     pub fn push_event(&mut self, e: Event) {
@@ -322,7 +371,7 @@ impl World {
     ) -> Option<UnitId> {
         let (x, y) = if species::swims(species) { nearest_water(&self.grid, x, y, 6)? } else { nearest_walkable(&self.grid, x, y, 3)? };
         let def = species::def(species);
-        let year = TICKS_PER_YEAR as u32;
+        let year = if species::fleeting(species) { 18 * TICKS_PER_DAY as u32 } else { TICKS_PER_YEAR as u32 };
         let life_years = self.rng.range(def.lifespan.0 as i32, def.lifespan.1 as i32 + 1) as u32;
         let lifespan = life_years * year + self.rng.below(year);
         let name = if def.kind == Kind::Sapient { names::person_name(&mut self.rng, species) } else { String::new() };

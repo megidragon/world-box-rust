@@ -10,9 +10,9 @@ use crate::lore::{self, Lore};
 use crate::rng::Rng;
 use crate::species::{self, SpeciesId};
 use crate::unit::Unit;
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::World;
 
-/// Ticks between two rounds of contagion and recovery.
+/// Days between two rounds of contagion and recovery.
 pub const ROUND: u64 = 10;
 /// Reach of contagion, in tiles.
 const CONTACT: f32 = 1.6;
@@ -76,7 +76,7 @@ pub fn new_disease(w: &mut World, species: SpeciesId, place: &str) -> u32 {
         lethality: w.rng.range_f32(0.002, 0.012),
         duration: w.rng.range(150, 320) as u16,
         origin: place.to_string(),
-        started: w.tick,
+        started: w.day(),
         cases: 0,
         deaths: 0,
         active: 0,
@@ -123,11 +123,13 @@ pub fn cure(u: &mut Unit) {
     }
 }
 
+/// Once a day: a yearly chance of new plagues, and every few days the sick
+/// pass it on, recover or die.
 pub fn update(w: &mut World) {
-    if w.tick % TICKS_PER_YEAR == 300 && w.laws.get(Law::Diseases) {
+    if w.day_of_year() == 300 && w.laws.get(Law::Diseases) {
         outbreaks(w);
     }
-    if w.tick % ROUND == 3 {
+    if w.day() % ROUND == 3 {
         spread(w);
     }
 }
@@ -216,7 +218,7 @@ fn spread(w: &mut World) {
             *n += 1;
         }
     }
-    let now = w.tick;
+    let now = w.day();
     let mut ended = Vec::new();
     for (d, &n) in w.diseases.iter_mut().zip(&active) {
         d.active = n;

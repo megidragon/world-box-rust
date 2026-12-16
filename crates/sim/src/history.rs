@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::sea::BoatKind;
 use crate::species;
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_YEAR, World};
 
 /// Years kept; older ones are thinned out to one in two.
 const KEEP: usize = 800;
@@ -42,7 +42,7 @@ impl YearStats {
 
 /// Records the year that just ended.
 pub fn update(w: &mut World) {
-    if w.tick % TICKS_PER_YEAR != TICKS_PER_YEAR - 1 {
+    if w.day_of_year() != DAYS_PER_YEAR - 1 {
         return;
     }
     let mut realms: Vec<(u32, u32)> = w.living_kingdoms().map(|k| (k.id, k.pop)).collect();
@@ -80,9 +80,7 @@ mod tests {
     #[test]
     fn every_year_is_recorded() {
         let mut w = World::new(&GenParams { width: 96, height: 64, seed: 2, ..Default::default() });
-        for _ in 0..(5 * TICKS_PER_YEAR) {
-            w.step();
-        }
+        w.step_days(5 * DAYS_PER_YEAR);
         assert_eq!(w.history.len(), 5);
         assert_eq!(w.history.iter().map(|y| y.year).collect::<Vec<_>>(), vec![0, 1, 2, 3, 4]);
         let last = w.history.last().unwrap();
@@ -94,7 +92,7 @@ mod tests {
     fn long_histories_are_thinned_not_lost() {
         let mut w = World::empty(16, 16, 1);
         for year in 0..(KEEP as u64 + 10) {
-            w.tick = year * TICKS_PER_YEAR + TICKS_PER_YEAR - 1;
+            w.tick = ((year + 1) * DAYS_PER_YEAR - 1) * crate::world::TICKS_PER_DAY;
             update(&mut w);
         }
         assert!(w.history.len() <= KEEP);

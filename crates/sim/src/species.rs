@@ -711,6 +711,13 @@ pub fn flies(id: SpeciesId) -> bool {
     id == EAGLE || id == EMBERBIRD
 }
 
+/// Creatures a disaster calls up that burn out within weeks: their span is
+/// counted in short "years" of eighteen days, so they wreak as much havoc as
+/// they ever did, not twenty times more.
+pub fn fleeting(sp: SpeciesId) -> bool {
+    matches!(sp, SKELETON | EMBERBIRD)
+}
+
 /// Risen from the dead: crumbles with time whatever the laws say.
 #[inline]
 pub fn undead(id: SpeciesId) -> bool {

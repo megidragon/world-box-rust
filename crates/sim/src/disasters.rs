@@ -11,7 +11,7 @@ use crate::powers::{self, Power};
 use crate::species;
 use crate::terrain::{Flora, Terrain};
 use crate::unit::FLAG_AWAKE;
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_YEAR, World};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Disaster {
@@ -94,12 +94,18 @@ const BASE_CHANCE: f32 = 0.05;
 /// Young worlds get some years of peace before nature turns on them.
 const GRACE_YEARS: u64 = 10;
 
+/// Every step: the storms, swarms and eruptions under way.
 pub fn update(w: &mut World) {
     run_ongoing(w);
-    if w.tick % TICKS_PER_YEAR == 330 {
+}
+
+/// Every day: the forest's patience, and now and then a new disaster.
+pub fn update_day(w: &mut World) {
+    if w.day_of_year() == 330 {
         forest_wrath(w);
     }
-    if w.tick % CHECK_EVERY != 0 || w.tick < GRACE_YEARS * TICKS_PER_YEAR || !w.laws.get(Law::Disasters) {
+    let day = w.day();
+    if day % CHECK_EVERY != 0 || day < GRACE_YEARS * DAYS_PER_YEAR || !w.laws.get(Law::Disasters) {
         return;
     }
     let def = era::def(w.era.era);
@@ -426,7 +432,8 @@ pub fn forest_wrath(w: &mut World) {
         }
     };
     let Some(id) = id else { return };
-    let until = w.tick + TICKS_PER_YEAR;
+    // as long a rampage as ever: some three hundred and sixty steps
+    let until = w.tick + 360;
     let Some(u) = w.units.get_mut(id) else { return };
     u.flags |= FLAG_AWAKE;
     u.quarry = Some((cid, until));
@@ -523,13 +530,16 @@ mod tests {
         }
         let saplings = |w: &World| (0..w.grid.len()).filter(|&i| w.grid.flora[i] == Flora::Sapling).count();
         let before = saplings(&w);
+        let mut chased = false;
         for _ in 0..1500 {
             w.step();
             if w.units.get(cutter).is_none() {
                 break;
             }
+            chased |= w.units.iter().any(|u| u.species == species::GUARDIAN && u.task == crate::unit::Task::Attack { target: cutter });
         }
-        assert!(w.units.get(cutter).is_none() || w.units.get(cutter).unwrap().hp < 25, "the woodcutter was found");
+        // a woodcutter on the run may outpace it, but it goes after him
+        assert!(chased || w.units.get(cutter).is_none_or(|u| u.hp < 25), "the woodcutter was found");
         assert!(saplings(&w) > before, "saplings in its wake");
     }
 

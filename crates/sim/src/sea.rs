@@ -7,6 +7,7 @@ use std::f32::consts::TAU;
 use serde::{Deserialize, Serialize};
 
 use crate::civ::{self, Building, BuildingKind};
+use crate::crafts;
 use crate::events::{Event, LogKind};
 use crate::grid::{Grid, nearest_walkable, ring_point};
 use crate::laws::Law;
@@ -17,7 +18,7 @@ use crate::society::{self, Custom};
 use crate::species;
 use crate::terrain::Terrain;
 use crate::unit::{Job, Task, Unit, UnitId};
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_YEAR, TICKS_PER_DAY, World};
 
 /// Smallest body of water worth a port: ponds are not seas.
 pub const MIN_SEA: u32 = 120;
@@ -355,7 +356,7 @@ pub fn plan_invasion(w: &mut World, kid: u32) {
         return;
     }
     let Some(k) = w.kingdom(kid) else { return };
-    if k.target.is_some() || w.tick < k.last_fleet + FLEET_COOLDOWN_YEARS * TICKS_PER_YEAR {
+    if k.target.is_some() || w.day() < k.last_fleet + FLEET_COOLDOWN_YEARS * DAYS_PER_YEAR {
         return;
     }
     let enemies: Vec<u32> = w.wars.iter().filter_map(|x| if x.a == kid { Some(x.b) } else if x.b == kid { Some(x.a) } else { None }).collect();
@@ -417,7 +418,7 @@ pub fn plan_invasion(w: &mut World, kid: u32) {
     let b = w.boats[boat as usize].as_mut().unwrap();
     b.expected = crew;
     b.voyage = Voyage::Boarding { x: lx, y: ly, deadline, mission: Mission::Invasion { target } };
-    let now = w.tick;
+    let now = w.day();
     if let Some(k) = w.kingdom_mut(kid) {
         k.last_fleet = now;
     }
@@ -487,14 +488,15 @@ fn tick_boat(w: &mut World, b: &mut Boat) -> bool {
                 return false;
             }
             if b.kind == BoatKind::Fishing && w.tick >= until && w.laws.get(Law::Seafaring) && !set_out_fishing(w, b, home.unwrap()) {
-                b.voyage = Voyage::Moored { until: w.tick + 240 };
+                b.voyage = Voyage::Moored { until: w.tick + 30 * TICKS_PER_DAY };
             }
         }
         Voyage::Fishing { x, y, until } => {
             if !b.path.is_empty() {
                 sail(w, b);
             } else if until == 0 {
-                b.voyage = Voyage::Fishing { x, y, until: w.tick + w.rng.range(90, 170) as u64 };
+                // a long day's fishing: weeks out at sea
+                b.voyage = Voyage::Fishing { x, y, until: w.tick + w.rng.range(90, 170) as u64 * TICKS_PER_DAY };
             } else if w.tick >= until {
                 let deep = w.grid.in_bounds(x, y) && w.grid.terrain(x, y) == Terrain::Deep;
                 // the shoals around make the haul, and the nets thin them out
@@ -544,7 +546,7 @@ fn tick_boat(w: &mut World, b: &mut Boat) -> bool {
                     }
                     b.catch = 0;
                 }
-                b.voyage = Voyage::Moored { until: w.tick + w.rng.range(60, 160) as u64 };
+                b.voyage = Voyage::Moored { until: w.tick + w.rng.range(60, 160) as u64 * TICKS_PER_DAY };
             }
         }
     }
@@ -739,6 +741,10 @@ pub fn net(w: &mut World, x: f32, y: f32, r: f32, take: f32) -> u32 {
 /// Picks a fishing ground a few tiles out: where the shoals are, and
 /// preferably deep water.
 fn set_out_fishing(w: &mut World, b: &mut Boat, home: (i32, i32)) -> bool {
+    // no need to fish while the town's stores are full
+    if w.city(b.city).is_some_and(|c| c.food >= crafts::food_cap_in(w, c)) {
+        return false;
+    }
     let sea = w.grid.sea[w.grid.idx(home.0, home.1)];
     let mut grounds: Vec<(f32, i32, i32)> = Vec::new();
     for _ in 0..24 {
@@ -844,9 +850,11 @@ mod tests {
         assert!(dock(&w.grid, p).is_some());
         city_think(&mut w, cid);
         assert_eq!(boats_of(&w, port).count(), 1);
+        // boats stay in port while the stores are full
+        w.city_mut(cid).unwrap().food = 0;
         let food = w.city(cid).unwrap().food;
         let mut fished = false;
-        for _ in 0..1500 {
+        for _ in 0..1500 * TICKS_PER_DAY {
             update(&mut w);
             w.tick += 1;
             fished |= w.boats.iter().flatten().any(|b| b.fishing());

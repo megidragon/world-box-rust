@@ -22,10 +22,11 @@ use crate::species::{self, STONEBORN, SpeciesId};
 use crate::terrain::*;
 use crate::traits::Trait;
 use crate::unit::*;
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_YEAR, World};
 use crate::genetics::Heritage;
 
 pub const KINGDOM_COLORS: usize = 16;
+/// Days between a city's reviews, and a realm's.
 const CITY_THINK: u64 = 60;
 const KINGDOM_THINK: u64 = 120;
 const SIEGE_TO_CAPTURE: u32 = 600;
@@ -186,13 +187,39 @@ pub struct War {
     pub since: u64,
     /// Cities taken during this war by `a` and by `b`.
     pub gains: [u32; 2],
+    /// People of `a` and of `b` fallen in it.
+    #[serde(default)]
+    pub losses: [u32; 2],
 }
 
-pub fn update(w: &mut World) {
-    if w.tick % 30 == 0 {
-        census(w);
+/// Notes a death in battle: someone of `realm` struck down by its enemies.
+pub fn war_loss(w: &mut World, realm: u32, foe: Option<u32>) {
+    for war in w.wars.iter_mut() {
+        let side = if war.a == realm { 0 } else if war.b == realm { 1 } else { continue };
+        let other = if side == 0 { war.b } else { war.a };
+        if foe.is_none_or(|f| f == other) {
+            war.losses[side] += 1;
+        }
     }
-    let now = w.tick;
+}
+
+/// What a town's storehouses hold of wood, stone and ore; the rest spoils.
+pub fn wood_cap(c: &City) -> i32 {
+    150 + c.pop as i32 * 4
+}
+
+pub fn stone_cap(c: &City) -> i32 {
+    150 + c.pop as i32 * 4
+}
+
+pub fn ore_cap(c: &City) -> i32 {
+    60 + c.pop as i32 * 2
+}
+
+/// The day's business: a fresh count of every town, then the reviews due.
+pub fn update(w: &mut World) {
+    census(w);
+    let now = w.day();
     for cid in 0..w.cities.len() {
         if matches!(&w.cities[cid], Some(c) if c.next_think <= now) {
             city_think(w, cid as u32);
@@ -246,7 +273,7 @@ pub fn census(w: &mut World) {
 // ---------------------------------------------------------------- cities
 
 fn city_think(w: &mut World, cid: u32) {
-    let now = w.tick;
+    let now = w.day();
     let hall = {
         let c = w.cities[cid as usize].as_mut().unwrap();
         c.next_think = now + CITY_THINK;
@@ -268,9 +295,9 @@ fn city_think(w: &mut World, cid: u32) {
     }
     if let Some(c) = w.city_mut(cid) {
         // Storehouses are finite: surplus spoils.
-        c.wood = c.wood.min(150 + c.pop as i32 * 4);
-        c.stone = c.stone.min(150 + c.pop as i32 * 4);
-        c.ore = c.ore.min(60 + c.pop as i32 * 2);
+        c.wood = c.wood.min(wood_cap(c));
+        c.stone = c.stone.min(stone_cap(c));
+        c.ore = c.ore.min(ore_cap(c));
     }
     if let Some(cap) = w.city(cid).map(|c| crafts::food_cap_in(w, c)) {
         let c = w.city_mut(cid).unwrap();
@@ -953,7 +980,7 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
             kid
         }
     };
-    let now = w.tick;
+    let now = w.day();
     w.cities.push(Some(City {
         id: cid,
         name: name.clone(),
@@ -1059,7 +1086,7 @@ fn create_kingdom(w: &mut World, species: SpeciesId, city: &str) -> u32 {
     let min = *used.iter().min().unwrap();
     let options: Vec<u8> = (0..KINGDOM_COLORS as u8).filter(|&c| used[c as usize] == min).collect();
     let color = *w.rng.pick(&options);
-    let now = w.tick;
+    let now = w.day();
     w.kingdoms.push(Some(Kingdom {
         id: kid,
         name,
@@ -1167,7 +1194,7 @@ pub fn destroy_city(w: &mut World, cid: u32) {
 // ---------------------------------------------------------------- realms
 
 fn kingdom_think(w: &mut World, kid: u32) {
-    let now = w.tick;
+    let now = w.day();
     let cities: Vec<u32> = w.cities.iter().flatten().filter(|c| c.kingdom == kid).map(|c| c.id).collect();
     {
         let k = w.kingdoms[kid as usize].as_mut().unwrap();
@@ -1350,7 +1377,7 @@ pub fn closest_cities(w: &World, a: u32, b: u32) -> f32 {
 }
 
 fn diplomacy(w: &mut World, kid: u32) {
-    let now = w.tick;
+    let now = w.day();
     let Some(k) = w.kingdom(kid) else { return };
     let (my_species, my_army, my_pop) = (k.species, k.army, k.pop);
     let aggression = species::def(my_species).aggression;
@@ -1379,8 +1406,11 @@ fn diplomacy(w: &mut World, kid: u32) {
         if w.at_war(kid, oid) {
             let war = w.wars.iter().find(|x| (x.a == kid && x.b == oid) || (x.a == oid && x.b == kid)).cloned();
             let since = war.as_ref().map_or(now, |x| x.since);
-            let years = (now - since) / TICKS_PER_YEAR;
-            let tired = years >= patience && w.rng.chance(0.08 + years as f32 * 0.01);
+            let years = (now - since) / DAYS_PER_YEAR;
+            // a bloody war wears a realm out long before its ruler's patience
+            let fallen = war.as_ref().map_or(0, |x| if x.a == kid { x.losses[0] } else { x.losses[1] });
+            let bled = fallen as f32 >= (my_pop as f32 * 0.2).max(6.0);
+            let tired = (years >= patience || bled) && w.rng.chance(0.08 + years as f32 * 0.01 + if bled { 0.3 } else { 0.0 });
             let stalemate = my_army == 0 && oarmy == 0 && years >= 1;
             if tired || stalemate || d > 90.0 {
                 // a clear victor may take the loser as its vassal
@@ -1406,7 +1436,7 @@ fn diplomacy(w: &mut World, kid: u32) {
         let recent_truce = w
             .truces
             .iter()
-            .any(|&(a, b, t)| ((a == kid && b == oid) || (a == oid && b == kid)) && now - t < 3 * TICKS_PER_YEAR);
+            .any(|&(a, b, t)| ((a == kid && b == oid) || (a == oid && b == kid)) && now - t < 3 * DAYS_PER_YEAR);
         if recent_truce {
             continue;
         }
@@ -1442,7 +1472,7 @@ pub fn declare_war(w: &mut World, a: u32, b: u32) {
     if w.at_war(a, b) || w.kingdom(a).is_none() || w.kingdom(b).is_none() {
         return;
     }
-    w.wars.push(War { a, b, since: w.tick, gains: [0, 0] });
+    w.wars.push(War { a, b, since: w.day(), gains: [0, 0], losses: [0, 0] });
     let (na, nb) = (w.kingdom(a).unwrap().name.clone(), w.kingdom(b).unwrap().name.clone());
     let (x, y) = capital_pos(w, b).unwrap_or((0, 0));
     w.log(LogKind::War, format!("¡Guerra! {na} ataca a {nb}"), x, y);
@@ -1455,8 +1485,9 @@ pub fn make_peace(w: &mut World, a: u32, b: u32) {
     if w.wars.len() == before {
         return;
     }
-    w.truces.retain(|&(_, _, t)| w.tick - t < 10 * TICKS_PER_YEAR);
-    w.truces.push((a, b, w.tick));
+    let today = w.day();
+    w.truces.retain(|&(_, _, t)| today - t < 10 * DAYS_PER_YEAR);
+    w.truces.push((a, b, today));
     let na = w.kingdom(a).map(|k| k.name.clone()).unwrap_or_default();
     let nb = w.kingdom(b).map(|k| k.name.clone()).unwrap_or_default();
     let (x, y) = capital_pos(w, a).unwrap_or((0, 0));
@@ -1513,7 +1544,7 @@ pub fn siege_pressure(w: &mut World, cid: u32, attacker: u32) {
     if defended {
         return;
     }
-    let now = w.tick;
+    let now = w.day();
     let c = w.city_mut(cid).unwrap();
     if c.siege_by != Some(attacker) {
         c.siege = 0;
@@ -1575,5 +1606,62 @@ fn capture_city(w: &mut World, cid: u32, new_k: u32) {
     lore::learn_by_conquest(w, old_k, new_k);
     if !w.cities.iter().flatten().any(|c| c.kingdom == old_k) {
         dissolve_kingdom(w, old_k);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::species;
+    use crate::terrain::H_LAND;
+
+    /// Two realms of humans on a plain, a day's march apart, at war.
+    fn foes() -> (World, u32, u32) {
+        let mut w = World::empty(120, 48, 9);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        let mut ks = [0; 2];
+        for (n, x) in [24, 80].into_iter().enumerate() {
+            let id = w.spawn_unit(species::HUMAN, x, 24, 30.0).unwrap();
+            let mut founder = w.units.take(id.idx as usize).unwrap();
+            let cid = found_city(&mut w, &mut founder, x, 24, None).unwrap();
+            w.units.put_back(id.idx as usize, founder);
+            ks[n] = w.city(cid).unwrap().kingdom;
+            for _ in 0..6 {
+                let id = w.spawn_unit(species::HUMAN, x + 1, 25, 25.0).unwrap();
+                let u = w.units.get_mut(id).unwrap();
+                (u.city, u.kingdom, u.job) = (Some(cid), Some(ks[n]), Job::Warrior);
+            }
+        }
+        census(&mut w);
+        declare_war(&mut w, ks[0], ks[1]);
+        (w, ks[0], ks[1])
+    }
+
+    #[test]
+    fn the_fallen_are_counted_and_a_bloody_war_ends_early() {
+        let (mut w, a, b) = foes();
+        // one of a's soldiers falls to b
+        let victim = w.units.iter().find(|u| u.kingdom == Some(a) && u.job == Job::Warrior).unwrap().id;
+        let killer = w.units.iter().find(|u| u.kingdom == Some(b)).unwrap().id;
+        let now = w.tick;
+        let v = w.units.get_mut(victim).unwrap();
+        (v.hp, v.dead, v.attacker, v.last_hit) = (0, true, Some(killer), now);
+        w.remove_dead();
+        assert_eq!(w.wars[0].losses, if w.wars[0].a == a { [1, 0] } else { [0, 1] });
+        // a young war goes on while blood is little...
+        for _ in 0..30 {
+            diplomacy(&mut w, a);
+        }
+        assert!(w.at_war(a, b), "too soon for peace");
+        // ...but heavy losses bring the realm to the table long before its
+        // ruler runs out of patience
+        let side = if w.wars[0].a == a { 0 } else { 1 };
+        w.wars[0].losses[side] = 20;
+        for _ in 0..30 {
+            diplomacy(&mut w, a);
+        }
+        assert!(!w.at_war(a, b), "the bled realm sues for peace");
     }
 }

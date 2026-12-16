@@ -29,9 +29,18 @@ use crate::terrain_view::TerrainView;
 use crate::tools::{self, Action, Category, Tool};
 
 /// Simulation speeds: label and ticks (days) per second.
-pub const SPEEDS: [(&str, f32); 6] = [("x1", 20.0), ("x2", 40.0), ("x4", 80.0), ("x8", 160.0), ("x16", 320.0), ("x32", 640.0)];
-/// Most time the simulation may take in one frame.
-const SIM_BUDGET: std::time::Duration = std::time::Duration::from_millis(7);
+/// Game speeds, in days per second: at x1 a day goes by in a second and a
+/// year in six minutes.
+pub const SPEEDS: [(&str, f32); 7] = [("x1", 1.0), ("x2", 2.0), ("x4", 4.0), ("x8", 8.0), ("x16", 16.0), ("x32", 32.0), ("x64", 64.0)];
+/// Most time the simulation may take in one frame, by speed: the top speeds
+/// get a larger share, so that they keep their pace on busy worlds.
+fn sim_budget(speed: usize) -> std::time::Duration {
+    std::time::Duration::from_millis(match speed {
+        0..=4 => 7,
+        5 => 10,
+        _ => 13,
+    })
+}
 /// Frames per second while paused with nobody touching anything.
 const IDLE_FPS: u32 = 15;
 
@@ -100,7 +109,7 @@ impl Default for Options {
             kingdoms: false,
             tool: None,
             ui_scale: None,
-            speed: 1,
+            speed: 0,
             apply: Vec::new(),
             era: None,
             disaster: None,
@@ -401,6 +410,10 @@ pub struct Game {
     pub mouse_over_ui: bool,
     pub ui_scale: f32,
     pub sim_ms: f32,
+    /// Steps run and seconds gone by in the current second, and the days
+    /// per second really kept when that falls short of the chosen speed.
+    pace: (u64, f32),
+    pub lagging: Option<f32>,
     pub frames: u64,
     pub opts: Options,
 }
@@ -488,6 +501,8 @@ impl Game {
             mouse_over_ui: false,
             ui_scale: 2.0,
             sim_ms: 0.0,
+            pace: (0, 0.0),
+            lagging: None,
             frames: 0,
             opts,
         };
@@ -799,15 +814,21 @@ impl Game {
     fn simulate(&mut self, dt: f32) {
         if self.paused {
             self.alpha = 1.0;
+            (self.pace, self.lagging) = ((0, 0.0), None);
             return;
         }
-        self.acc += dt * SPEEDS[self.speed].1;
+        // steps per second: not tied to the frame rate, so the top speeds
+        // run many steps in each frame
+        let per_second = SPEEDS[self.speed].1 * orbis_sim::TICKS_PER_DAY as f32;
+        self.acc += dt * per_second;
+        let most = ((per_second * 0.1).ceil() as u32).max(64);
+        let budget = sim_budget(self.speed);
         let t0 = Instant::now();
         let mut steps = 0;
-        while self.acc >= 1.0 && steps < 64 {
+        while self.acc >= 1.0 && steps < most {
             // the world gets a slice of each frame; at top speeds on a busy
             // world it simply runs a little slower than asked
-            if steps > 0 && t0.elapsed() >= SIM_BUDGET {
+            if steps > 0 && t0.elapsed() >= budget {
                 break;
             }
             self.world.step();
@@ -819,6 +840,14 @@ impl Game {
         }
         if steps > 0 {
             self.sim_ms = self.sim_ms * 0.9 + t0.elapsed().as_secs_f32() * 1000.0 * 0.1;
+        }
+        // the pace actually kept, over the last second
+        self.pace.0 += steps as u64;
+        self.pace.1 += dt;
+        if self.pace.1 >= 1.0 {
+            let days = self.pace.0 as f32 / orbis_sim::TICKS_PER_DAY as f32 / self.pace.1;
+            self.lagging = (days < SPEEDS[self.speed].1 * 0.85).then_some(days);
+            self.pace = (0, 0.0);
         }
         self.alpha = self.acc.clamp(0.0, 1.0);
     }
@@ -882,7 +911,7 @@ impl Game {
         if is_key_pressed(KeyCode::Space) {
             self.paused = !self.paused;
         }
-        let digits = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4, KeyCode::Key5, KeyCode::Key6];
+        let digits = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4, KeyCode::Key5, KeyCode::Key6, KeyCode::Key7];
         for (i, k) in digits.iter().enumerate() {
             if is_key_pressed(*k) {
                 self.speed = i;

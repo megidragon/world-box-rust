@@ -23,7 +23,7 @@ use crate::species::{self, Kind, SpeciesDef, SpeciesId};
 use crate::traits::Trait;
 use crate::terrain::{Flora, Surface, Terrain};
 use crate::unit::*;
-use crate::world::World;
+use crate::world::{TICKS_PER_DAY, World};
 
 /// Hunger beyond `eat_every * STARVING` starts to hurt.
 const STARVING: u16 = 4;
@@ -39,6 +39,12 @@ pub enum Nav {
     Unreachable,
 }
 
+/// Odds for something a creature weighs each time it makes up its mind,
+/// given as odds per day: it makes up its mind many times a day.
+fn per_day(p: f32) -> f32 {
+    p / TICKS_PER_DAY as f32
+}
+
 pub fn update_unit(w: &mut World, u: &mut Unit) {
     let def = species::def(u.species);
     u.px = u.x;
@@ -51,23 +57,29 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
         u.dead = true;
         return;
     }
-    if w.laws.get(Law::Hunger) {
-        // harsh eras and winters make creatures hungrier, kind eras less so
-        let extra = era::def(w.era.era).hunger * season::hunger(season::of(w)) - 1.0;
-        let inc = if extra > 0.0 && w.rng.chance(extra) {
-            2
-        } else if extra < 0.0 && w.rng.chance(-extra) {
-            0
+    // hunger counts days: each creature gets hungrier once a day, at its own
+    // step of the day so the whole world does not starve at once
+    let my_hour = (w.tick + u.id.idx as u64) % TICKS_PER_DAY == 0;
+    if my_hour {
+        if w.laws.get(Law::Hunger) {
+            // harsh eras and winters make creatures hungrier, kind eras less so
+            let extra = era::def(w.era.era).hunger * season::hunger(season::of(w)) - 1.0;
+            let inc = if extra > 0.0 && w.rng.chance(extra) {
+                2
+            } else if extra < 0.0 && w.rng.chance(-extra) {
+                0
+            } else {
+                1
+            };
+            u.hunger = u.hunger.saturating_add(inc);
         } else {
-            1
-        };
-        u.hunger = u.hunger.saturating_add(inc);
-    } else {
-        u.hunger = 0;
+            u.hunger = 0;
+        }
     }
     if def.kind == Kind::Monster || hibernating(w, u) || species::self_feeding(u.species) {
         u.hunger = 0;
     }
+    let starving_today = my_hour && w.day() % 12 == 0;
     if u.cooldown > 0 {
         u.cooldown -= 1;
     }
@@ -80,7 +92,7 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     }
     hazards(w, u);
     feed(w, u, def);
-    if u.hunger > u.eat_every().saturating_mul(STARVING) && w.tick % 12 == 0 {
+    if u.hunger > u.eat_every().saturating_mul(STARVING) && starving_today {
         u.hp -= 1;
     }
     if u.hp <= 0 {
@@ -191,7 +203,9 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         }
     }
     let Some((tid, tx, ty, d2)) = perceive(w, u) else { return };
-    let monster = w.units.get(tid).is_some_and(|o| species::def(o.species).kind == Kind::Monster);
+    let kind = w.units.get(tid).map(|o| species::def(o.species).kind);
+    let hunting = w.units.get(tid).is_some_and(|o| matches!(o.task, Task::Attack { .. }));
+    let monster = kind == Some(Kind::Monster);
     let fight = match def.kind {
         Kind::Sapient => {
             let brave = u.has(Trait::Brave);
@@ -203,7 +217,10 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             } else {
                 u.hp * 3 > u.max_hp
             };
-            u.is_adult() && healthy && (brave || u.job == Job::Warrior || u.is_king() || d2 < 6.0 || u.attacker == Some(tid))
+            // a wild beast is best left alone: soldiers go after one on the
+            // hunt, and everyone else steps out of its way
+            let duty = if kind == Some(Kind::Predator) { u.job == Job::Warrior && hunting } else { u.job == Job::Warrior || u.is_king() || d2 < 6.0 };
+            u.is_adult() && healthy && (brave || duty || u.attacker == Some(tid))
         }
         // beasts know better than to take on a monster
         Kind::Predator => !monster,
@@ -322,7 +339,7 @@ fn decide_golem(w: &mut World, u: &mut Unit) {
             return;
         }
         u.flags &= !FLAG_AWAKE;
-    } else if w.rng.chance(0.0004) {
+    } else if w.rng.chance(per_day(0.0004)) {
         u.flags |= FLAG_AWAKE;
         return;
     }
@@ -369,7 +386,7 @@ fn decide_swimmer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         return;
     }
     let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w));
-    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(fertile) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(fertile)) && breed(w, u, def) {
         return;
     }
     if u.species == species::WHALE && w.rng.chance(0.08) {
@@ -524,7 +541,7 @@ fn decide_ogre(w: &mut World, u: &mut Unit) {
         attack(u, id);
         return;
     }
-    if w.rng.chance(0.06) {
+    if w.rng.chance(per_day(0.06)) {
         // only a town with stores to spare is worth the trip
         let small = nearest_town(w, u, 35).filter(|&c| w.city(c).is_some_and(|c| c.pop < 40 && c.food > c.pop as i32 * 3 + 20));
         if let Some(city) = small {
@@ -751,8 +768,12 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         }
         u.flags &= !FLAG_SETTLER;
     }
-    let home = u.city.and_then(|c| w.city(c)).map(|c| (c.id, c.cx, c.cy, c.food));
-    let Some((cid, hx, hy, food)) = home else {
+    // (id, hall, food, whether the stores of food, wood and stone are full)
+    let home = u.city.and_then(|c| w.city(c)).map(|c| {
+        let full = (c.food >= crafts::food_cap_in(w, c), c.wood >= civ::wood_cap(c), c.stone >= civ::stone_cap(c) && c.ore >= civ::ore_cap(c));
+        (c.id, c.cx, c.cy, c.food, full)
+    });
+    let Some((cid, hx, hy, food, (food_full, wood_full, stone_full))) = home else {
         u.city = None;
         nomad(w, u);
         return;
@@ -780,11 +801,12 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
             warrior(w, u, hx, hy);
             true
         }
-        Job::Farmer => find_farm(w, u, cid) || find_forage(w, u, Some((hx, hy))),
-        Job::Gatherer => find_forage(w, u, Some((hx, hy))) || find_fish(w, u, hx, hy) || find_hunt(w, u, 12),
-        Job::Woodcutter => find_tree(w, u, cid, hx, hy),
-        Job::Miner => find_rock(w, u, hx, hy),
-        Job::Builder => find_build(w, u, cid) || find_tree(w, u, cid, hx, hy),
+        // with full stores there is nothing to fetch: idle hands stay home
+        Job::Farmer => !food_full && (find_farm(w, u, cid) || find_forage(w, u, Some((hx, hy)))),
+        Job::Gatherer => !food_full && (find_forage(w, u, Some((hx, hy))) || find_fish(w, u, hx, hy) || find_hunt(w, u, 12)),
+        Job::Woodcutter => !wood_full && find_tree(w, u, cid, hx, hy),
+        Job::Miner => !stone_full && find_rock(w, u, hx, hy),
+        Job::Builder => find_build(w, u, cid) || (!wood_full && find_tree(w, u, cid, hx, hy)),
         Job::None => false,
     };
     if !busy {
@@ -874,7 +896,7 @@ fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
 fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     if u.species == species::CRAB {
         let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w));
-        if u.is_adult() && w.rng.chance(fertile) && breed(w, u, def) {
+        if u.is_adult() && w.rng.chance(per_day(fertile)) && breed(w, u, def) {
             return;
         }
         scuttle(w, u);
@@ -898,7 +920,7 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             }
         }
     }
-    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w))) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w)))) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.5) {
@@ -1000,7 +1022,7 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         wander(w, u, if species::flies(u.species) { 30 } else { 16 });
         return;
     }
-    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w))) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w)))) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.4) {
@@ -1864,7 +1886,8 @@ fn siege(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32) {
     } else {
         u.acting = true;
     }
-    if (w.tick + u.id.idx as u64) % 10 == 0 {
+    // the walls give way over days, not moments
+    if (w.tick + u.id.idx as u64) % (3 * TICKS_PER_DAY) == 0 {
         civ::siege_pressure(w, city, k);
     }
 }
@@ -1892,10 +1915,18 @@ mod hunting_tests {
             w.spawn_unit(species::RABBIT, 16 + k, 24, 2.0);
         }
         let before = w.units.iter().filter(|u| u.species == species::RABBIT).count();
-        for _ in 0..600 {
-            w.step();
-        }
+        w.step_days(600);
         before - w.units.iter().filter(|u| u.species == species::RABBIT).count()
+    }
+
+    #[test]
+    fn hunger_counts_days_not_steps() {
+        let mut w = meadow();
+        let id = w.spawn_unit(species::SHEEP, 20, 20, 3.0).unwrap();
+        w.units.get_mut(id).unwrap().hunger = 0;
+        w.step_days(10);
+        let h = w.units.get(id).map_or(0, |u| u.hunger);
+        assert!((5..=20).contains(&h), "ten days, {h} hunger");
     }
 
     #[test]

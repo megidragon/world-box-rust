@@ -9,7 +9,7 @@ use crate::events::LogKind;
 use crate::laws::Law;
 use crate::rng::Rng;
 use crate::traits::Trait;
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::World;
 
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -196,7 +196,7 @@ fn found(w: &mut World, cid: u32, parent: Option<u32>) -> Option<u32> {
         origin: origin.clone(),
         tenets,
         parent,
-        founded: w.tick,
+        founded: w.day(),
         cities: 1,
         peak: 1,
         extinct: None,
@@ -213,7 +213,7 @@ fn found(w: &mut World, cid: u32, parent: Option<u32>) -> Option<u32> {
 
 /// Yearly life of faiths: prophets, schisms, conversions and the count.
 pub fn update(w: &mut World) {
-    if w.tick % TICKS_PER_YEAR != 270 || !w.laws.get(Law::Faith) {
+    if w.day_of_year() != 270 || !w.laws.get(Law::Faith) {
         return;
     }
     prophets(w);
@@ -303,7 +303,7 @@ fn census(w: &mut World) {
             *n += 1;
         }
     }
-    let now = w.tick;
+    let now = w.day();
     let mut gone = Vec::new();
     for (r, &n) in w.religions.iter_mut().zip(&held) {
         r.cities = n;
@@ -388,9 +388,7 @@ mod tests {
     #[test]
     fn faiths_are_born_and_spread() {
         let mut w = World::new(&GenParams { width: 160, height: 120, seed: 12, ..Default::default() });
-        for _ in 0..(25 * TICKS_PER_YEAR) {
-            w.step();
-        }
+        w.step_days(25 * crate::world::DAYS_PER_YEAR);
         let towns: Vec<u32> = w.living_cities().map(|c| c.id).collect();
         assert!(towns.len() >= 3);
         // a prophet in the town with most neighbours, and years for the word to travel
@@ -408,7 +406,7 @@ mod tests {
         // a zealous faith, so that the test does not hang on luck
         w.religions[faith as usize].tenets = Tenet::Proselytism.bit();
         for _ in 0..60 {
-            w.tick = (w.tick / TICKS_PER_YEAR + 1) * TICKS_PER_YEAR + 270;
+            w.tick = ((w.year() + 1) * crate::world::DAYS_PER_YEAR + 270) * crate::world::TICKS_PER_DAY;
             spread(&mut w);
             census(&mut w);
         }

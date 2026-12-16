@@ -37,5 +37,5 @@ pub mod wonders;
 pub mod world;
 pub mod worldgen;
 
-pub use world::{TICKS_PER_MONTH, TICKS_PER_YEAR, World};
+pub use world::{DAYS_PER_MONTH, DAYS_PER_YEAR, TICKS_PER_DAY, TICKS_PER_YEAR, World};
 pub use worldgen::{GenParams, MapShape};

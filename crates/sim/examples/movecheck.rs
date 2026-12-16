@@ -6,7 +6,7 @@ use orbis_sim::{GenParams, World};
 fn main() {
     let seed: u64 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(7);
     let mut w = World::new(&GenParams { width: 256, height: 192, seed, ..Default::default() });
-    for _ in 0..(20 * 360) {
+    for _ in 0..20 * orbis_sim::TICKS_PER_YEAR {
         w.step();
         w.events.clear();
     }

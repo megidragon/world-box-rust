@@ -193,6 +193,19 @@ mod tests {
     }
 
     #[test]
+    fn a_year_is_365_days_of_twenty_steps() {
+        use crate::world::{DAYS_PER_YEAR, TICKS_PER_DAY};
+        assert_eq!(TICKS_PER_YEAR, DAYS_PER_YEAR * TICKS_PER_DAY);
+        let mut w = World::new(&GenParams { width: 48, height: 32, seed: 5, civilizations: false, animals: false, ..Default::default() });
+        w.step_days(DAYS_PER_YEAR - 1);
+        assert_eq!((w.year(), w.day_of_year(), w.month()), (0, 364, 11));
+        assert_eq!(of(&w), Some(Season::Winter));
+        w.step_days(1);
+        assert_eq!((w.year(), w.day_of_year(), w.month()), (1, 0, 0));
+        assert_eq!(of(&w), Some(Season::Spring));
+    }
+
+    #[test]
     fn cold_winters_freeze_the_fields() {
         assert!(fieldwork(Some(Season::Winter), Biome::Cold) < fieldwork(Some(Season::Winter), Biome::Temperate));
         assert_eq!(fieldwork(Some(Season::Winter), Biome::Arid), 1.0);

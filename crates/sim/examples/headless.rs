@@ -10,7 +10,7 @@ use orbis_sim::civ::BuildingKind;
 use orbis_sim::sea::BoatKind;
 use orbis_sim::religion;
 use orbis_sim::society;
-use orbis_sim::{GenParams, MapShape, TICKS_PER_YEAR, World};
+use orbis_sim::{DAYS_PER_YEAR, GenParams, MapShape, TICKS_PER_YEAR, World};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -141,7 +141,7 @@ fn print_society(w: &World) {
             "  {:<28} house {:<12} since y{:<4} culture {:<14} {:?}",
             k.name,
             house,
-            k.dynasty_since / TICKS_PER_YEAR,
+            k.dynasty_since / DAYS_PER_YEAR,
             culture.map_or("-", |c| c.name.as_str()),
             ways
         );
@@ -182,7 +182,7 @@ fn print_genetics(w: &World) {
             continue;
         }
         let state = match l.extinct {
-            Some(t) => format!("extinct y{}", t / TICKS_PER_YEAR),
+            Some(t) => format!("extinct y{}", t / DAYS_PER_YEAR),
             None => format!("alive {}", l.alive),
         };
         let sig: Vec<&str> = traits::iter(l.signature).map(|t| t.info().name).collect();
@@ -191,7 +191,7 @@ fn print_genetics(w: &World) {
             "  ".repeat(l.depth(&w.lineages)),
             l.name,
             l.id,
-            l.founded / TICKS_PER_YEAR,
+            l.founded / DAYS_PER_YEAR,
             l.peak,
             sig
         );

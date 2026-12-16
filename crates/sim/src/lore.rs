@@ -10,7 +10,7 @@ use crate::events::LogKind;
 use crate::laws::Law;
 use crate::species::{self, SpeciesId};
 use crate::trade;
-use crate::world::{TICKS_PER_YEAR, World};
+use crate::world::World;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lore {
@@ -156,7 +156,7 @@ pub fn yearly_gain(w: &World, kingdom: u32) -> f32 {
 }
 
 pub fn update(w: &mut World) {
-    if w.tick % TICKS_PER_YEAR != 120 || !w.laws.get(Law::Knowledge) {
+    if w.day_of_year() != 120 || !w.laws.get(Law::Knowledge) {
         return;
     }
     let realms: Vec<u32> = w.living_kingdoms().map(|k| k.id).collect();
@@ -265,7 +265,7 @@ mod tests {
         w.city_mut(cid).unwrap().pop = 60;
         w.city_mut(cid).unwrap().tier = 3;
         for year in 0..300u64 {
-            w.tick = year * TICKS_PER_YEAR + 120;
+            w.tick = (year * crate::world::DAYS_PER_YEAR + 120) * crate::world::TICKS_PER_DAY;
             update(&mut w);
         }
         let known = w.kingdom(kid).unwrap().known;

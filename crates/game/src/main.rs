@@ -39,7 +39,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --shape continents|pangea|archipelago
   --empty               mundo sin pueblos iniciales
   --years N             simula N años antes de empezar
-  --speed 0-5           velocidad inicial
+  --speed 0-6           velocidad inicial (0 = x1, un día por segundo; 6 = x64)
   --zoom 0-8            nivel de zoom inicial
   --at X,Y              centra la cámara en la casilla X,Y
   --select-city         selecciona la ciudad más grande

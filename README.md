@@ -77,7 +77,7 @@ fuente e interfaz son propios.
     hondo de los grandes bosques. Si una ciudad tala demasiado en un año,
     puede despertar uno (a los silvanos, que replantan lo que talan, el bosque
     se lo perdona). Persigue a sus leñadores, deja brotes de árbol a su paso
-    y, pasado un año, vuelve a dormir.
+    y, al cabo de unas semanas, vuelve a dormir.
   - *Aves de brasa*: pájaros de fuego que aparecen sobre todo en las eras
     Ígnea y de Sequía. Vuelan prendiendo árboles y pastos de las tierras
     salvajes (de noche brillan) y se consumen en uno o dos años.
@@ -141,8 +141,11 @@ fuente e interfaz son propios.
   y reclaman territorio.
 - **Reinos**: tienen soberano y línea de sucesión. Envían colonos a fundar
   ciudades, declaran guerras a sus vecinos, asedian y conquistan ciudades y
-  firman la paz. Los imperios demasiado grandes sufren rebeliones. Cuando hay
-  un incendio en su territorio, los habitantes acuden a apagarlo.
+  firman la paz: cuando se les agota la paciencia o, antes, si la guerra les
+  cuesta demasiados caídos. Los imperios demasiado grandes sufren rebeliones.
+  Cuando hay un incendio en su territorio, los habitantes acuden a apagarlo.
+  Ante una fiera, solo los soldados salen a su encuentro si está cazando; el
+  resto se aparta.
 - **Diplomacia e intrigas**:
   - *Opinión*: cada reino juzga a los demás por especie, cultura, fe,
     enemigos comunes, guerras recientes, el carácter de sus soberanos y las
@@ -266,6 +269,17 @@ fuente e interfaz son propios.
 - **Eras**: cada 25 a 45 años el mundo entra en una nueva era que cambia el
   crecimiento, el fuego, la natalidad, el hambre, la guerra y los desastres:
   Calma, Bonanza, Sequía, Tormentas, Escarcha, Ígnea y Discordia.
+- **El tiempo**: a velocidad x1 un día pasa en un segundo y un año, de 365
+  días, en seis minutos; la barra superior lleva el año, la estación y el día.
+  - *Dos relojes*: en cada día las criaturas dan veinte pasos: andan,
+    trabajan, cazan y luchan a su ritmo, de modo que en un día hacen muchas
+    cosas. Las ciudades, los reinos, los nacimientos, la edad, el hambre, las
+    plantas, la fe, el saber, las estaciones y las eras siguen el calendario.
+  - *Trabajo con medida*: leñadores, mineros, recolectores y barcas de pesca
+    descansan cuando los almacenes de su ciudad están llenos, y las caravanas
+    se quedan semanas en cada mercado.
+  - *Velocidades*: de x1 a x64 (un año en unos seis segundos). Las más altas
+    dan más pasos por fotograma, sin quedar atadas a los fotogramas.
 - **Estaciones**: cada año pasa por primavera, verano, otoño e invierno.
   - *Efectos*: la primavera trae más nacimientos y crías y hace crecer más
     deprisa la hierba y los bosques. El verano seca el campo y el fuego se
@@ -278,11 +292,11 @@ fuente e interfaz son propios.
     en otoño y se cargan de nieve en invierno, y la primavera se llena de
     flores.
   - *Era de Escarcha*: alarga y endurece el invierno.
-  - *Velocidad*: a x16 y x32 el aspecto se funde en un verano templado, pero
-    los efectos siguen.
-- **Día y noche**: un ciclo de luz solo visual (la simulación cuenta un día por
-  tick, demasiado rápido para verlo), de unos dos minutos y medio a velocidad
-  x1.
+  - *Velocidad*: a x8 y x16 el aspecto se suaviza y a x32 y x64 se funde en
+    un verano templado, pero los efectos siguen.
+- **Día y noche**: un ciclo de luz solo visual (en la simulación un día dura
+  un segundo, demasiado poco para verlo), de unos dos minutos y medio a
+  velocidad x1.
   - *Luz*: el mundo se dora al amanecer y al atardecer y se vuelve azul de
     noche.
   - *Luces nocturnas*: se encienden las ventanas, los fuegos de las casas
@@ -365,8 +379,9 @@ fuente e interfaz son propios.
     fotogramas por segundo; vuelve al ritmo normal en cuanto se mueve el
     ratón o se pulsa una tecla.
   - *Simulación acotada*: el mundo dispone de unos milisegundos por
-    fotograma; a velocidad x32 en un mundo muy poblado avanza algo más
-    despacio de lo pedido en lugar de acaparar el procesador.
+    fotograma, algo más a x32 y x64; en un mundo muy poblado avanza más
+    despacio de lo pedido en lugar de acaparar el procesador, y la barra
+    superior dice en rojo a qué velocidad va de verdad.
   - *Terreno sin prisas*: la hierba que crece se redibuja como mucho un par
     de veces por segundo en pantalla y cada dos segundos fuera de ella; lo
     que pinta el jugador aparece al instante.
@@ -419,7 +434,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | Rueda, `Q` / `E` | Zoom |
 | `WASD` / flechas | Desplazarse |
 | `Espacio` | Pausa (también con los botones de tiempo de la barra inferior) |
-| `1` – `6` | Velocidad del tiempo (x1 a x32) |
+| `1` – `7` | Velocidad del tiempo (x1, un día por segundo, a x64) |
 | `L` | Leyes del mundo y cambio de era |
 | `P` | Partidas guardadas |
 | `G` | Linajes y genética |
@@ -481,7 +496,10 @@ crates/
 - `save`: formato de partida versionado (serde + postcard) con una cabecera
   ligera que permite listar ranuras sin cargar el mundo entero.
 
-Un tick equivale a un día; un año son 360 ticks.
+Un día son 20 pasos (*ticks*) y un año, 365 días: 7300 pasos. En cada paso se
+mueven las criaturas, los barcos, las caravanas, el fuego y las tormentas;
+el calendario (ciudades, reinos, guerras, plantas, fe, salud, eras e historia)
+avanza en el primer paso de cada día y cuenta las fechas en días.
 
 Las partidas se guardan en `~/.local/share/orbis/saves/` (o `$XDG_DATA_HOME`,
 y su equivalente en macOS y Windows). El formato lleva versión, y las partidas

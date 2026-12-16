@@ -7,7 +7,7 @@ use crate::events::LogKind;
 use crate::names;
 use crate::rng::Rng;
 use crate::species::{HUMAN, SAURIAN, STONEBORN, SYLVAN, SpeciesId};
-use crate::world::{TICKS_PER_MONTH, TICKS_PER_YEAR, World};
+use crate::world::{DAYS_PER_MONTH, World};
 
 /// Clan of creatures that have none (animals).
 pub const NO_CLAN: u32 = u32::MAX;
@@ -36,7 +36,7 @@ pub fn new_clan(w: &mut World, species: SpeciesId) -> u32 {
             break n;
         }
     };
-    w.clans.push(Clan { id, name, species, founded: w.tick, alive: 1, peak: 1, rulers: 0, extinct: None });
+    w.clans.push(Clan { id, name, species, founded: w.day(), alive: 1, peak: 1, rulers: 0, extinct: None });
     id
 }
 
@@ -189,7 +189,7 @@ pub fn new_culture(w: &mut World, species: SpeciesId, place: &str, parent: Optio
         }
     };
     let id = w.cultures.len() as u32;
-    w.cultures.push(Culture { id, name: place.to_string(), species, customs, parent, founded: w.tick, cities: 1, peak: 1, extinct: None });
+    w.cultures.push(Culture { id, name: place.to_string(), species, customs, parent, founded: w.day(), cities: 1, peak: 1, extinct: None });
     id
 }
 
@@ -233,10 +233,10 @@ pub fn culture_for_new_city(w: &mut World, cid: u32, existing_realm: bool) -> u3
 /// Monthly count of houses, yearly count of cultures, and the slow
 /// assimilation of conquered towns.
 pub fn update(w: &mut World) {
-    if w.tick % TICKS_PER_MONTH == 13 {
+    if w.day() % DAYS_PER_MONTH == 13 {
         clan_census(w);
     }
-    if w.tick % TICKS_PER_YEAR == 90 {
+    if w.day_of_year() == 90 {
         culture_census(w);
         assimilate(w);
     }
@@ -249,7 +249,7 @@ fn clan_census(w: &mut World) {
             *n += 1;
         }
     }
-    let now = w.tick;
+    let now = w.day();
     let mut gone = Vec::new();
     for (c, &n) in w.clans.iter_mut().zip(&alive) {
         c.alive = n;
@@ -273,7 +273,7 @@ fn culture_census(w: &mut World) {
             *n += 1;
         }
     }
-    let now = w.tick;
+    let now = w.day();
     for (k, &n) in w.cultures.iter_mut().zip(&held) {
         k.cities = n;
         k.peak = k.peak.max(n);
@@ -314,7 +314,7 @@ pub fn crowned(w: &mut World, kid: u32, clan: u32, name: &str) {
         return;
     }
     let realm = k.name.clone();
-    let now = w.tick;
+    let now = w.day();
     let k = w.kingdom_mut(kid).unwrap();
     k.dynasty = Some(clan);
     k.dynasty_since = now;
@@ -364,9 +364,7 @@ mod tests {
         let mut w = World::new(&GenParams { width: 128, height: 96, seed: 4, ..Default::default() });
         assert!(w.units.iter().filter(|u| species::is_sapient(u.species)).all(|u| u.clan != NO_CLAN));
         assert!(w.units.iter().filter(|u| !species::is_sapient(u.species)).all(|u| u.clan == NO_CLAN));
-        for _ in 0..(30 * TICKS_PER_YEAR) {
-            w.step();
-        }
+        w.step_days(30 * crate::world::DAYS_PER_YEAR);
         let cities: Vec<_> = w.living_cities().collect();
         assert!(!cities.is_empty());
         assert!(cities.iter().all(|c| (c.culture as usize) < w.cultures.len()));
