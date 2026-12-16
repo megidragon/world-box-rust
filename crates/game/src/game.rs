@@ -24,7 +24,8 @@ use crate::camera::Camera;
 use crate::fx::Fx;
 use crate::palette::{col, col_a, ui};
 use crate::scene::{Scene, SceneCtx};
-use crate::saves;
+use crate::autosave::Autosave;
+use crate::saves::{self, Slot};
 use crate::terrain_view::TerrainView;
 use crate::tools::{self, Action, Category, Tool};
 
@@ -87,6 +88,8 @@ pub struct Options {
     pub select_boat: bool,
     pub quicksave: bool,
     pub load: Option<usize>,
+    /// Go on with the world last played.
+    pub resume: bool,
     /// Frame cap for this session (0 = none).
     pub fps: Option<u32>,
     /// A left click at this screen point on the third frame (for tests).
@@ -130,6 +133,7 @@ impl Default for Options {
             select_boat: false,
             quicksave: false,
             load: None,
+            resume: false,
             fps: None,
             click: None,
         }
@@ -193,6 +197,7 @@ impl Options {
                 "--select-wonder" => o.select_wonder = true,
                 "--audio" => o.audio = true,
                 "--paused" => o.paused = true,
+                "--continue" => o.resume = true,
                 "--fps" => o.fps = Some(val("--fps")?.parse().map_err(|_| "fotogramas inválidos")?),
                 "--click" => {
                     let v = val("--click")?;
@@ -398,7 +403,9 @@ pub struct Game {
     /// Volume slider being dragged in the sound dialog.
     pub sound_drag: Option<usize>,
     /// Save slot summaries, refreshed when the saves dialog opens.
-    pub slots: Vec<Option<Result<SaveMeta, String>>>,
+    pub slots: Vec<saves::Info>,
+    pub autosaves: Vec<saves::Info>,
+    autosave: Autosave,
     pub new_shape: MapShape,
     pub new_size: usize,
     pub new_civs: bool,
@@ -447,6 +454,7 @@ impl Game {
         }
         let art = Art::load();
         let terrain = TerrainView::new(&mut world);
+        let autosave = Autosave::new(&world, false);
         let cats = tools::catalog(&art);
         let (cx, cy) = opts.at.unwrap_or((w as f32 / 2.0, h as f32 / 2.0));
         let mut game = Game {
@@ -491,6 +499,8 @@ impl Game {
             show_routes: opts.routes,
             sound_drag: None,
             slots: Vec::new(),
+            autosaves: Vec::new(),
+            autosave,
             new_shape: opts.shape,
             new_size: opts.size.min(2),
             new_civs: !opts.empty,
@@ -560,7 +570,11 @@ impl Game {
             game.select_tool_by_name(&name);
         }
         if let Some(slot) = game.opts.load {
-            game.load_slot(slot);
+            game.load_slot(Slot::Own(slot));
+        } else if game.opts.resume {
+            game.resume();
+        } else if game.interactive() {
+            game.recall_last_world();
         }
         if game.opts.saves_dialog {
             game.open_saves();
@@ -599,14 +613,68 @@ impl Game {
     }
 
     pub fn open_saves(&mut self) {
-        self.slots = (0..saves::SLOTS).map(saves::read_meta).collect();
+        self.slots = (0..saves::SLOTS).map(|n| saves::read_meta(Slot::Own(n))).collect();
+        self.autosaves = saves::read_autosaves();
         self.show_saves = true;
     }
 
-    pub fn save_slot(&mut self, slot: usize) {
+    fn describe(&self) -> SaveMeta {
         let view = (self.cam.x, self.cam.y, self.cam.level as u8);
-        let meta = SaveMeta::describe(&self.world, &self.params, view, saves::now());
-        match saves::write(slot, &self.world, &meta) {
+        SaveMeta::describe(&self.world, &self.params, view, saves::now())
+    }
+
+    /// The player changed the world by other means than a power.
+    pub fn touch_world(&mut self) {
+        self.autosave.touched();
+    }
+
+    /// Keeps the world in its automatic slot if it has anything new.
+    /// `wait` until it is on disk, when the game closes.
+    fn keep_world(&mut self, wait: bool) {
+        if !self.interactive() || self.audio.settings.autosave == 0 || !self.autosave.pending(&self.world) {
+            return;
+        }
+        let meta = self.describe();
+        if let Err(e) = self.autosave.save(&self.world, &meta, wait) {
+            eprintln!("No se pudo autoguardar: {e}");
+            self.toast(format!("No se pudo autoguardar: {e}"));
+        }
+    }
+
+    /// Automatic saves due, and word of those that failed.
+    fn autosave_clock(&mut self, dt: f32) {
+        if let Some(Err(e)) = self.autosave.outcome() {
+            self.toast(format!("No se pudo autoguardar: {e}"));
+        }
+        if self.interactive() && self.autosave.due(dt, self.audio.settings.autosave, &self.world) {
+            self.keep_world(false);
+        }
+    }
+
+    /// The automatic save written last, if any.
+    fn last_autosave() -> Option<(Slot, SaveMeta)> {
+        let held = saves::read_autosaves().into_iter().enumerate();
+        held.filter_map(|(k, i)| Some((Slot::Auto(k), i?.ok()?))).max_by_key(|(_, m)| m.saved_at)
+    }
+
+    /// Goes back to the world last played.
+    fn resume(&mut self) {
+        match Self::last_autosave() {
+            Some((slot, _)) => self.load_slot(slot),
+            None => self.toast("No hay ningún mundo autoguardado con el que continuar".into()),
+        }
+    }
+
+    /// Reminds the player of the world they left behind.
+    fn recall_last_world(&mut self) {
+        if let Some((_, m)) = Self::last_autosave() {
+            self.toast(format!("Tu último mundo (año {}) te espera en Partidas", m.year));
+        }
+    }
+
+    pub fn save_slot(&mut self, slot: usize) {
+        let meta = self.describe();
+        match orbis_sim::save::encode(&self.world, &meta).and_then(|b| saves::write(Slot::Own(slot), &b)) {
             Ok(_) => {
                 self.audio.play(Sfx::Chime);
                 self.toast(format!("Mundo guardado en la ranura {}", slot + 1));
@@ -618,9 +686,14 @@ impl Game {
         }
     }
 
-    pub fn load_slot(&mut self, slot: usize) {
+    pub fn load_slot(&mut self, slot: Slot) {
         match saves::load(slot) {
             Ok((meta, world)) => {
+                // going back on the same world leaves its automatic save be
+                if meta.params.seed != self.params.seed {
+                    self.keep_world(true);
+                }
+                self.autosave = Autosave::new(&world, true);
                 self.world = world;
                 self.params = meta.params;
                 self.terrain = TerrainView::new(&mut self.world);
@@ -632,13 +705,14 @@ impl Game {
                 self.log_seen = self.world.log_seq;
                 self.show_saves = false;
                 self.audio.play(Sfx::Chime);
-                self.toast(format!("Partida de la ranura {} cargada: año {}", slot + 1, self.world.year()));
+                self.toast(format!("Cargado desde {}: año {}", slot.called(), self.world.year()));
             }
-            Err(e) => self.toast(format!("No se pudo cargar la ranura {}: {e}", slot + 1)),
+            Err(e) => self.toast(format!("No se pudo cargar {}: {e}", slot.called())),
         }
     }
 
     pub fn regenerate(&mut self) {
+        self.keep_world(true);
         let (_, w, h) = SIZES[self.new_size];
         self.params = GenParams {
             width: w,
@@ -649,6 +723,7 @@ impl Game {
             civilizations: self.new_civs,
         };
         self.world = World::new(&self.params);
+        self.autosave = Autosave::new(&self.world, false);
         self.terrain = TerrainView::new(&mut self.world);
         self.cam = Camera::new(w as f32 / 2.0, h as f32 / 2.0, self.cam.level.min(4));
         self.fx.clear();
@@ -706,8 +781,13 @@ impl Game {
 
     /// One frame. Returns false when the game should exit.
     pub fn frame(&mut self) -> bool {
+        if is_quit_requested() {
+            self.keep_world(true);
+            return false;
+        }
         let dt = get_frame_time().min(0.1);
         self.time += dt as f64;
+        self.autosave_clock(get_frame_time());
         self.ui_scale = self.opts.ui_scale.unwrap_or_else(|| (screen_height() / 380.0).floor().clamp(1.0, 4.0));
         if self.frames == 2 {
             if let Some(e) = self.opts.era.take() {
@@ -1003,8 +1083,8 @@ impl Game {
             self.save_slot(0);
         }
         if is_key_pressed(KeyCode::F9) {
-            if saves::read_meta(0).is_some() {
-                self.load_slot(0);
+            if saves::read_meta(Slot::Own(0)).is_some() {
+                self.load_slot(Slot::Own(0));
             } else {
                 self.toast("La ranura 1 está vacía: guarda primero con F5".into());
             }
@@ -1137,6 +1217,7 @@ impl Game {
         }
         // the player's own strokes show at once
         self.terrain.rush();
+        self.autosave.touched();
         if let Some((cat, _)) = self.tool {
             let reach = brush as f32 - 0.5;
             let touched = self.world.units.iter().filter(|u| u.dist2(x as f32 + 0.5, y as f32 + 0.5) <= reach * reach).count();

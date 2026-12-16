@@ -23,7 +23,7 @@ use orbis_sim::unit::{Job, Resource, Task};
 
 use crate::art::Art;
 use crate::game::{Game, SIZES, SPEEDS, Selection, era_label};
-use crate::saves;
+use crate::saves::{self, Slot};
 use crate::palette::{col, col_a, ui};
 use crate::scene::team_color;
 use crate::text;
@@ -1326,9 +1326,11 @@ impl Game {
 
         if let Some(l) = toggle {
             self.world.laws.toggle(l);
+            self.touch_world();
         }
         if let Some(e) = pick {
             era::start(&mut self.world, e);
+            self.touch_world();
         }
         if reset {
             self.world.laws = Laws::default();
@@ -1742,7 +1744,8 @@ impl Game {
         let art = &self.art;
         let row_h = 24.0 * s;
         let w = 310.0 * s;
-        let h = 20.0 * s + saves::SLOTS as f32 * row_h + 34.0 * s;
+        let auto_h = 14.0 * s;
+        let h = 20.0 * s + saves::SLOTS as f32 * row_h + (saves::AUTOSAVES + 1) as f32 * auto_h + 38.0 * s;
         let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
         cx.over = true;
         panel(r, s);
@@ -1793,7 +1796,38 @@ impl Game {
             if matches!(info, Some(Ok(_))) {
                 let (_, load) = text_button(cx, art, "Cargar", load_x, y + 5.0 * s, 12.0 * s, false);
                 if load {
-                    load_from = Some(slot);
+                    load_from = Some(Slot::Own(slot));
+                }
+            }
+        }
+        // the worlds the game keeps on its own, and how often
+        let ay = r.y + 20.0 * s + saves::SLOTS as f32 * row_h;
+        draw_rectangle(r.x + 6.0 * s, ay - s, w - 12.0 * s, s, col(ui::BORDER));
+        let mut bx = r.x + 8.0 * s + text::draw(art, "Autoguardado", r.x + 8.0 * s, ay + 4.0 * s, s, col(ui::ACCENT)) + 8.0 * s;
+        let mut every = None;
+        for m in saves::AUTOSAVE_CHOICES {
+            let label = if m == 0 { "No".to_string() } else { format!("{m} min") };
+            let (b, hit) = text_button(cx, art, &label, bx, ay + 2.0 * s, 11.0 * s, self.audio.settings.autosave == m);
+            bx += b.w + 3.0 * s;
+            if hit {
+                every = Some(m);
+            }
+        }
+        for (k, info) in self.autosaves.iter().enumerate() {
+            let y = ay + 2.0 * s + (k + 1) as f32 * auto_h;
+            let load_w = text::width(art, "Cargar", s) + 8.0 * s;
+            let load_x = r.x + w - 8.0 * s - load_w;
+            let room = load_x - r.x - 14.0 * s;
+            let (line, c) = match info {
+                None => ("Vacío".to_string(), ui::DIM),
+                Some(Ok(m)) => (format!("Año {} · {} hab. · {} ciudades · {}", m.year, m.population, m.cities, saves::ago(m.saved_at)), ui::TEXT),
+                Some(Err(e)) => (format!("Ilegible: {e}"), ui::RED),
+            };
+            text::draw(art, &text::fit(art, &line, s, room), r.x + 8.0 * s, y + 3.0 * s, s, col(c));
+            if matches!(info, Some(Ok(_))) {
+                let (_, load) = text_button(cx, art, "Cargar", load_x, y, 12.0 * s, false);
+                if load {
+                    load_from = Some(Slot::Auto(k));
                 }
             }
         }
@@ -1803,6 +1837,10 @@ impl Game {
         let note = text::fit(art, &note, s, w - b.w - 24.0 * s);
         text::draw(art, &note, r.x + 14.0 * s + b.w, fy + 3.0 * s, s, col(ui::DIM));
 
+        if let Some(m) = every {
+            self.audio.settings.autosave = m;
+            self.audio.save();
+        }
         if let Some(slot) = save_to {
             self.save_slot(slot);
         }

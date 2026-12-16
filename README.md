@@ -317,7 +317,14 @@ fuente e interfaz son propios.
   jugador.
 - **Partidas**: 6 ranuras de guardado con resumen (año, población, reinos,
   era), guardado y carga rápidos, y escritura atómica para no corromper una
-  partida anterior.
+  partida si algo falla a medias.
+- **Autoguardado**: cada 5 minutos (o 10, 20 o nunca), al cerrar el juego y al
+  cambiar de mundo.
+  - Cada mundo tiene su propia copia y se conservan las de los tres últimos,
+    en la ventana de partidas.
+  - Se escribe en segundo plano, sin parar el juego.
+  - Un mundo recién abierto que nadie ha tocado no ocupa sitio.
+  - `--continue` retoma el último mundo al arrancar.
 - **Poderes divinos**:
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
     montaña o cumbre, y lava.
@@ -407,6 +414,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--empty` | Mundo sin pueblos iniciales (solo fauna) |
 | `--years N` | Simula N años antes de empezar |
 | `--load N` | Carga la partida de la ranura N |
+| `--continue` | Sigue con el último mundo autoguardado |
 | `--lineages` | Abre el árbol de linajes |
 | `--stats` | Abre la historia en gráficas (con las rutas comerciales) |
 | `--sound` | Abre el diálogo de sonido y rendimiento |
@@ -554,4 +562,3 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 ## Hoja de ruta
 
 - Más saberes.
-- Versión web (WASM), que macroquad ya soporta.

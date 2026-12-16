@@ -3,6 +3,7 @@
 mod achievements;
 mod art;
 mod audio;
+mod autosave;
 mod camera;
 mod font_data;
 mod fx;
@@ -51,6 +52,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --apply PODER:X,Y[:R] aplica un poder al empezar (fire, meteor, lava, human, deer, eagle, skeleton...)
   --season NOMBRE       avanza hasta mediados de una estación (primavera, verano, otono, invierno)
   --hour H              hora del día al empezar (0-24; 22 es de noche)
+  --continue            sigue con el último mundo autoguardado
   --paused              empieza en pausa
   --fps N               fotogramas por segundo como máximo en esta sesión (0 = sin límite)
   --click X,Y           simula un clic en ese punto de la pantalla en el tercer fotograma (pruebas)
@@ -83,6 +85,8 @@ async fn main() {
             return;
         }
     };
+    // closing the window saves the world first (see Game::frame)
+    prevent_quit();
     let mut game = game::Game::new(opts);
     // frames are paced against a steady clock, so the cap holds on average
     // and a slow frame is not made up for with a burst of quick ones

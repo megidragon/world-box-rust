@@ -24,6 +24,7 @@ use orbis_sim::terrain::{Flora, Terrain};
 
 use crate::camera::{Camera, ZOOMS};
 use crate::music::{self, Chunk, Composer, Mood};
+use crate::saves::AUTOSAVE_CHOICES;
 use crate::sounds::{self, Amb, Sfx, SoundId};
 use crate::synth::{self, Noise};
 
@@ -38,6 +39,8 @@ pub struct Settings {
     /// Frames per second the game draws at most (0 = as many as the
     /// screen takes).
     pub fps: u32,
+    /// Minutes between automatic saves (0 = never).
+    pub autosave: u32,
 }
 
 /// Frame caps offered in the settings.
@@ -45,7 +48,7 @@ pub const FPS_CHOICES: [u32; 3] = [30, 60, 0];
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { master: 0.8, music: 0.6, effects: 0.8, ambience: 0.6, muted: false, fps: 60 }
+        Settings { master: 0.8, music: 0.6, effects: 0.8, ambience: 0.6, muted: false, fps: 60, autosave: 5 }
     }
 }
 
@@ -62,6 +65,10 @@ impl Settings {
             let Ok(n) = v.parse::<f32>() else { continue };
             if k == "fotogramas" {
                 s.fps = if FPS_CHOICES.contains(&(n as u32)) { n as u32 } else { 60 };
+                continue;
+            }
+            if k == "autoguardado" {
+                s.autosave = if AUTOSAVE_CHOICES.contains(&(n as u32)) { n as u32 } else { 5 };
                 continue;
             }
             let n = (n / 100.0).clamp(0.0, 1.0);
@@ -91,13 +98,14 @@ impl Settings {
     pub fn to_text(self) -> String {
         let p = |v: f32| (v * 100.0).round() as u32;
         format!(
-            "general {}\nmusica {}\nefectos {}\nambiente {}\nsilencio {}\nfotogramas {}\n",
+            "general {}\nmusica {}\nefectos {}\nambiente {}\nsilencio {}\nfotogramas {}\nautoguardado {}\n",
             p(self.master),
             p(self.music),
             p(self.effects),
             p(self.ambience),
             if self.muted { 100 } else { 0 },
-            self.fps
+            self.fps,
+            self.autosave
         )
     }
 
@@ -672,7 +680,7 @@ mod tests {
 
     #[test]
     fn settings_survive_a_round_trip() {
-        let s = Settings { master: 0.5, music: 0.25, effects: 1.0, ambience: 0.0, muted: true, fps: 30 };
+        let s = Settings { master: 0.5, music: 0.25, effects: 1.0, ambience: 0.0, muted: true, fps: 30, autosave: 20 };
         assert_eq!(Settings::parse(&s.to_text()), s);
         // junk and missing lines fall back to the defaults
         let d = Settings::parse("general abc\nnada 3\n");
@@ -680,6 +688,7 @@ mod tests {
         // only the offered frame caps are taken
         assert_eq!(Settings::parse("fotogramas 0\n").fps, 0);
         assert_eq!(Settings::parse("fotogramas 45\n").fps, 60);
+        assert_eq!(Settings::parse("autoguardado 0\n").autosave, 0);
     }
 
     #[test]
