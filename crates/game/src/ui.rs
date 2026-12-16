@@ -780,6 +780,7 @@ impl Game {
                     Task::Idle | Task::Wait { .. } if u.species == species::BEAR && winter => "Hibernando",
                     Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::flies(u.species) => "Volando",
                     Task::Move { .. } if species::undead(u.species) => "Vagando",
+                    Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::swims(u.species) => "Nadando",
                     _ => u.activity(),
                 };
                 lines.push(Line::Pair("Hace", doing.to_string(), col(ui::TEXT)));
@@ -1244,7 +1245,7 @@ impl Game {
         let art = &self.art;
         let w = &self.world;
         let row_h = 10.0 * s;
-        let list_rows = 16usize;
+        let list_rows = 18usize;
         let dw = 400.0 * s;
         let dh = 22.0 * s + list_rows as f32 * row_h + 8.0 * s + 3.0 * 9.0 * s + 22.0 * s;
         let r = Rect::new(((screen_width() - dw) / 2.0).round(), ((screen_height() - dh) / 2.0).round(), dw, dh);
@@ -1261,8 +1262,8 @@ impl Game {
         // the peoples and the beasts (monsters have no family trees)
         let listed: Vec<usize> = species::SAPIENTS.iter().chain(species::ANIMALS.iter()).map(|&sp| sp as usize).collect();
         for (k, &sp) in listed.iter().enumerate() {
-            let y = top + k as f32 * (row_h + 2.0 * s);
-            let row = Rect::new(r.x + 6.0 * s, y - 2.0 * s, sw, row_h + 2.0 * s);
+            let y = top + k as f32 * row_h;
+            let row = Rect::new(r.x + 6.0 * s, y - s, sw, row_h);
             let alive = w.census.species[sp];
             let active = self.lineage_species == sp;
             let hov = cx.hit(row);
@@ -1375,7 +1376,7 @@ impl Game {
         const TABS: [&str; 4] = ["Pueblos", "Fauna", "Reinos", "Mundo"];
         const SPECIES_COLORS: [u32; species::COUNT] = [
             0xe0b070, 0x7ac060, 0xa8a8b8, 0x50c8a0, 0xf0f0e8, 0xc0a080, 0x8a8aa0, 0x9a6a40, 0x8a8478, 0x3aa08e, 0xc07a40, 0xd8d4c8, 0xe0c080, 0xf08a3a,
-            0x6a5040, 0xe8e4d8,
+            0x6a5040, 0xe8e4d8, 0x9ac8e0, 0x5a6a88, 0x7a8494, 0xe05030,
         ];
         let s = cx.s;
         let art = &self.art;

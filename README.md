@@ -22,9 +22,9 @@ fuente e interfaz son propios.
   - *Silvanos*: longevos y pacíficos; cuidan huertos de bayas y replantan lo que talan.
   - *Pétreos*: robustos; construyen con piedra y cultivan en terrazas sobre las colinas.
   - *Saurios*: belicosos y prolíficos; prefieren las tierras cálidas.
-- **Fauna** (nueve especies, cada una en su paisaje). Las poblaciones se
+- **Fauna** (trece especies, cada una en su paisaje). Las poblaciones se
   regulan solas, con un tope que depende de la tierra firme del mundo (las
-  islas no se llenan de bichos).
+  islas no se llenan de bichos) o, para las del mar, del agua.
   - *Herbívoros*: ovejas y conejos en las praderas, ciervos en los bosques,
     cabras monteses que trepan por colinas y montañas sin perder el paso, y
     dromedarios que cruzan la arena y aguantan semanas sin comer. Las cabras
@@ -36,6 +36,20 @@ fuente e interfaz son propios.
   - *Águilas*: anidan en las alturas y vuelan sobre ríos, mares y montañas sin
     caminos. Su sombra se ve en el suelo. Caen sobre los conejos o pescan en
     las aguas someras.
+  - *Vida marina*:
+    - *Bancos de peces*: plateados, se ven bajo el agua por costas y mares.
+    - *Ballenas*: recorren despacio la alta mar y de vez en cuando salen a
+      resoplar, con su canto si están a la vista.
+    - *Tiburones*: asoman la aleta, cazan peces y muerden a quien se mete en
+      el agua.
+    - *Cangrejos*: corretean de lado por las playas.
+    - *Movimiento*: peces y ballenas nadan en línea recta por agua abierta,
+      sin cálculo de rutas, para no robar tiempo al resto del mundo.
+  - *Pesca*: las barcas buscan caladeros con bancos de peces, y la captura
+    depende de cuántos haya alrededor. Cada redada puede llevarse un banco
+    entero, y lo mismo, con menos frecuencia, las cañas desde la orilla: si se
+    pesca de más, el caladero se vacía hasta que los peces se recuperan. Las
+    águilas también pescan.
   - *Estaciones*: los osos hibernan en invierno sin moverse ni pasar hambre.
   - *Pueblos*: los cazadores aprovechan las piezas nuevas, y nadie teme a
     zorros ni águilas.
@@ -239,11 +253,11 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 33 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 34 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
-    rebosar, diez talleres...). Se anuncian al conseguirse y se guardan
+    rebosar, diez talleres, una pesca milagrosa...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -427,5 +441,5 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 ## Hoja de ruta
 
 - Progreso por eras: saberes que los pueblos descubren con el tiempo.
-- Más monstruos y criaturas del mar.
+- Más monstruos.
 - Versión web (WASM), que macroquad ya soporta.

@@ -292,6 +292,20 @@ const SKELETON: [Rows; 2] = [
     &[".ww.", ".kw.", "wwww", ".w..", ".ww.", "w..w"],
 ];
 const SKELETON_PAL: Pal = &[('w', 0xe8e4d8), ('k', 0x2a2020)];
+/// A darting shoal of small silver fish.
+const FISH: [Rows; 2] = [&["ss...", "...ss", ".ss.."], &[".ss..", "ss..s", "...ss"]];
+const FISH_PAL: Pal = &[('s', 0xd0e4f0)];
+/// A whale's back breaking the surface, tail flukes and all.
+const WHALE: [Rows; 2] = [
+    &["t...bbbbb.", "tbbbbbbbbb", "tbbwwwwbbk", "......bb.."],
+    &["....bbbbb.", "tbbbbbbbbb", "tbbwwwwbbk", "t....bb..."],
+];
+const WHALE_PAL: Pal = &[('b', 0x4a5a78), ('w', 0x9aa8c0), ('t', 0x3a4860), ('k', 0x101020)];
+/// Only the fin shows above the water.
+const SHARK: [Rows; 2] = [&["..f..", ".ff..", "ggggg"], &["..f..", ".ff..", "gggg."]];
+const SHARK_PAL: Pal = &[('f', 0x7a8494), ('g', 0x2e5070)];
+const CRAB: [Rows; 2] = [&["r...r", ".rrr.", "r.r.r"], &["r...r", ".rrr.", ".r.r."]];
+const CRAB_PAL: Pal = &[('r', 0xe05030)];
 
 // ------------------------------------------------------------ monsters
 
@@ -852,6 +866,10 @@ impl Art {
             (FOX, FOX_PAL),
             (EAGLE, EAGLE_PAL),
             (SKELETON, SKELETON_PAL),
+            (FISH, FISH_PAL),
+            (WHALE, WHALE_PAL),
+            (SHARK, SHARK_PAL),
+            (CRAB, CRAB_PAL),
         ] {
             units.push(b.unit(rows, rows, pal));
         }

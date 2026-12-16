@@ -12,6 +12,7 @@ use crate::grid::{Grid, nearest_walkable, ring_point};
 use crate::laws::Law;
 use crate::path::{Medium, PathResult};
 use crate::society::{self, Custom};
+use crate::species;
 use crate::terrain::Terrain;
 use crate::unit::{Job, Task, Unit, UnitId};
 use crate::world::{TICKS_PER_YEAR, World};
@@ -494,7 +495,9 @@ fn tick_boat(w: &mut World, b: &mut Boat) -> bool {
                 b.voyage = Voyage::Fishing { x, y, until: w.tick + w.rng.range(90, 170) as u64 };
             } else if w.tick >= until {
                 let deep = w.grid.in_bounds(x, y) && w.grid.terrain(x, y) == Terrain::Deep;
-                b.catch = (w.rng.range(5, 9) + if deep { 3 } else { 0 }) as u8;
+                // the shoals around make the haul, and the nets thin them out
+                let shoals = net(w, b.x, b.y, 3.0, 0.35);
+                b.catch = (w.rng.range(4, 8) + if deep { 2 } else { 0 } + (shoals as i32 * 2).min(10)) as u8;
                 if !head_home(w, b, home) {
                     return false;
                 }
@@ -709,9 +712,31 @@ fn head_home(w: &mut World, b: &mut Boat, home: Option<(i32, i32)>) -> bool {
     }
 }
 
-/// Picks a fishing ground a few tiles out, preferably deep water.
+/// Fish shoals within `r` of (x, y); with chance `take` a net (or a line)
+/// takes one of them for good.
+pub fn net(w: &mut World, x: f32, y: f32, r: f32, take: f32) -> u32 {
+    let mut found: Vec<u32> = Vec::new();
+    w.spatial.for_each_near(x, y, r, |idx| {
+        if w.units.get_idx(idx).is_some_and(|u| u.species == species::FISH && !u.dead && u.dist2(x, y) <= r * r) {
+            found.push(idx);
+        }
+    });
+    if let Some(&idx) = found.first() {
+        if w.rng.chance(take) {
+            if let Some(u) = w.units.get_idx_mut(idx) {
+                u.dead = true;
+                u.hp = 0;
+            }
+        }
+    }
+    found.len() as u32
+}
+
+/// Picks a fishing ground a few tiles out: where the shoals are, and
+/// preferably deep water.
 fn set_out_fishing(w: &mut World, b: &mut Boat, home: (i32, i32)) -> bool {
     let sea = w.grid.sea[w.grid.idx(home.0, home.1)];
+    let mut grounds: Vec<(f32, i32, i32)> = Vec::new();
     for _ in 0..24 {
         let ang = w.rng.f32() * TAU;
         let dist = w.rng.range_f32(4.0, 13.0);
@@ -720,9 +745,20 @@ fn set_out_fishing(w: &mut World, b: &mut Boat, home: (i32, i32)) -> bool {
             continue;
         }
         let i = w.grid.idx(x, y);
-        if w.grid.sea[i] != sea || (w.grid.terrain_i(i) != Terrain::Deep && w.rng.chance(0.6)) {
+        if w.grid.sea[i] != sea {
             continue;
         }
+        let deep = w.grid.terrain_i(i) == Terrain::Deep;
+        let mut shoals = 0;
+        w.spatial.for_each_near(x as f32 + 0.5, y as f32 + 0.5, 3.0, |idx| {
+            if w.units.get_idx(idx).is_some_and(|u| u.species == species::FISH) {
+                shoals += 1;
+            }
+        });
+        grounds.push((shoals as f32 * 1.5 + if deep { 1.0 } else { 0.0 } + w.rng.f32(), x, y));
+    }
+    grounds.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, x, y) in grounds.into_iter().take(4) {
         if plot(w, b, (x, y)) {
             b.voyage = Voyage::Fishing { x, y, until: 0 };
             return true;
@@ -736,6 +772,20 @@ mod tests {
     use super::*;
     use crate::species;
     use crate::terrain::H_LAND;
+
+    #[test]
+    fn nets_find_shoals_and_can_empty_them() {
+        let mut w = World::empty(32, 32, 6);
+        w.grid.compute_regions();
+        for k in 0..3 {
+            w.spawn_unit(species::FISH, 15 + k, 16, 2.0).unwrap();
+        }
+        w.spatial.rebuild(&w.units);
+        assert_eq!(net(&mut w, 2.5, 2.5, 3.0, 1.0), 0, "no fish out here");
+        assert_eq!(net(&mut w, 16.5, 16.5, 3.0, 0.0), 3);
+        assert_eq!(net(&mut w, 16.5, 16.5, 3.0, 1.0), 3);
+        assert_eq!(w.units.iter().count(), 2, "the net took a shoal");
+    }
 
     /// Two islands 20 tiles apart in a deep sea, and a town on the western one.
     fn archipelago() -> (World, u32) {

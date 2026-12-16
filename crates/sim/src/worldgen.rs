@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::grid::Grid;
 use crate::noise::{Noise, smoothstep};
 use crate::rng::Rng;
-use crate::species::{self, BEAR, CAMEL, DEER, EAGLE, FOX, GOAT, Habitat, RABBIT, SHEEP, SpeciesId, WOLF};
+use crate::species::{self, BEAR, CAMEL, CRAB, DEER, EAGLE, FISH, FOX, GOAT, Habitat, RABBIT, SHARK, SHEEP, SpeciesId, WHALE, WOLF};
 use crate::terrain::*;
 use crate::world::World;
 
@@ -53,6 +53,7 @@ pub fn generate(p: &GenParams) -> World {
     world.regions_dirty = false;
     if p.animals {
         seed_animals(&mut world);
+        seed_sea_life(&mut world);
     }
     if p.civilizations {
         seed_civilizations(&mut world);
@@ -207,6 +208,7 @@ pub fn habitat_ok(g: &Grid, x: i32, y: i32, habitat: Habitat) -> bool {
             t == Terrain::Land && (b == Biome::Arid || g.count_around(x, y, 4, |j| g.biome[j] == Biome::Arid) >= 10)
         }
         Habitat::Sea => false,
+        Habitat::Coast => t == Terrain::Sand && g.count_around(x, y, 1, |j| g.is_water_i(j)) > 0,
     }
 }
 
@@ -256,6 +258,41 @@ fn seed_animals(w: &mut World) {
                 break;
             }
             for _ in 0..w.rng.range(2, 5) {
+                let (dx, dy) = (w.rng.range(-2, 3), w.rng.range(-2, 3));
+                let age = def.adult_age as f32 + w.rng.f32() * 3.0;
+                if w.spawn_unit(sp, x + dx, y + dy, age).is_some() {
+                    placed += 1;
+                }
+            }
+        }
+    }
+}
+
+/// Shoals along the coasts, whales and sharks out at sea, crabs on the
+/// beaches.
+fn seed_sea_life(w: &mut World) {
+    let water = (w.grid.len() as u32).saturating_sub(w.grid.land) as f32;
+    let plan: [(SpeciesId, f32); 4] = [(FISH, water / 140.0), (CRAB, water / 700.0), (SHARK, water / 2600.0), (WHALE, water / 3200.0)];
+    for (sp, count) in plan {
+        let def = species::def(sp);
+        let mut placed = 0u32;
+        for _ in 0..600 {
+            if placed >= count as u32 {
+                break;
+            }
+            let (x, y) = (w.rng.range(0, w.grid.w), w.rng.range(0, w.grid.h));
+            let i = w.grid.idx(x, y);
+            let fits = match sp {
+                CRAB => habitat_ok(&w.grid, x, y, Habitat::Coast),
+                // whales keep to deep open seas; fish and sharks to any sea
+                WHALE => w.grid.terrain_i(i) == Terrain::Deep && w.grid.sea_size_at(i) >= 2000,
+                _ => w.grid.is_water_i(i) && w.grid.sea_size_at(i) >= 120,
+            };
+            if !fits {
+                continue;
+            }
+            let group = if sp == WHALE { 2 } else { w.rng.range(2, 5) };
+            for _ in 0..group {
                 let (dx, dy) = (w.rng.range(-2, 3), w.rng.range(-2, 3));
                 let age = def.adult_age as f32 + w.rng.f32() * 3.0;
                 if w.spawn_unit(sp, x + dx, y + dy, age).is_some() {

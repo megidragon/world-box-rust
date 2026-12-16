@@ -378,6 +378,10 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     // melanic creatures are drawn darker (their clothes keep the realm colour);
     // the sick look pale green
     let mut tint = if u.has(Trait::Melanic) { Color::new(0.45, 0.42, 0.5, 1.0) } else { WHITE };
+    // fish and whales are seen through the water
+    if matches!(u.species, species::FISH | species::WHALE) {
+        (tint.r, tint.g, tint.a) = (tint.r * 0.8, tint.g * 0.92, 0.75);
+    }
     if u.illness > 0 {
         (tint.r, tint.b) = (tint.r * 0.72, tint.b * 0.65);
     }
@@ -491,7 +495,19 @@ fn draw_far(ctx: &SceneCtx) {
         if (ux as i32) < x0 || (ux as i32) > x1 || (uy as i32) < y0 || (uy as i32) > y1 {
             continue;
         }
+        // shoals and crabs are too small to see from up here
+        if matches!(u.species, species::FISH | species::CRAB) {
+            continue;
+        }
         let c = match u.species {
+            species::DEER => col(0xa86a3a),
+            species::GOAT => col(0xd8d4c8),
+            species::CAMEL => col(0xd0a868),
+            species::FOX => col(0xe07830),
+            species::EAGLE => col(0x5a4030),
+            species::SKELETON => col(0xe8e4d8),
+            species::WHALE => col(0x4a5a78),
+            species::SHARK => col(0x7a8494),
             species::SHEEP => col(0xf4f2ea),
             species::RABBIT => col(0xc0a888),
             species::WOLF => col(0x8a8a96),

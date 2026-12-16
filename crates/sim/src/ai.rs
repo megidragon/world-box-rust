@@ -62,7 +62,7 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     } else {
         u.hunger = 0;
     }
-    if def.kind == Kind::Monster || hibernating(w, u) {
+    if def.kind == Kind::Monster || hibernating(w, u) || species::self_feeding(u.species) {
         u.hunger = 0;
     }
     if u.cooldown > 0 {
@@ -243,8 +243,8 @@ pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
             (Some(a), Some(b)) => w.at_war(a, b),
             _ => false,
         },
-        // foxes and eagles are no danger to people
-        (Kind::Sapient, Kind::Predator) => d2 < 25.0 && species::def(o.species).hp >= 20,
+        // foxes and eagles are no danger to people, nor sharks to those ashore
+        (Kind::Sapient, Kind::Predator) => d2 < 25.0 && species::def(o.species).hp >= 20 && !species::swims(o.species),
         (Kind::Grazer, Kind::Predator) => true,
         // a waking golem hunts people; a dozing one only swats the nosy
         (Kind::Monster, Kind::Sapient) => !species::swims(u.species) && d2 < if u.flags & FLAG_AWAKE != 0 { 49.0 } else { 4.0 },
@@ -264,6 +264,17 @@ fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64) {
     let tx = ((u.x + dx / len * 7.0) as i32).clamp(0, w.grid.w - 1);
     let ty = ((u.y + dy / len * 7.0) as i32).clamp(0, w.grid.h - 1);
     u.task = Task::Flee { until: w.tick + dur };
+    if species::swims(u.species) {
+        let from = u.tile();
+        match nearest_water(&w.grid, tx, ty, 3) {
+            Some(to) if water_line(&w.grid, from, to) => {
+                u.path.clear();
+                u.path.push((to.0 as i16, to.1 as i16));
+            }
+            _ => u.path.clear(),
+        }
+        return;
+    }
     if species::flies(u.species) {
         if navigate(w, u, tx, ty, 0) != Nav::Ok {
             u.path.clear();
@@ -285,6 +296,7 @@ fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64) {
 fn decide(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     match def.kind {
         Kind::Sapient => decide_sapient(w, u),
+        Kind::Grazer | Kind::Predator if species::swims(u.species) => decide_swimmer(w, u, def),
         Kind::Grazer => decide_grazer(w, u, def),
         Kind::Predator => decide_predator(w, u, def),
         Kind::Monster if species::swims(u.species) => decide_serpent(w, u),
@@ -335,6 +347,85 @@ fn decide_undead(w: &mut World, u: &mut Unit) {
         return;
     }
     wander(w, u, 6);
+}
+
+/// Life under the waves: fish and whales roam their sea and breed, whales
+/// now and then surface to blow; sharks hunt when hungry.
+fn decide_swimmer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if def.kind == Kind::Predator && u.hunger > u.eat_every() {
+        if let Some(id) = spot_prey(w, u, def) {
+            attack(u, id);
+            return;
+        }
+        roam_sea(w, u, 14, false);
+        return;
+    }
+    let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w));
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(fertile) && breed(w, u, def) {
+        return;
+    }
+    if u.species == species::WHALE && w.rng.chance(0.08) {
+        w.push_event(Event::Spout { x: u.x, y: u.y });
+    }
+    let (r, deep) = match u.species {
+        species::WHALE => (14, true),
+        species::FISH => (5, false),
+        _ => (9, false),
+    };
+    if w.rng.chance(0.35) {
+        u.task = Task::Wait { until: w.tick + 20 + w.rng.below(50) as u64 };
+    } else {
+        roam_sea(w, u, r, deep);
+    }
+}
+
+/// Is the straight line from a to b open water all the way?
+fn water_line(g: &Grid, a: (i32, i32), b: (i32, i32)) -> bool {
+    let (dx, dy) = ((b.0 - a.0) as f32, (b.1 - a.1) as f32);
+    let steps = (dx.abs().max(dy.abs()) * 2.0).ceil().max(1.0) as i32;
+    (0..=steps).all(|k| {
+        let t = k as f32 / steps as f32;
+        let (x, y) = ((a.0 as f32 + 0.5 + dx * t).floor() as i32, (a.1 as f32 + 0.5 + dy * t).floor() as i32);
+        g.in_bounds(x, y) && g.is_water_i(g.idx(x, y))
+    })
+}
+
+/// Swims to a spot of open water nearby, in a straight line (no route
+/// planning: the sea is wide and there are many fish).
+fn roam_sea(w: &mut World, u: &mut Unit, r: i32, deep_only: bool) {
+    let (x, y) = u.tile();
+    let g = &w.grid;
+    let here = if g.in_bounds(x, y) { g.sea[g.idx(x, y)] } else { 0 };
+    for _ in 0..6 {
+        let (tx, ty) = (x + w.rng.range(-r, r + 1), y + w.rng.range(-r, r + 1));
+        let g = &w.grid;
+        if !g.in_bounds(tx, ty) {
+            continue;
+        }
+        let i = g.idx(tx, ty);
+        if here == 0 || g.sea[i] != here || (deep_only && g.terrain_i(i) != Terrain::Deep) {
+            continue;
+        }
+        if water_line(g, (x, y), (tx, ty)) {
+            u.path.clear();
+            u.path.push((tx as i16, ty as i16));
+            u.task = Task::Move { x: tx, y: ty, tries: 3 };
+            return;
+        }
+    }
+    u.task = Task::Wait { until: w.tick + 30 + w.rng.below(60) as u64 };
+}
+
+/// Crabs scuttle about their beach.
+fn scuttle(w: &mut World, u: &mut Unit) {
+    let (x, y) = u.tile();
+    for _ in 0..4 {
+        let (tx, ty) = (x + w.rng.range(-4, 5), y + w.rng.range(-4, 5));
+        if w.grid.walkable(tx, ty) && w.grid.terrain(tx, ty) == Terrain::Sand && go_to(w, u, tx, ty) {
+            return;
+        }
+    }
+    u.task = Task::Wait { until: w.tick + 30 + w.rng.below(60) as u64 };
 }
 
 /// Bears sleep through the winter in their dens.
@@ -587,6 +678,14 @@ fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
 }
 
 fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if u.species == species::CRAB {
+        let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w));
+        if u.is_adult() && w.rng.chance(fertile) && breed(w, u, def) {
+            return;
+        }
+        scuttle(w, u);
+        return;
+    }
     if u.hunger > u.eat_every() {
         let now = w.tick as u32;
         let (ux, uy) = u.tile();
@@ -624,7 +723,13 @@ fn spot_prey(w: &World, u: &Unit, def: &SpeciesDef) -> Option<UnitId> {
     w.spatial.for_each_near(u.x, u.y, r, |idx| {
         let Some(o) = w.units.get_idx(idx).filter(|o| !o.aboard()) else { return };
         let kind = species::def(o.species).kind;
-        let prey = species::can_hunt(u.species, o.species) || (desperate && kind == Kind::Sapient && !o.is_adult());
+        let (ox, oy) = o.tile();
+        let wading = species::swims(u.species)
+            && kind == Kind::Sapient
+            && w.laws.get(Law::PredatorsHuntPeople)
+            && w.grid.in_bounds(ox, oy)
+            && w.grid.is_water_i(w.grid.idx(ox, oy));
+        let prey = species::can_hunt(u.species, o.species) || wading || (desperate && kind == Kind::Sapient && !o.is_adult() && !species::swims(u.species));
         if !prey {
             return;
         }
@@ -715,9 +820,11 @@ fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
     if !w.laws.get(Law::AnimalBreeding) {
         return false;
     }
-    // room for beasts goes by dry land, so islands do not teem with them
+    // room for beasts goes by dry land, so islands do not teem with them;
+    // for the sea's creatures, by water
     let land = if w.grid.land > 0 { w.grid.land as f32 } else { w.grid.len() as f32 * 0.4 };
-    let cap = (def.base_cap as f32 * land / 20_000.0) as u32;
+    let room = if species::swims(u.species) { w.grid.len() as f32 - land } else { land };
+    let cap = (def.base_cap as f32 * room / 20_000.0) as u32;
     if w.census.species[u.species as usize] >= cap.max(4) {
         return false;
     }
@@ -897,7 +1004,8 @@ fn find_hunt(w: &mut World, u: &mut Unit, r: i32) -> bool {
     let mut best: Option<(UnitId, f32)> = None;
     w.spatial.for_each_near(u.x, u.y, r as f32, |idx| {
         let Some(o) = w.units.get_idx(idx) else { return };
-        if species::def(o.species).kind != Kind::Grazer {
+        // hunters on foot leave the sea's creatures alone
+        if species::def(o.species).kind != Kind::Grazer || species::swims(o.species) {
             return;
         }
         let d2 = u.dist2(o.x, o.y);
@@ -1239,7 +1347,9 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             give_food(u, berries + 1);
         }
         Work::Fish => {
-            let n = 3 + w.rng.below(2) as u8;
+            // a line by a shoal bites more often (and now and then empties it)
+            let shoals = sea::net(w, tx as f32 + 0.5, ty as f32 + 0.5, 3.0, 0.15);
+            let n = 3 + w.rng.below(2) as u8 + if shoals > 0 { 2 } else { 0 };
             give_food(u, n);
         }
         Work::Farm => {

@@ -40,6 +40,8 @@ pub enum Sfx {
     Coins,
     /// Hammer on anvil at a workshop's forge.
     Anvil,
+    /// A whale's long call from the deep.
+    WhaleSong,
     // the chronicle
     Founding,
     WarHorn,
@@ -54,7 +56,7 @@ pub enum Sfx {
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 37] = [
+    pub const ALL: [Sfx; 38] = [
         Sfx::Click,
         Sfx::Chime,
         Sfx::Fanfare,
@@ -82,6 +84,7 @@ impl Sfx {
         Sfx::Eruption,
         Sfx::Coins,
         Sfx::Anvil,
+        Sfx::WhaleSong,
         Sfx::Founding,
         Sfx::WarHorn,
         Sfx::Drums,
@@ -99,7 +102,7 @@ impl Sfx {
         match self {
             Sfx::Hit => 4,
             Sfx::Build | Sfx::Dig | Sfx::Pop | Sfx::Death | Sfx::Arrow => 3,
-            Sfx::Splash | Sfx::Birth | Sfx::Thunder | Sfx::Coins | Sfx::Anvil => 2,
+            Sfx::Splash | Sfx::Birth | Sfx::Thunder | Sfx::Coins | Sfx::Anvil | Sfx::WhaleSong => 2,
             _ => 1,
         }
     }
@@ -510,6 +513,23 @@ fn sfx(s: Sfx, v: u8, seed: u32) -> Buf {
             }
             b.reverb(0.2, 0.9);
             b.normalize(0.32);
+            b
+        }
+        Sfx::WhaleSong => {
+            // low, slow glides with a hollow overtone, far under the sea
+            let mut b = Buf::new(3.2);
+            let k = 1.0 + 0.12 * vf;
+            let mut lp = LowPass::default();
+            let (mut p, mut q) = (0.0f32, 0.0f32);
+            b.add(0.0, 2.8, |t| {
+                let f = k * (170.0 + 90.0 * (t * 1.9).sin() + 60.0 * (t / 2.8));
+                p = (p + f / crate::synth::RATE).fract();
+                q = (q + f * 2.02 / crate::synth::RATE).fract();
+                let x = osc(Wave::Sine, p) + 0.35 * osc(Wave::Tri, q);
+                lp.run(x, 900.0) * swell(t, 0.5, 1.0, 2.8)
+            });
+            b.reverb(0.55, 1.4);
+            b.normalize(0.3);
             b
         }
         Sfx::Founding => {

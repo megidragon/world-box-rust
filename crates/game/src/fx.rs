@@ -144,6 +144,12 @@ impl Fx {
                     });
                 }
             }
+            Event::Spout { x, y } => {
+                // a whale blows: a column of spray
+                for _ in 0..14 {
+                    self.spawn(x, y, 0.2, 0.25, 3.2, 0.9, 1.0, 0xe8f4fa, 4.0);
+                }
+            }
             Event::Forge { x, y } => {
                 // sparks off the anvil
                 for _ in 0..10 {

@@ -20,10 +20,14 @@ pub const CAMEL: SpeciesId = 12;
 pub const FOX: SpeciesId = 13;
 pub const EAGLE: SpeciesId = 14;
 pub const SKELETON: SpeciesId = 15;
-pub const COUNT: usize = 16;
+pub const FISH: SpeciesId = 16;
+pub const WHALE: SpeciesId = 17;
+pub const SHARK: SpeciesId = 18;
+pub const CRAB: SpeciesId = 19;
+pub const COUNT: usize = 20;
 
 pub const SAPIENTS: [SpeciesId; 4] = [HUMAN, SYLVAN, STONEBORN, SAURIAN];
-pub const ANIMALS: [SpeciesId; 9] = [SHEEP, RABBIT, DEER, GOAT, CAMEL, WOLF, FOX, BEAR, EAGLE];
+pub const ANIMALS: [SpeciesId; 13] = [SHEEP, RABBIT, DEER, GOAT, CAMEL, CRAB, WOLF, FOX, BEAR, EAGLE, FISH, WHALE, SHARK];
 pub const MONSTERS: [SpeciesId; 3] = [GOLEM, SERPENT, SKELETON];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,6 +47,8 @@ pub enum Habitat {
     Arid,
     /// Open water: swimmers only.
     Sea,
+    /// Beaches by the water.
+    Coast,
 }
 
 #[derive(Debug)]
@@ -502,6 +508,110 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         fem: false,
         genes: &[],
     },
+    SpeciesDef {
+        name: "Pez",
+        plural: "Peces",
+        description: "Bancos plateados que pueblan costas y mares. Dan de comer a pescadores, águilas y tiburones; si se pesca de más, escasean.",
+        kind: Kind::Grazer,
+        hp: 4,
+        damage: 0,
+        attack_cooldown: 30,
+        speed: 0.08,
+        lifespan: (3, 6),
+        adult_age: 1,
+        eat_every: 3000,
+        breed: 0.1,
+        aggression: 0.0,
+        sight: 5,
+        habitat: Habitat::Sea,
+        base_cap: 260,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 3,
+        fem: false,
+        genes: &[(Trait::Swift, 1.5), (Trait::Fecund, 1.5), (Trait::Albino, 1.0)],
+    },
+    SpeciesDef {
+        name: "Ballena",
+        plural: "Ballenas",
+        description: "Gigantes mansos de alta mar. Viajan despacio, viven mucho y de vez en cuando salen a resoplar.",
+        kind: Kind::Grazer,
+        hp: 120,
+        damage: 6,
+        attack_cooldown: 40,
+        speed: 0.07,
+        lifespan: (60, 90),
+        adult_age: 8,
+        eat_every: 3000,
+        breed: 0.02,
+        aggression: 0.0,
+        sight: 8,
+        habitat: Habitat::Sea,
+        base_cap: 30,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 40,
+        fem: true,
+        genes: &[(Trait::Giant, 2.0), (Trait::LongLived, 1.5)],
+    },
+    SpeciesDef {
+        name: "Tiburón",
+        plural: "Tiburones",
+        description: "Cazadores del mar. Persiguen los bancos de peces y muerden a quien se mete en el agua.",
+        kind: Kind::Predator,
+        hp: 30,
+        damage: 7,
+        attack_cooldown: 18,
+        speed: 0.13,
+        lifespan: (20, 35),
+        adult_age: 3,
+        eat_every: 360,
+        breed: 0.03,
+        aggression: 0.7,
+        sight: 9,
+        habitat: Habitat::Sea,
+        base_cap: 30,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 6,
+        fem: false,
+        genes: &[(Trait::KeenEyed, 1.5), (Trait::Swift, 1.3)],
+    },
+    SpeciesDef {
+        name: "Cangrejo",
+        plural: "Cangrejos",
+        description: "Corretean de lado por las playas comiendo lo que deja la marea.",
+        kind: Kind::Grazer,
+        hp: 3,
+        damage: 1,
+        attack_cooldown: 30,
+        speed: 0.05,
+        lifespan: (3, 6),
+        adult_age: 1,
+        eat_every: 3000,
+        breed: 0.16,
+        aggression: 0.0,
+        sight: 4,
+        habitat: Habitat::Coast,
+        base_cap: 120,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 1,
+        fem: false,
+        genes: &[(Trait::Melanic, 1.5)],
+    },
 ];
 
 #[inline]
@@ -527,10 +637,18 @@ pub fn undead(id: SpeciesId) -> bool {
 }
 
 /// Can `hunter` take `prey` down? Predators go for grazers no bigger than
-/// themselves (with a little daring).
+/// themselves (with a little daring), where both can get: fish only fall
+/// to swimmers and birds, and swimmers hunt nothing on land.
 pub fn can_hunt(hunter: SpeciesId, prey: SpeciesId) -> bool {
     let p = def(prey);
-    p.kind == Kind::Grazer && p.hp as f32 <= def(hunter).hp as f32 * 1.25
+    let reach = if swims(prey) { swims(hunter) || flies(hunter) } else { !swims(hunter) };
+    reach && p.kind == Kind::Grazer && p.hp as f32 <= def(hunter).hp as f32 * 1.25
+}
+
+/// Lives off the sea or the tide and never goes hungry.
+#[inline]
+pub fn self_feeding(id: SpeciesId) -> bool {
+    matches!(id, FISH | WHALE | CRAB)
 }
 
 /// Lives in the water and moves only through it.
