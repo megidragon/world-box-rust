@@ -14,11 +14,17 @@ pub const WOLF: SpeciesId = 6;
 pub const BEAR: SpeciesId = 7;
 pub const GOLEM: SpeciesId = 8;
 pub const SERPENT: SpeciesId = 9;
-pub const COUNT: usize = 10;
+pub const DEER: SpeciesId = 10;
+pub const GOAT: SpeciesId = 11;
+pub const CAMEL: SpeciesId = 12;
+pub const FOX: SpeciesId = 13;
+pub const EAGLE: SpeciesId = 14;
+pub const SKELETON: SpeciesId = 15;
+pub const COUNT: usize = 16;
 
 pub const SAPIENTS: [SpeciesId; 4] = [HUMAN, SYLVAN, STONEBORN, SAURIAN];
-pub const ANIMALS: [SpeciesId; 4] = [SHEEP, RABBIT, WOLF, BEAR];
-pub const MONSTERS: [SpeciesId; 2] = [GOLEM, SERPENT];
+pub const ANIMALS: [SpeciesId; 9] = [SHEEP, RABBIT, DEER, GOAT, CAMEL, WOLF, FOX, BEAR, EAGLE];
+pub const MONSTERS: [SpeciesId; 3] = [GOLEM, SERPENT, SKELETON];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -62,7 +68,7 @@ pub struct SpeciesDef {
     pub aggression: f32,
     pub sight: i32,
     pub habitat: Habitat,
-    /// Population cap per 50k tiles (animals only).
+    /// Population cap per 20k walkable tiles (animals only).
     pub base_cap: u32,
     pub farms: bool,
     /// Grows berry orchards instead of fields.
@@ -340,6 +346,162 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         fem: true,
         genes: &[],
     },
+    SpeciesDef {
+        name: "Ciervo",
+        plural: "Ciervos",
+        description: "Esbeltos y huidizos, pacen en los claros del bosque. Los cazadores los aprecian.",
+        kind: Kind::Grazer,
+        hp: 16,
+        damage: 2,
+        attack_cooldown: 30,
+        speed: 0.14,
+        lifespan: (12, 18),
+        adult_age: 1,
+        eat_every: 150,
+        breed: 0.07,
+        aggression: 0.0,
+        sight: 8,
+        habitat: Habitat::Forest,
+        base_cap: 100,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 7,
+        fem: false,
+        genes: &[(Trait::Swift, 1.8), (Trait::Albino, 1.5)],
+    },
+    SpeciesDef {
+        name: "Cabra montés",
+        plural: "Cabras monteses",
+        description: "Trepan por laderas y riscos como si fueran llano, y ramonean los arbustos.",
+        kind: Kind::Grazer,
+        hp: 14,
+        damage: 3,
+        attack_cooldown: 26,
+        speed: 0.1,
+        lifespan: (10, 16),
+        adult_age: 1,
+        eat_every: 130,
+        breed: 0.08,
+        aggression: 0.0,
+        sight: 7,
+        habitat: Habitat::Highland,
+        base_cap: 90,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 5,
+        fem: true,
+        genes: &[(Trait::Robust, 1.5), (Trait::Melanic, 1.5)],
+    },
+    SpeciesDef {
+        name: "Dromedario",
+        plural: "Dromedarios",
+        description: "Señores del desierto: aguantan semanas sin comer y caminan por la arena sin hundirse.",
+        kind: Kind::Grazer,
+        hp: 30,
+        damage: 3,
+        attack_cooldown: 30,
+        speed: 0.08,
+        lifespan: (25, 40),
+        adult_age: 3,
+        eat_every: 420,
+        breed: 0.04,
+        aggression: 0.0,
+        sight: 7,
+        habitat: Habitat::Arid,
+        base_cap: 60,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 10,
+        fem: false,
+        genes: &[(Trait::Frugal, 2.0), (Trait::Robust, 1.3)],
+    },
+    SpeciesDef {
+        name: "Zorro",
+        plural: "Zorros",
+        description: "Pequeños cazadores astutos. Persiguen conejos y ratones de campo, y no se atreven con nada mayor.",
+        kind: Kind::Predator,
+        hp: 9,
+        damage: 3,
+        attack_cooldown: 14,
+        speed: 0.14,
+        lifespan: (6, 10),
+        adult_age: 1,
+        eat_every: 320,
+        breed: 0.05,
+        aggression: 0.3,
+        sight: 9,
+        habitat: Habitat::Lowland,
+        base_cap: 36,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 2,
+        fem: false,
+        genes: &[(Trait::Swift, 1.5), (Trait::KeenEyed, 1.5), (Trait::Melanic, 1.5)],
+    },
+    SpeciesDef {
+        name: "Águila",
+        plural: "Águilas",
+        description: "Anidan en las alturas y cruzan el cielo sobre ríos y montañas. Caen en picado sobre los conejos.",
+        kind: Kind::Predator,
+        hp: 8,
+        damage: 4,
+        attack_cooldown: 20,
+        speed: 0.17,
+        lifespan: (15, 25),
+        adult_age: 2,
+        eat_every: 360,
+        breed: 0.05,
+        aggression: 0.2,
+        sight: 14,
+        habitat: Habitat::Highland,
+        base_cap: 50,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 1,
+        fem: true,
+        genes: &[(Trait::KeenEyed, 2.5)],
+    },
+    SpeciesDef {
+        name: "Esqueleto",
+        plural: "Esqueletos",
+        description: "Huesos que la muerte no quiso. Se alzan donde cayeron muchos, atacan a los vivos y acaban deshaciéndose.",
+        kind: Kind::Monster,
+        hp: 22,
+        damage: 4,
+        attack_cooldown: 22,
+        speed: 0.075,
+        lifespan: (2, 4),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 1.0,
+        sight: 8,
+        habitat: Habitat::Lowland,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[],
+    },
 ];
 
 #[inline]
@@ -350,6 +512,25 @@ pub fn def(id: SpeciesId) -> &'static SpeciesDef {
 #[inline]
 pub fn is_sapient(id: SpeciesId) -> bool {
     def(id).kind == Kind::Sapient
+}
+
+/// Flies over land and water alike, paying no heed to the ground.
+#[inline]
+pub fn flies(id: SpeciesId) -> bool {
+    id == EAGLE
+}
+
+/// Risen from the dead: crumbles with time whatever the laws say.
+#[inline]
+pub fn undead(id: SpeciesId) -> bool {
+    id == SKELETON
+}
+
+/// Can `hunter` take `prey` down? Predators go for grazers no bigger than
+/// themselves (with a little daring).
+pub fn can_hunt(hunter: SpeciesId, prey: SpeciesId) -> bool {
+    let p = def(prey);
+    p.kind == Kind::Grazer && p.hp as f32 <= def(hunter).hp as f32 * 1.25
 }
 
 /// Lives in the water and moves only through it.

@@ -22,13 +22,33 @@ fuente e interfaz son propios.
   - *Silvanos*: longevos y pacíficos; cuidan huertos de bayas y replantan lo que talan.
   - *Pétreos*: robustos; construyen con piedra y cultivan en terrazas sobre las colinas.
   - *Saurios*: belicosos y prolíficos; prefieren las tierras cálidas.
-- **Fauna**: ovejas y conejos pastan; lobos y osos cazan (los osos también comen
-  bayas). Las poblaciones se regulan solas.
+- **Fauna** (nueve especies, cada una en su paisaje). Las poblaciones se
+  regulan solas, con un tope que depende de la tierra firme del mundo (las
+  islas no se llenan de bichos).
+  - *Herbívoros*: ovejas y conejos en las praderas, ciervos en los bosques,
+    cabras monteses que trepan por colinas y montañas sin perder el paso, y
+    dromedarios que cruzan la arena y aguantan semanas sin comer. Las cabras
+    y los dromedarios ramonean también los arbustos silvestres.
+  - *Cazadores*: cada uno caza presas de su tamaño. Los lobos persiguen ovejas,
+    ciervos y cabras; los osos, cualquier cosa (y comen bayas); los zorros solo
+    se atreven con los conejos y, si no ven ninguno, cazan ratones de campo
+    entre la hierba.
+  - *Águilas*: anidan en las alturas y vuelan sobre ríos, mares y montañas sin
+    caminos. Su sombra se ve en el suelo. Caen sobre los conejos o pescan en
+    las aguas someras.
+  - *Estaciones*: los osos hibernan en invierno sin moverse ni pasar hambre.
+  - *Pueblos*: los cazadores aprovechan las piezas nuevas, y nadie teme a
+    zorros ni águilas.
 - **Monstruos**:
   - *Gólems de roca*: dormitan en las montañas. Cuando despiertan, bajan a
     arrasar la ciudad más cercana y luego vuelven a su guarida.
   - *Sierpes marinas*: recorren los mares profundos y hunden las barcas y naves
     que avistan.
+  - *Esqueletos*: se alzan donde murió mucha gente en los últimos años (los
+    campos de batalla, las ciudades diezmadas por la peste o el hambre),
+    marchan sobre la ciudad más cercana y atacan a los vivos. Pasados unos
+    años se deshacen, aunque nadie muera ya de viejo. Son más frecuentes en
+    la Era de Discordia y en la Ígnea.
   - *Defensa*: las torres los atacan y los guerreros les plantan cara. Quien
     abate a uno entra en la crónica.
 - **Rasgos y genética**: cada criatura tiene rasgos que cambian su salud, fuerza,
@@ -173,8 +193,8 @@ fuente e interfaz son propios.
     pájaros, salvo en invierno.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
   meteoritos, terremotos, incendios forestales, erupciones volcánicas, plagas
-  de langosta que devoran cosechas y pastos, gólems que despiertan y sierpes
-  marinas que aparecen. Son más o menos frecuentes según la era (con 10 años
+  de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
+  marinas que aparecen y muertos que se alzan. Son más o menos frecuentes según la era (con 10 años
   de gracia al principio).
 - **Leyes del mundo**: 31 interruptores para permitir o prohibir
   asentamientos, colonias, navegación, comercio, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
@@ -207,9 +227,10 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 29 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 31 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
-    triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas...). Se anuncian al conseguirse y se guardan
+    triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
+    las especies de animales a la vez, los muertos alzados...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -267,7 +288,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--paused` | Empieza en pausa |
 | `--routes` | Muestra las rutas comerciales |
 | `--select-caravan` | Selecciona una caravana o un barco mercante |
-| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`) |
+| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
 | `--audio` | Con `--screenshot`, carga y reproduce el sonido e imprime su estado |
@@ -390,5 +411,5 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 ## Hoja de ruta
 
 - Más edificios (graneros, talleres) y progreso por eras.
-- Más criaturas y monstruos (de bioma, voladores, no-muertos).
+- Más monstruos y criaturas del mar.
 - Versión web (WASM), que macroquad ya soporta.

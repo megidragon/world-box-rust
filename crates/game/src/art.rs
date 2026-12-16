@@ -265,6 +265,32 @@ const HALL_PALS: [Pal; 4] = [
 const SCAFFOLD: Rows = &["p......p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp"];
 const SCAFFOLD_PAL: Pal = &[('p', 0x8a5a30), ('P', 0xc0904a)];
 
+const DEER: [Rows; 2] = [
+    &["....a.a", ".....a.", "wbbbbhh", ".bbbbb.", ".b..b.."],
+    &["....a.a", ".....a.", "wbbbbhh", ".bbbbb.", "b....b."],
+];
+const DEER_PAL: Pal = &[('a', 0xd8c8a0), ('b', 0xa86a3a), ('h', 0x8a5430), ('w', 0xf2ece0)];
+const GOAT: [Rows; 2] = [&["....hh", "....h.", "gggggk", "ggggg.", ".g.g.."], &["....hh", "....h.", "gggggk", "ggggg.", "g...g."]];
+const GOAT_PAL: Pal = &[('g', 0xd8d4c8), ('h', 0x7a6a5a), ('k', 0xa8a090)];
+const CAMEL: [Rows; 2] = [
+    &[".....hh", "..cc..h", ".ccccch", "cccccc.", ".c..c..", ".c..c.."],
+    &[".....hh", "..cc..h", ".ccccch", "cccccc.", ".c..c..", "c....c."],
+];
+const CAMEL_PAL: Pal = &[('c', 0xd0a868), ('h', 0xb08850)];
+const FOX: [Rows; 2] = [&[".....rr", "w.rrrrk", ".rrrr..", ".r..r.."], &[".....rr", "w.rrrrk", ".rrrr..", "r....r."]];
+const FOX_PAL: Pal = &[('r', 0xe07830), ('k', 0x3a2a20), ('w', 0xf4f0e8)];
+/// Wings up and wings down.
+const EAGLE: [Rows; 2] = [
+    &["d.....d", "dd...dd", ".dddddh", "...dd.y", "......."],
+    &[".......", "....dhy", ".ddddd.", "dd...dd", "d.....d"],
+];
+const EAGLE_PAL: Pal = &[('d', 0x5a4030), ('h', 0xf0ece0), ('y', 0xf0c030)];
+const SKELETON: [Rows; 2] = [
+    &[".ww.", ".kw.", "wwww", ".w..", ".ww.", ".w.w"],
+    &[".ww.", ".kw.", "wwww", ".w..", ".ww.", "w..w"],
+];
+const SKELETON_PAL: Pal = &[('w', 0xe8e4d8), ('k', 0x2a2020)];
+
 // ------------------------------------------------------------ monsters
 
 const GOLEM: [Rows; 2] = [
@@ -805,7 +831,20 @@ impl Art {
             b.unit(STONEBORN, STONEBORN_CHILD, pals[2]),
             b.unit(SAURIAN, SAURIAN_CHILD, pals[3]),
         ];
-        for (rows, pal) in [(SHEEP, SHEEP_PAL), (RABBIT, RABBIT_PAL), (WOLF, WOLF_PAL), (BEAR, BEAR_PAL), (GOLEM, GOLEM_PAL), (SERPENT, SERPENT_PAL)] {
+        for (rows, pal) in [
+            (SHEEP, SHEEP_PAL),
+            (RABBIT, RABBIT_PAL),
+            (WOLF, WOLF_PAL),
+            (BEAR, BEAR_PAL),
+            (GOLEM, GOLEM_PAL),
+            (SERPENT, SERPENT_PAL),
+            (DEER, DEER_PAL),
+            (GOAT, GOAT_PAL),
+            (CAMEL, CAMEL_PAL),
+            (FOX, FOX_PAL),
+            (EAGLE, EAGLE_PAL),
+            (SKELETON, SKELETON_PAL),
+        ] {
             units.push(b.unit(rows, rows, pal));
         }
         debug_assert_eq!(units.len(), species::COUNT);

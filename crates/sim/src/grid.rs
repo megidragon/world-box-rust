@@ -29,6 +29,9 @@ pub struct Grid {
     pub claim: Vec<u32>,
     /// 4-connected walkable component id; 0 = not walkable.
     pub region: Vec<u32>,
+    /// Walkable tiles, counted with the regions (0 until they are).
+    #[serde(skip)]
+    pub land: u32,
     /// 4-connected body of water id; 0 on dry land. Rebuilt with the regions.
     #[serde(skip)]
     pub sea: Vec<u32>,
@@ -62,6 +65,7 @@ impl Grid {
             building: vec![0; n],
             claim: vec![0; n],
             region: vec![0; n],
+            land: 0,
             sea: vec![0; n],
             sea_size: vec![0],
             chunks_x,
@@ -166,6 +170,7 @@ impl Grid {
     /// paths (e.g. to another island) without running A*.
     pub fn compute_regions(&mut self) {
         self.region.fill(0);
+        self.land = (0..self.len()).filter(|&i| self.walkable_i(i)).count() as u32;
         let mut next = 1u32;
         let mut stack: Vec<u32> = Vec::new();
         self.compute_seas(&mut stack);

@@ -46,12 +46,12 @@ const USAGE: &str = "Uso: orbis [opciones]
   --kingdoms            abre la lista de reinos
   --tool NOMBRE         herramienta inicial (p. ej. Rayo)
   --ui-scale N          escala de la interfaz
-  --apply PODER:X,Y[:R] aplica un poder al empezar (fire, meteor, lava, human, bless, mutate...)
+  --apply PODER:X,Y[:R] aplica un poder al empezar (fire, meteor, lava, human, deer, eagle, skeleton...)
   --season NOMBRE       avanza hasta mediados de una estación (primavera, verano, otono, invierno)
   --hour H              hora del día al empezar (0-24; 22 es de noche)
   --paused              empieza en pausa
   --era NOMBRE          empieza en una era (calma, bonanza, sequia, tormentas, escarcha, ignea, discordia)
-  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent)
+  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent, undead)
   --load N              carga la partida de la ranura N
   --quicksave           guarda en la ranura 1 al empezar
   --laws / --saves      abre el diálogo de leyes o el de partidas

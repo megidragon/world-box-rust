@@ -235,6 +235,7 @@ fn disaster_by_name(n: &str) -> Option<Disaster> {
         "locusts" => Disaster::Locusts,
         "golem" => Disaster::Golem,
         "serpent" => Disaster::Serpent,
+        "undead" => Disaster::Undead,
         _ => return None,
     })
 }
@@ -278,6 +279,12 @@ fn action_by_name(n: &str) -> Option<Action> {
         "rabbit" => Power::Spawn(species::RABBIT),
         "wolf" => Power::Spawn(species::WOLF),
         "bear" => Power::Spawn(species::BEAR),
+        "deer" => Power::Spawn(species::DEER),
+        "goat" => Power::Spawn(species::GOAT),
+        "camel" => Power::Spawn(species::CAMEL),
+        "fox" => Power::Spawn(species::FOX),
+        "eagle" => Power::Spawn(species::EAGLE),
+        "skeleton" => Power::Spawn(species::SKELETON),
         "golem-spawn" => Power::Spawn(species::GOLEM),
         "serpent-spawn" => Power::Spawn(species::SERPENT),
         "bless" => Power::Bless,
@@ -510,7 +517,8 @@ impl Game {
         if self.show_lineages {
             let w = &self.world;
             let branches = |sp: usize| w.lineages.iter().filter(|l| l.species as usize == sp && l.extinct.is_none() && l.alive > 0).count();
-            self.lineage_species = (0..species::COUNT).max_by_key(|&sp| (branches(sp), w.census.species[sp])).unwrap_or(0);
+            let listed = species::SAPIENTS.iter().chain(species::ANIMALS.iter()).map(|&sp| sp as usize);
+            self.lineage_species = listed.max_by_key(|&sp| (branches(sp), w.census.species[sp])).unwrap_or(0);
         }
     }
 

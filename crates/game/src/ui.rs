@@ -19,7 +19,7 @@ use orbis_sim::TICKS_PER_YEAR;
 use orbis_sim::events::LogKind;
 use orbis_sim::species::{self, Kind};
 use orbis_sim::terrain::Terrain;
-use orbis_sim::unit::{Job, Resource};
+use orbis_sim::unit::{Job, Resource, Task};
 
 use crate::art::Art;
 use crate::game::{Game, SIZES, SPEEDS, Selection, era_label};
@@ -775,7 +775,14 @@ impl Game {
                 if sapient {
                     lines.push(Line::Pair("Oficio", u.job.name().to_string(), col(ui::TEXT)));
                 }
-                lines.push(Line::Pair("Hace", u.activity().to_string(), col(ui::TEXT)));
+                let winter = orbis_sim::season::of(w) == Some(orbis_sim::season::Season::Winter);
+                let doing = match u.task {
+                    Task::Idle | Task::Wait { .. } if u.species == species::BEAR && winter => "Hibernando",
+                    Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::flies(u.species) => "Volando",
+                    Task::Move { .. } if species::undead(u.species) => "Vagando",
+                    _ => u.activity(),
+                };
+                lines.push(Line::Pair("Hace", doing.to_string(), col(ui::TEXT)));
                 if let Some(d) = (u.illness > 0).then(|| w.diseases.get(u.illness as usize - 1)).flatten() {
                     lines.push(Line::Pair("Enfermo de", d.name.clone(), col(0x9ad060)));
                 }
@@ -1241,10 +1248,12 @@ impl Game {
         let mut hint: Option<String> = None;
 
         // species
-        let sw = 92.0 * s;
+        let sw = 118.0 * s;
         let mut pick_species = None;
-        for sp in 0..species::COUNT {
-            let y = top + sp as f32 * (row_h + 2.0 * s);
+        // the peoples and the beasts (monsters have no family trees)
+        let listed: Vec<usize> = species::SAPIENTS.iter().chain(species::ANIMALS.iter()).map(|&sp| sp as usize).collect();
+        for (k, &sp) in listed.iter().enumerate() {
+            let y = top + k as f32 * (row_h + 2.0 * s);
             let row = Rect::new(r.x + 6.0 * s, y - 2.0 * s, sw, row_h + 2.0 * s);
             let alive = w.census.species[sp];
             let active = self.lineage_species == sp;
@@ -1356,7 +1365,10 @@ impl Game {
 
     fn stats_dialog(&mut self, cx: &mut Ctx) {
         const TABS: [&str; 4] = ["Pueblos", "Fauna", "Reinos", "Mundo"];
-        const SPECIES_COLORS: [u32; 8] = [0xe0b070, 0x7ac060, 0xa8a8b8, 0x50c8a0, 0xf0f0e8, 0xc0a080, 0x8a8aa0, 0x9a6a40];
+        const SPECIES_COLORS: [u32; species::COUNT] = [
+            0xe0b070, 0x7ac060, 0xa8a8b8, 0x50c8a0, 0xf0f0e8, 0xc0a080, 0x8a8aa0, 0x9a6a40, 0x8a8478, 0x3aa08e, 0xc07a40, 0xd8d4c8, 0xe0c080, 0xf08a3a,
+            0x6a5040, 0xe8e4d8,
+        ];
         let s = cx.s;
         let art = &self.art;
         let w = &self.world;

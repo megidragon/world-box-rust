@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::grid::Grid;
 use crate::noise::{Noise, smoothstep};
 use crate::rng::Rng;
-use crate::species::{self, BEAR, Habitat, RABBIT, SHEEP, SpeciesId, WOLF};
+use crate::species::{self, BEAR, CAMEL, DEER, EAGLE, FOX, GOAT, Habitat, RABBIT, SHEEP, SpeciesId, WOLF};
 use crate::terrain::*;
 use crate::world::World;
 
@@ -232,14 +232,29 @@ pub fn find_habitat(w: &mut World, sp: SpeciesId, tries: u32) -> Option<(i32, i3
 
 fn seed_animals(w: &mut World) {
     let area = (w.grid.w * w.grid.h) as f32;
-    let plan: [(SpeciesId, f32); 4] = [(SHEEP, area / 500.0), (RABBIT, area / 650.0), (WOLF, area / 3200.0), (BEAR, area / 7000.0)];
+    let plan: [(SpeciesId, f32); 9] = [
+        (SHEEP, area / 500.0),
+        (RABBIT, area / 650.0),
+        (DEER, area / 1800.0),
+        (GOAT, area / 2600.0),
+        (CAMEL, area / 2600.0),
+        (WOLF, area / 3200.0),
+        (FOX, area / 3500.0),
+        (BEAR, area / 7000.0),
+        (EAGLE, area / 6000.0),
+    ];
     for (sp, count) in plan {
         let def = species::def(sp);
+        // desert and mountain dwellers are found only where they belong
+        let strict = matches!(def.habitat, Habitat::Arid | Habitat::Highland);
         let mut placed = 0u32;
         let mut groups = 0;
         while placed < count as u32 && groups < 400 {
             groups += 1;
             let Some((x, y)) = find_habitat(w, sp, 60) else { break };
+            if strict && !habitat_ok(&w.grid, x, y, def.habitat) {
+                break;
+            }
             for _ in 0..w.rng.range(2, 5) {
                 let (dx, dy) = (w.rng.range(-2, 3), w.rng.range(-2, 3));
                 let age = def.adult_age as f32 + w.rng.f32() * 3.0;

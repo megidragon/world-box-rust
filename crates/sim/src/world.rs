@@ -30,6 +30,8 @@ use crate::unit::{Unit, UnitId, UnitStore};
 use crate::worldgen::{self, GenParams};
 
 pub const TICKS_PER_YEAR: u64 = 360;
+/// Recent deaths remembered, for the risen dead.
+const MAX_GRAVES: usize = 400;
 pub const TICKS_PER_MONTH: u64 = 30;
 /// A* node expansions allowed per tick, shared by all creatures.
 pub const PATH_BUDGET: u32 = 30_000;
@@ -91,6 +93,8 @@ pub struct World {
     /// Trade routes and the convoys that travel them, by id.
     pub routes: Vec<Option<Route>>,
     pub caravans: Vec<Option<Caravan>>,
+    /// Where people died by violence, sickness or hunger lately: (x, y, year).
+    pub graves: VecDeque<(i16, i16, u32)>,
 }
 
 impl World {
@@ -137,6 +141,7 @@ impl World {
             history: Vec::new(),
             routes: Vec::new(),
             caravans: Vec::new(),
+            graves: VecDeque::new(),
         }
     }
 
@@ -200,6 +205,13 @@ impl World {
             let c = &mut self.census.species[u.species as usize];
             *c = c.saturating_sub(1);
             self.push_event(Event::Died { x: u.x, y: u.y, species: u.species });
+            if u.hp <= 0 && species::is_sapient(u.species) {
+                let (x, y) = u.tile();
+                self.graves.push_back((x as i16, y as i16, self.year() as u32));
+                if self.graves.len() > MAX_GRAVES {
+                    self.graves.pop_front();
+                }
+            }
             if u.is_king() {
                 if let Some(k) = u.kingdom.and_then(|k| self.kingdom(k)) {
                     let text = format!("Muere {}, soberano de {}", u.name, k.name);

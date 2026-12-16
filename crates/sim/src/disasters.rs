@@ -23,10 +23,12 @@ pub enum Disaster {
     Locusts,
     Golem,
     Serpent,
+    /// The dead rise where many fell.
+    Undead,
 }
 
 /// In the order of `EraDef::weights`.
-pub const ALL: [Disaster; 8] = [
+pub const ALL: [Disaster; 9] = [
     Disaster::Storm,
     Disaster::Meteors,
     Disaster::Quake,
@@ -35,6 +37,7 @@ pub const ALL: [Disaster; 8] = [
     Disaster::Locusts,
     Disaster::Golem,
     Disaster::Serpent,
+    Disaster::Undead,
 ];
 
 impl Disaster {
@@ -46,7 +49,7 @@ impl Disaster {
             Disaster::Wildfire => Law::Wildfires,
             Disaster::Eruption => Law::Eruptions,
             Disaster::Locusts => Law::Locusts,
-            Disaster::Golem | Disaster::Serpent => Law::Monsters,
+            Disaster::Golem | Disaster::Serpent | Disaster::Undead => Law::Monsters,
         }
     }
 
@@ -60,6 +63,7 @@ impl Disaster {
             Disaster::Locusts => "Plaga de langosta",
             Disaster::Golem => "Despierta un gólem",
             Disaster::Serpent => "Aparece una sierpe marina",
+            Disaster::Undead => "Los muertos se alzan",
         }
     }
 }
@@ -167,6 +171,29 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
             }
             announce(w, kind, x, y);
         }
+        Disaster::Undead => {
+            let Some((x, y, n)) = battlefield(w) else { return false };
+            let mut risen = 0;
+            for _ in 0..n * 3 {
+                if risen >= n {
+                    break;
+                }
+                let (dx, dy) = (w.rng.range(-3, 4), w.rng.range(-3, 4));
+                if !w.grid.walkable(x + dx, y + dy) {
+                    continue;
+                }
+                if let Some(id) = w.spawn_unit(species::SKELETON, x + dx, y + dy, 0.0) {
+                    if let Some(u) = w.units.get_mut(id) {
+                        u.flags |= FLAG_AWAKE;
+                    }
+                    risen += 1;
+                }
+            }
+            if risen == 0 {
+                return false;
+            }
+            announce(w, kind, x, y);
+        }
         Disaster::Eruption => {
             let vent = |w: &World, i: usize| {
                 matches!(w.grid.terrain_i(i), Terrain::Mountain | Terrain::Peak) && {
@@ -215,7 +242,7 @@ fn run_ongoing(w: &mut World) {
                 let (nx, ny) = swarm(w, o.x, o.y, o.radius);
                 (w.ongoing[k].x, w.ongoing[k].y) = (nx, ny);
             }
-            Disaster::Quake | Disaster::Wildfire | Disaster::Golem | Disaster::Serpent => {}
+            Disaster::Quake | Disaster::Wildfire | Disaster::Golem | Disaster::Serpent | Disaster::Undead => {}
         }
         let o = &mut w.ongoing[k];
         o.left = o.left.saturating_sub(1);
@@ -328,6 +355,25 @@ fn target(w: &mut World, ok: impl Fn(&World, usize) -> bool) -> Option<(i32, i32
     None
 }
 
+/// Where most people fell in the last fifteen years, and how many dead
+/// should rise there; None if nowhere saw enough death.
+fn battlefield(w: &mut World) -> Option<(i32, i32, usize)> {
+    let now = w.year() as u32;
+    let recent: Vec<(i32, i32)> = w.graves.iter().filter(|g| now.saturating_sub(g.2) <= 15).map(|g| (g.0 as i32, g.1 as i32)).collect();
+    if recent.len() < 6 {
+        return None;
+    }
+    let mut best: Option<(i32, i32, usize)> = None;
+    for _ in 0..40 {
+        let (x, y) = recent[w.rng.below(recent.len() as u32) as usize];
+        let around = recent.iter().filter(|g| (g.0 - x).pow(2) + (g.1 - y).pow(2) <= 36).count();
+        if best.is_none_or(|b| around > b.2) {
+            best = Some((x, y, around));
+        }
+    }
+    best.filter(|b| b.2 >= 5).map(|(x, y, n)| (x, y, (n / 2).clamp(4, 12)))
+}
+
 fn announce(w: &mut World, kind: Disaster, x: i32, y: i32) {
     let near = w
         .living_cities()
@@ -347,6 +393,30 @@ fn announce(w: &mut World, kind: Disaster, x: i32, y: i32) {
 mod tests {
     use super::*;
     use crate::worldgen::GenParams;
+
+    #[test]
+    fn the_dead_rise_where_many_fell_and_crumble_in_time() {
+        use crate::terrain::H_LAND;
+        let mut w = World::empty(48, 48, 2);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.compute_regions();
+        assert!(!start(&mut w, Disaster::Undead), "no graves, no dead");
+        for k in 0..12 {
+            w.graves.push_back((20 + (k % 4) as i16, 20 + (k / 4) as i16, 0));
+        }
+        assert!(start(&mut w, Disaster::Undead));
+        let risen: Vec<_> = w.units.iter().filter(|u| u.species == species::SKELETON).map(|u| u.id).collect();
+        assert!(risen.len() >= 4, "{} risen", risen.len());
+        assert!(w.chronicle.iter().any(|e| e.text.starts_with("Los muertos se alzan")));
+        // the dead do not last, even in a world without old age
+        w.laws.set(Law::Aging, false);
+        for &id in &risen {
+            let u = w.units.get_mut(id).unwrap();
+            u.age = u.lifespan;
+        }
+        w.step();
+        assert_eq!(w.units.iter().filter(|u| u.species == species::SKELETON).count(), 0);
+    }
 
     #[test]
     fn every_disaster_runs_its_course() {

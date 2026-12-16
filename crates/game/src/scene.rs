@@ -341,7 +341,15 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     let art = ctx.art;
     let ua = art.unit(u.species);
     let sapient = species::def(u.species).kind == Kind::Sapient;
-    let frame = if u.moving { (((ctx.time * 7.0) as u32).wrapping_add(u.id.idx) % 2) as usize } else { 0 };
+    let flies = species::flies(u.species);
+    // birds beat their wings all the time, slower than legs walk
+    let frame = if flies {
+        (((ctx.time * 4.0) as u32).wrapping_add(u.id.idx) % 2) as usize
+    } else if u.moving {
+        (((ctx.time * 7.0) as u32).wrapping_add(u.id.idx) % 2) as usize
+    } else {
+        0
+    };
     let pale = u.has(Trait::Albino);
     let (spr, mask) = match (u.is_adult() || !sapient, pale) {
         (true, false) => (ua.frames[frame], ua.masks[frame]),
@@ -359,8 +367,14 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     let (bx, by) = ctx.cam.world_to_screen(ux, uy);
     let (w, h) = art.size(spr);
     let sx = (bx - (w / 2.0).floor() * s).round();
-    let sy = (by - (h - 2.0) * s).round();
+    let mut sy = (by - (h - 2.0) * s).round();
     let flip = u.facing_left;
+    if flies {
+        // high above, with its shadow on the ground
+        draw_ellipse(bx, by + s * 0.5, w * 0.35 * s, 0.8 * s, 0.0, col_a(ui::SHADOW, 0.35));
+        let glide = ((ctx.time * 1.7 + u.id.idx as f64 * 0.37).sin() * 1.5) as f32;
+        sy = (sy - (7.0 + glide) * s).round();
+    }
 
     if Some(u.id) == ctx.selected_unit {
         let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;

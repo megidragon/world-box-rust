@@ -15,7 +15,7 @@ use crate::religion::{self, Tenet};
 use crate::sea;
 use crate::season;
 use crate::society::{self, Custom};
-use crate::species::{self, Kind, SpeciesDef};
+use crate::species::{self, Kind, SpeciesDef, SpeciesId};
 use crate::traits::Trait;
 use crate::terrain::{Flora, Surface, Terrain};
 use crate::unit::*;
@@ -43,7 +43,7 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     u.acting = false;
 
     u.age += 1;
-    if u.age >= u.lifespan && w.laws.get(Law::Aging) {
+    if u.age >= u.lifespan && (w.laws.get(Law::Aging) || species::undead(u.species)) {
         u.dead = true;
         return;
     }
@@ -61,7 +61,7 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     } else {
         u.hunger = 0;
     }
-    if def.kind == Kind::Monster {
+    if def.kind == Kind::Monster || hibernating(w, u) {
         u.hunger = 0;
     }
     if u.cooldown > 0 {
@@ -105,6 +105,9 @@ fn hazards(w: &mut World, u: &mut Unit) {
     let (tx, ty) = u.tile();
     if !w.grid.in_bounds(tx, ty) {
         u.hp = 0;
+        return;
+    }
+    if species::flies(u.species) {
         return;
     }
     if species::swims(u.species) {
@@ -176,6 +179,13 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             }
         }
     }
+    // a hungry bird of prey scans the ground as it flies
+    if species::flies(u.species) && u.hunger > u.eat_every() && matches!(u.task, Task::Move { .. }) {
+        if let Some(id) = spot_prey(w, u, def) {
+            attack(u, id);
+            return;
+        }
+    }
     let Some((tid, tx, ty, d2)) = perceive(w, u) else { return };
     let monster = w.units.get(tid).is_some_and(|o| species::def(o.species).kind == Kind::Monster);
     let fight = match def.kind {
@@ -232,7 +242,8 @@ pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
             (Some(a), Some(b)) => w.at_war(a, b),
             _ => false,
         },
-        (Kind::Sapient, Kind::Predator) => d2 < 25.0,
+        // foxes and eagles are no danger to people
+        (Kind::Sapient, Kind::Predator) => d2 < 25.0 && species::def(o.species).hp >= 20,
         (Kind::Grazer, Kind::Predator) => true,
         // a waking golem hunts people; a dozing one only swats the nosy
         (Kind::Monster, Kind::Sapient) => !species::swims(u.species) && d2 < if u.flags & FLAG_AWAKE != 0 { 49.0 } else { 4.0 },
@@ -252,6 +263,12 @@ fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64) {
     let tx = ((u.x + dx / len * 7.0) as i32).clamp(0, w.grid.w - 1);
     let ty = ((u.y + dy / len * 7.0) as i32).clamp(0, w.grid.h - 1);
     u.task = Task::Flee { until: w.tick + dur };
+    if species::flies(u.species) {
+        if navigate(w, u, tx, ty, 0) != Nav::Ok {
+            u.path.clear();
+        }
+        return;
+    }
     match nearest_walkable(&w.grid, tx, ty, 3) {
         Some((gx, gy)) => {
             if navigate(w, u, gx, gy, 400) != Nav::Ok {
@@ -270,6 +287,7 @@ fn decide(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         Kind::Grazer => decide_grazer(w, u, def),
         Kind::Predator => decide_predator(w, u, def),
         Kind::Monster if species::swims(u.species) => decide_serpent(w, u),
+        Kind::Monster if species::undead(u.species) => decide_undead(w, u),
         Kind::Monster => decide_golem(w, u),
     }
 }
@@ -298,6 +316,29 @@ fn decide_golem(w: &mut World, u: &mut Unit) {
     } else {
         wander(w, u, 4);
     }
+}
+
+/// The risen dead shamble towards the nearest town to fall on the living.
+fn decide_undead(w: &mut World, u: &mut Unit) {
+    u.flags |= FLAG_AWAKE;
+    if let Some(city) = nearest_town(w, u, 60) {
+        let (cx, cy) = w.city(city).map(|c| (c.cx, c.cy)).unwrap();
+        if u.dist2(cx as f32 + 0.5, cy as f32 + 0.5) > 36.0 {
+            if let Some((x, y)) = nearest_walkable(&w.grid, cx, cy + 3, 3) {
+                if go_to(w, u, x, y) {
+                    return;
+                }
+            }
+        }
+        wander_near(w, u, cx, cy, 5);
+        return;
+    }
+    wander(w, u, 6);
+}
+
+/// Bears sleep through the winter in their dens.
+fn hibernating(w: &World, u: &Unit) -> bool {
+    u.species == species::BEAR && season::of(w) == Some(season::Season::Winter)
 }
 
 /// The closest living town reachable on foot, within `r` tiles.
@@ -548,8 +589,14 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     if u.hunger > u.eat_every() {
         let now = w.tick as u32;
         let (ux, uy) = u.tile();
+        let browses = browser(u.species);
         let found = search_ring(&w.grid, &mut w.rng, ux, uy, 6, |g, i, _, _| {
-            g.flora[i] == Flora::Grass && g.flora_stage[i] >= 1 && g.building[i] == 0 && g.claim[i] <= now && g.walkable_i(i)
+            // shrubs only out in the wild: the berry patches of towns are left alone
+            (g.flora[i] == Flora::Grass || browses && g.flora[i] == Flora::Bush && g.owner[i] == 0)
+                && g.flora_stage[i] >= 1
+                && g.building[i] == 0
+                && g.claim[i] <= now
+                && g.walkable_i(i)
         });
         if let Some(t) = found {
             if start_work(w, u, Work::Graze, t, t, 0) {
@@ -567,32 +614,90 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     }
 }
 
+/// The nearest prey in sight of a hungry hunter.
+fn spot_prey(w: &World, u: &Unit, def: &SpeciesDef) -> Option<UnitId> {
+    // only the big hunters dare with the young of the peoples
+    let desperate = u.hunger > u.eat_every() * 2 && w.laws.get(Law::PredatorsHuntPeople) && def.hp >= 20;
+    let r = u.sight();
+    let mut best: Option<(UnitId, f32)> = None;
+    w.spatial.for_each_near(u.x, u.y, r, |idx| {
+        let Some(o) = w.units.get_idx(idx).filter(|o| !o.aboard()) else { return };
+        let kind = species::def(o.species).kind;
+        let prey = species::can_hunt(u.species, o.species) || (desperate && kind == Kind::Sapient && !o.is_adult());
+        if !prey {
+            return;
+        }
+        let d2 = u.dist2(o.x, o.y);
+        if d2 <= r * r && best.is_none_or(|b| d2 < b.1) {
+            best = Some((o.id, d2));
+        }
+    });
+    best.map(|b| b.0)
+}
+
+/// An eagle over shallow water may snatch a fish; otherwise it heads for
+/// the nearest shore. False if there is no water about.
+fn fish_from_the_air(w: &mut World, u: &mut Unit) -> bool {
+    let (x, y) = u.tile();
+    let here = w.grid.in_bounds(x, y) && w.grid.terrain(x, y) == Terrain::Shallow;
+    if here {
+        if w.rng.chance(0.3) {
+            u.hunger = 0;
+            u.task = Task::Wait { until: w.tick + 20 };
+        } else {
+            u.task = Task::Wait { until: w.tick + 10 };
+        }
+        return true;
+    }
+    let shallow = search_ring(&w.grid, &mut w.rng, x, y, 14, |g, i, _, _| g.terrain_i(i) == Terrain::Shallow);
+    match shallow {
+        Some((sx, sy)) => go_to(w, u, sx, sy),
+        None => false,
+    }
+}
+
+/// With no rabbit in sight, a fox listens for field mice in the grass and
+/// pounces. They are too small to count, but they keep it going.
+fn pounce_on_voles(w: &mut World, u: &mut Unit) -> bool {
+    let (x, y) = u.tile();
+    let grass = w.grid.in_bounds(x, y) && w.grid.flora[w.grid.idx(x, y)] == Flora::Grass;
+    if !grass {
+        return false;
+    }
+    if w.rng.chance(0.2) {
+        u.hunger = 0;
+    }
+    u.task = Task::Wait { until: w.tick + 15 };
+    true
+}
+
+/// Goats and camels browse shrubs as well as grass.
+fn browser(sp: SpeciesId) -> bool {
+    sp == species::GOAT || sp == species::CAMEL
+}
+
 fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if hibernating(w, u) {
+        u.task = Task::Wait { until: w.tick + 60 };
+        return;
+    }
     if u.hunger > u.eat_every() {
-        let desperate = u.hunger > u.eat_every() * 2 && w.laws.get(Law::PredatorsHuntPeople);
-        let r = u.sight();
-        let mut best: Option<(UnitId, f32)> = None;
-        w.spatial.for_each_near(u.x, u.y, r, |idx| {
-            let Some(o) = w.units.get_idx(idx).filter(|o| !o.aboard()) else { return };
-            let kind = species::def(o.species).kind;
-            let prey = kind == Kind::Grazer || (desperate && kind == Kind::Sapient && !o.is_adult());
-            if !prey {
-                return;
-            }
-            let d2 = u.dist2(o.x, o.y);
-            if d2 <= r * r && best.is_none_or(|b| d2 < b.1) {
-                best = Some((o.id, d2));
-            }
-        });
-        if let Some((id, _)) = best {
+        if let Some(id) = spot_prey(w, u, def) {
             attack(u, id);
             return;
         }
-        // Bears make do with berries; everyone else roams further afield.
+        if species::flies(u.species) && fish_from_the_air(w, u) {
+            return;
+        }
+        if u.species == species::FOX && pounce_on_voles(w, u) {
+            return;
+        }
+        // Bears make do with berries; eagles soar off to other hunting
+        // grounds; everyone else roams further afield.
         if u.species == species::BEAR && find_forage(w, u, None) {
             return;
         }
-        wander(w, u, 16);
+        wander(w, u, if species::flies(u.species) { 30 } else { 16 });
         return;
     }
     if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w))) && breed(w, u, def) {
@@ -609,7 +714,9 @@ fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
     if !w.laws.get(Law::AnimalBreeding) {
         return false;
     }
-    let cap = (def.base_cap as f32 * w.grid.len() as f32 / 50_000.0) as u32;
+    // room for beasts goes by dry land, so islands do not teem with them
+    let land = if w.grid.land > 0 { w.grid.land as f32 } else { w.grid.len() as f32 * 0.4 };
+    let cap = (def.base_cap as f32 * land / 20_000.0) as u32;
     if w.census.species[u.species as usize] >= cap.max(4) {
         return false;
     }
@@ -815,6 +922,15 @@ pub fn navigate(w: &mut World, u: &mut Unit, gx: i32, gy: i32, max_nodes: u32) -
         u.path.clear();
         return Nav::Ok;
     }
+    if species::flies(u.species) {
+        // as the crow flies
+        if !w.grid.in_bounds(gx, gy) {
+            return Nav::Unreachable;
+        }
+        u.path.clear();
+        u.path.push((gx as i16, gy as i16));
+        return Nav::Ok;
+    }
     if species::swims(u.species) {
         if w.path_budget < 150 {
             return Nav::Busy;
@@ -865,10 +981,11 @@ fn wander(w: &mut World, u: &mut Unit, r: i32) {
 }
 
 fn wander_near(w: &mut World, u: &mut Unit, cx: i32, cy: i32, r: i32) {
+    let flies = species::flies(u.species);
     for _ in 0..4 {
         let x = cx + w.rng.range(-r, r + 1);
         let y = cy + w.rng.range(-r, r + 1);
-        if !w.grid.walkable(x, y) {
+        if !(w.grid.walkable(x, y) || flies && w.grid.in_bounds(x, y)) {
             continue;
         }
         match navigate(w, u, x, y, 300) {
@@ -887,7 +1004,14 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
     let Some(&(nx, ny)) = u.path.last() else { return };
     let (nx, ny) = (nx as i32, ny as i32);
     let swimmer = species::swims(u.species);
-    let open = if swimmer { w.grid.in_bounds(nx, ny) && w.grid.is_water_i(w.grid.idx(nx, ny)) } else { w.grid.walkable(nx, ny) };
+    let flier = species::flies(u.species);
+    let open = if flier {
+        w.grid.in_bounds(nx, ny)
+    } else if swimmer {
+        w.grid.in_bounds(nx, ny) && w.grid.is_water_i(w.grid.idx(nx, ny))
+    } else {
+        w.grid.walkable(nx, ny)
+    };
     if !open {
         u.path.clear();
         return;
@@ -896,11 +1020,16 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
     let (dx, dy) = (tx - u.x, ty - u.y);
     let d = (dx * dx + dy * dy).sqrt();
     let (cx, cy) = u.tile();
-    let mul = match w.grid.terrain(cx.clamp(0, w.grid.w - 1), cy.clamp(0, w.grid.h - 1)) {
-        Terrain::Hills => 0.75,
-        Terrain::Mountain => 0.5,
-        Terrain::Sand => 0.9,
-        t if t.is_water() => if swimmer { 1.0 } else { 0.5 },
+    let mul = match (u.species, w.grid.terrain(cx.clamp(0, w.grid.w - 1), cy.clamp(0, w.grid.h - 1))) {
+        _ if flier => 1.0,
+        // goats are at home on the crags, camels on the sand
+        (species::GOAT, Terrain::Hills) => 1.0,
+        (species::GOAT, Terrain::Mountain) => 0.85,
+        (species::CAMEL, Terrain::Sand) => 1.0,
+        (_, Terrain::Hills) => 0.75,
+        (_, Terrain::Mountain) => 0.5,
+        (_, Terrain::Sand) => 0.9,
+        (_, t) if t.is_water() => if swimmer { 1.0 } else { 0.5 },
         _ => 1.0,
     };
     let sick = if u.illness > 0 { 0.7 } else { 1.0 };
@@ -1063,7 +1192,7 @@ fn work_valid(w: &World, work: Work, (tx, ty): (i32, i32), target: u32) -> bool 
         Work::Forage => g.flora[i] == Flora::Bush && g.flora_stage[i] > 0,
         Work::Fish => g.terrain_i(i) == Terrain::Shallow,
         Work::Farm => g.surface[i] == Surface::Farmland && matches!(g.flora[i], Flora::None | Flora::Crop),
-        Work::Graze => g.flora[i] == Flora::Grass && g.flora_stage[i] > 0,
+        Work::Graze => matches!(g.flora[i], Flora::Grass | Flora::Bush) && g.flora_stage[i] > 0,
         Work::Build => w.building(target).is_some_and(|b| !b.done()),
         Work::Extinguish => return g.fire[i] > 0,
     }
@@ -1281,7 +1410,7 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
         u.add_trait(Trait::Veteran);
     }
     let pd = species::def(prey);
-    if pd.kind == Kind::Monster && def.kind == Kind::Sapient {
+    if pd.kind == Kind::Monster && def.kind == Kind::Sapient && !species::undead(prey) {
         let what = if pd.fem { "una" } else { "un" };
         let text = format!("{} abate a {what} {}", u.name, pd.name.to_lowercase());
         w.log(crate::events::LogKind::War, text, tx as i32, ty as i32);
@@ -1388,5 +1517,49 @@ fn siege(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32) {
     }
     if (w.tick + u.id.idx as u64) % 10 == 0 {
         civ::siege_pressure(w, city, k);
+    }
+}
+
+#[cfg(test)]
+mod hunting_tests {
+    use super::*;
+    use crate::terrain::H_LAND;
+
+    fn meadow() -> World {
+        let mut w = World::empty(48, 48, 5);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.flora.fill(Flora::Grass);
+        w.grid.flora_stage.fill(2);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        w
+    }
+
+    fn hunt(hunter: SpeciesId) -> usize {
+        let mut w = meadow();
+        let id = w.spawn_unit(hunter, 20, 20, 5.0).unwrap();
+        w.units.get_mut(id).unwrap().hunger = 2000;
+        for k in 0..8 {
+            w.spawn_unit(species::RABBIT, 16 + k, 24, 2.0);
+        }
+        let before = w.units.iter().filter(|u| u.species == species::RABBIT).count();
+        for _ in 0..600 {
+            w.step();
+        }
+        before - w.units.iter().filter(|u| u.species == species::RABBIT).count()
+    }
+
+    #[test]
+    fn small_hunters_catch_rabbits() {
+        assert!(hunt(species::FOX) > 0, "the fox starves among rabbits");
+        assert!(hunt(species::EAGLE) > 0, "the eagle starves among rabbits");
+    }
+
+    #[test]
+    fn foxes_leave_bigger_game_alone() {
+        assert!(!species::can_hunt(species::FOX, species::SHEEP));
+        assert!(species::can_hunt(species::WOLF, species::DEER));
+        assert!(!species::can_hunt(species::WOLF, species::CAMEL));
+        assert!(species::can_hunt(species::BEAR, species::CAMEL));
     }
 }
