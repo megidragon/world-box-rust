@@ -22,8 +22,10 @@ mod ui;
 use macroquad::prelude::*;
 
 fn window_conf() -> Conf {
+    // test screenshots ignore the mouse and the keyboard: say so
+    let test = std::env::args().any(|a| a == "--screenshot");
     Conf {
-        window_title: "Orbis".to_owned(),
+        window_title: if test { "Orbis (captura de prueba, no responde al ratón)" } else { "Orbis" }.to_owned(),
         window_width: 1280,
         window_height: 800,
         window_resizable: true,

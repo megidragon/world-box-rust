@@ -77,6 +77,17 @@ impl Settings {
         s
     }
 
+    /// The settings to keep: a master volume `borrowed` for the session
+    /// (session, player's own) gives way to the player's, unless moved since.
+    fn lasting(mut self, borrowed: Option<(f32, f32)>) -> Settings {
+        if let Some((session, own)) = borrowed {
+            if self.master == session {
+                self.master = own;
+            }
+        }
+        self
+    }
+
     pub fn to_text(self) -> String {
         let p = |v: f32| (v * 100.0).round() as u32;
         format!(
@@ -157,6 +168,8 @@ pub struct Audio {
     persist: bool,
     played: u32,
     pub settings: Settings,
+    /// A master volume borrowed for this session, and the player's own.
+    borrowed: Option<(f32, f32)>,
     dirty: bool,
     incoming: Option<Receiver<(usize, Vec<u8>)>>,
     ids: Vec<SoundId>,
@@ -197,8 +210,9 @@ impl Audio {
         let ids = sounds::catalogue();
         let index = ids.iter().enumerate().map(|(i, &id)| (id, i)).collect();
         let mut settings = if persist { fs::read_to_string(Settings::file()).map(|t| Settings::parse(&t)).unwrap_or_default() } else { Settings::default() };
-        if let Some(v) = volume {
-            settings.master = v / 100.0;
+        let borrowed = volume.map(|v| (v / 100.0, settings.master));
+        if let Some((session, _)) = borrowed {
+            settings.master = session;
         }
         let incoming = enabled.then(|| {
             let (tx, rx) = mpsc::channel();
@@ -218,6 +232,7 @@ impl Audio {
             persist,
             played: 0,
             settings,
+            borrowed,
             dirty: false,
             incoming,
             sounds: vec![None; ids.len()],
@@ -293,7 +308,7 @@ impl Audio {
         if let Some(dir) = path.parent() {
             let _ = fs::create_dir_all(dir);
         }
-        let _ = fs::write(path, self.settings.to_text());
+        let _ = fs::write(path, self.settings.lasting(self.borrowed).to_text());
     }
 
     fn silence_all(&self) {
@@ -665,6 +680,16 @@ mod tests {
         // only the offered frame caps are taken
         assert_eq!(Settings::parse("fotogramas 0\n").fps, 0);
         assert_eq!(Settings::parse("fotogramas 45\n").fps, 60);
+    }
+
+    #[test]
+    fn a_volume_for_the_session_is_not_kept() {
+        let session = Settings { master: 0.0, ..Settings::default() };
+        assert_eq!(session.lasting(Some((0.0, 0.8))).master, 0.8);
+        // unless the player moves the slider
+        let moved = Settings { master: 0.3, ..session };
+        assert_eq!(moved.lasting(Some((0.0, 0.8))).master, 0.3);
+        assert_eq!(moved.lasting(None).master, 0.3);
     }
 
     #[test]
