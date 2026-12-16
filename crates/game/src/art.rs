@@ -55,6 +55,14 @@ pub struct Icons {
     pub plot: Spr,
 }
 
+/// One season's plants, by biome and age like `Art::trees`.
+#[derive(Clone, Copy)]
+pub struct Seasonal {
+    pub trees: [[Spr; 3]; 4],
+    pub sapling: Spr,
+    pub bush: [Spr; 2],
+}
+
 pub struct Art {
     pub tex: Texture2D,
     pub rects: Vec<SprRect>,
@@ -63,6 +71,9 @@ pub struct Art {
     pub trees: [[Spr; 3]; 4],
     pub sapling: Spr,
     pub bush: [Spr; 2],
+    /// Plants in autumn colours (two palettes) and under snow.
+    pub autumn: [Seasonal; 2],
+    pub winter: Seasonal,
     pub houses: [Spr; 4],
     /// [species][camp, hall, keep]
     pub halls: [[Spr; 3]; 4],
@@ -164,6 +175,16 @@ const TREE_LUSH: [Rows; 3] = [
     &["JJ..JJ", ".JJJJ.", "JJjJJJ", ".JJJJ.", "..tt..", "...t..", "...t..", "..tt.."],
     &["JJ...JJ", ".JJ.JJ.", "JJJjJJJ", ".JJJJJ.", "..JjJ..", "...t...", "...t...", "...t...", "..ttt.."],
 ];
+// the same shapes through the seasons: two autumn golds and reds for the
+// broadleaves, bare snowy boughs and snow-dusted needles in winter
+const AUTUMN_PALS: [Pal; 2] = [
+    &[('l', 0xf2b648), ('L', 0xd8782c), ('D', 0xa04a24), ('t', 0x6e4628), ('r', 0xc03040)],
+    &[('l', 0xf0d050), ('L', 0xc8a032), ('D', 0x8a6a28), ('t', 0x6e4628), ('r', 0xc03040)],
+];
+const TEMPERATE_WINTER_PAL: Pal = &[('l', 0xf4f8fa), ('L', 0xcdd8e0), ('D', 0x86807a), ('t', 0x5e3e26), ('r', 0x9a3040)];
+const PINE_WINTER_PAL: Pal = &[('P', 0x2a5e46), ('p', 0xeef2f4), ('w', 0xf6fafb), ('t', 0x5a3a24)];
+const ARID_WINTER_PAL: Pal = &[('c', 0x6aaa52), ('C', 0x3f7a3a), ('a', 0xd8e0d0), ('A', 0x6a8a30), ('t', 0x7a5030)];
+const JUNGLE_WINTER_PAL: Pal = &[('J', 0x2f7a3a), ('j', 0xe2eaea), ('t', 0x6a4a2a)];
 const SAPLING: Rows = &[".l.", "lLl", ".t."];
 const BUSH: [Rows; 2] = [&[".LL.", "LlLL", ".DD."], &[".Lr.", "rlLr", ".DD."]];
 
@@ -769,6 +790,21 @@ impl Art {
         ];
         let sapling = b.ascii(SAPLING, TEMPERATE_PAL);
         let bush = [b.ascii(BUSH[0], TEMPERATE_PAL), b.ascii(BUSH[1], TEMPERATE_PAL)];
+        let autumn = AUTUMN_PALS.map(|pal| Seasonal {
+            trees: [tree(&mut b, TREE_TEMPERATE, pal), trees[1], trees[2], trees[3]],
+            sapling: b.ascii(SAPLING, pal),
+            bush: [b.ascii(BUSH[0], pal), b.ascii(BUSH[1], pal)],
+        });
+        let winter = Seasonal {
+            trees: [
+                tree(&mut b, TREE_TEMPERATE, TEMPERATE_WINTER_PAL),
+                tree(&mut b, TREE_ARID, ARID_WINTER_PAL),
+                tree(&mut b, TREE_COLD, PINE_WINTER_PAL),
+                tree(&mut b, TREE_LUSH, JUNGLE_WINTER_PAL),
+            ],
+            sapling: b.ascii(SAPLING, TEMPERATE_WINTER_PAL),
+            bush: [b.ascii(BUSH[0], TEMPERATE_WINTER_PAL), b.ascii(BUSH[1], TEMPERATE_WINTER_PAL)],
+        };
 
         let houses = [
             b.outlined(HOUSE_HUMAN, HOUSE_HUMAN_PAL),
@@ -849,6 +885,8 @@ impl Art {
             trees,
             sapling,
             bush,
+            autumn,
+            winter,
             houses,
             halls,
             hall_masks,

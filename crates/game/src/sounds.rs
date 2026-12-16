@@ -124,10 +124,12 @@ pub enum Amb {
     Fire,
     Rain,
     Swarm,
+    /// Crickets, and now and then an owl.
+    Night,
 }
 
 impl Amb {
-    pub const ALL: [Amb; 6] = [Amb::Ocean, Amb::Wind, Amb::Birds, Amb::Fire, Amb::Rain, Amb::Swarm];
+    pub const ALL: [Amb; 7] = [Amb::Ocean, Amb::Wind, Amb::Birds, Amb::Fire, Amb::Rain, Amb::Swarm, Amb::Night];
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -705,6 +707,34 @@ fn ambience(a: Amb, seed: u32) -> Buf {
             b.make_loop(fade);
             b.normalize(0.38);
         }
+        Amb::Night => {
+            let (len, fade) = (8.0, 1.0);
+            b = Buf::new(len + fade);
+            // a few crickets, each chirping in its own rhythm
+            for c in 0..4 {
+                let f = n.range(4200.0, 5600.0);
+                let period = n.range(0.45, 0.8);
+                let pulses = 2 + (n.unit() * 3.0) as usize;
+                let vol = n.range(0.25, 0.5);
+                let mut at = n.range(0.0, period);
+                while at < len + fade - 0.2 {
+                    if n.unit() < 0.85 {
+                        for k in 0..pulses {
+                            b.tone(at + k as f32 * 0.028, 0.02, Wave::Sine, f, f * 0.98, vol, 0.002);
+                        }
+                    }
+                    at += period * (1.0 + 0.05 * c as f32);
+                }
+            }
+            // an owl: two soft low hoots
+            for (at, f) in [(2.6f32, 410.0f32), (3.05, 380.0)] {
+                b.tone(at, 0.32, Wave::Sine, f, f * 0.94, 0.5, 0.06);
+                b.tone(at, 0.3, Wave::Tri, f * 2.0, f * 1.9, 0.06, 0.06);
+            }
+            b.reverb(0.3, 1.2);
+            b.make_loop(fade);
+            b.normalize(0.3);
+        }
     }
     b
 }
@@ -805,6 +835,6 @@ mod tests {
         let secs: f32 = catalogue().into_iter().map(|id| render(id).len() as f32 / RATE).sum();
         let notes: f32 = instrument_notes().into_iter().map(|id| render(id).len() as f32 / RATE).sum();
         let mb = (secs * 8.0 + notes * 4.0) * RATE / 1e6;
-        assert!(mb < 45.0, "{secs:.0} s of effects, {notes:.0} s of notes: {mb:.0} MB");
+        assert!(mb < 50.0, "{secs:.0} s of effects, {notes:.0} s of notes: {mb:.0} MB");
     }
 }

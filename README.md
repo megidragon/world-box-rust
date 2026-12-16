@@ -125,16 +125,40 @@ fuente e interfaz son propios.
 - **Eras**: cada 25 a 45 años el mundo entra en una nueva era que cambia el
   crecimiento, el fuego, la natalidad, el hambre, la guerra y los desastres:
   Calma, Bonanza, Sequía, Tormentas, Escarcha, Ígnea y Discordia.
+- **Estaciones**: cada año pasa por primavera, verano, otoño e invierno.
+  - *Efectos*: la primavera trae más nacimientos y crías y hace crecer más
+    deprisa la hierba y los bosques. El verano seca el campo y el fuego se
+    propaga más. El otoño da las mejores cosechas. En invierno los campos de
+    las tierras frías y templadas apenas avanzan, nacen menos niños, casi no hay
+    crías y aprieta el hambre.
+  - *Aspecto*: la nieve cae a ratos y se asienta por biomas, antes y más
+    espesa en las tierras frías y en las alturas. Los desiertos apenas la ven.
+    Se hielan los lagos y los mares fríos, los bosques se tiñen de oro y rojo
+    en otoño y se cargan de nieve en invierno, y la primavera se llena de
+    flores.
+  - *Era de Escarcha*: alarga y endurece el invierno.
+  - *Velocidad*: a x16 y x32 el aspecto se funde en un verano templado, pero
+    los efectos siguen.
+- **Día y noche**: un ciclo de luz solo visual (la simulación cuenta un día por
+  tick, demasiado rápido para verlo), de unos dos minutos y medio a velocidad
+  x1.
+  - *Luz*: el mundo se dora al amanecer y al atardecer y se vuelve azul de
+    noche.
+  - *Luces nocturnas*: se encienden las ventanas, los fuegos de las casas
+    comunales, las antorchas de las torres, los templos, los faroles de los
+    barcos, los incendios y la lava. Los relámpagos iluminan la noche.
+  - *Sonido*: de noche cantan los grillos y alguna lechuza en lugar de los
+    pájaros, salvo en invierno.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
   meteoritos, terremotos, incendios forestales, erupciones volcánicas, plagas
   de langosta que devoran cosechas y pastos, gólems que despiertan y sierpes
   marinas que aparecen. Son más o menos frecuentes según la era (con 10 años
   de gracia al principio).
-- **Leyes del mundo**: 28 interruptores para permitir o prohibir
+- **Leyes del mundo**: 30 interruptores para permitir o prohibir
   asentamientos, colonias, navegación, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
-  bosques, propagación del fuego, cada tipo de desastre, el ciclo de eras,
-  las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
+  bosques, propagación del fuego, las estaciones, el día y la noche, cada tipo
+  de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
   jugador.
 - **Partidas**: 6 ranuras de guardado con resumen (año, población, reinos,
   era), guardado y carga rápidos, y escritura atómica para no corromper una
@@ -216,6 +240,9 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--sound` | Abre el diálogo de sonido |
 | `--volume N` | Volumen general de esta sesión (0 a 100) |
 | `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
+| `--season NOMBRE` | Avanza hasta mediados de una estación (`primavera`, `verano`, `otono`, `invierno`) |
+| `--hour H` | Hora del día al empezar (de 0 a 24; `22` es de noche) |
+| `--paused` | Empieza en pausa |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
@@ -269,6 +296,8 @@ crates/
 - `civ`: ciudades, oficios, construcción, reinos, diplomacia, asedios y rebeliones.
 - `powers`: poderes divinos.
 - `laws`, `era` y `disasters`: leyes del mundo, eras y desastres espontáneos.
+- `season`: las cuatro estaciones y sus efectos. Se deducen del tick, sin
+  guardar nada, así que las partidas siguen siendo compatibles.
 - `traits` y `genetics`: catálogo de rasgos, herencia mendeliana, mutaciones,
   carácter aprendido y árbol de linajes con especiación.
 - `defense`: torres de vigía, murallas y armas de los guerreros.
@@ -298,6 +327,13 @@ texto, empaquetados en un único atlas:
 - *Objetos*: se dibujan fila a fila para que lo cercano tape a lo lejano.
 - *Interfaz*: es de modo inmediato, con una fuente bitmap propia de 5×7 con
   tildes y eñes.
+- *Cielo*: `sky` lleva la hora del día y el aspecto de la estación.
+  - *Noche*: oscurece el mundo con un material de mezcla multiplicativa y
+    enciende las luces con uno aditivo, con brillos en bandas que encajan con
+    el pixel art.
+  - *Estaciones*: el aspecto se cuantiza en pocos pasos y el terreno solo se
+    rehornea cuando cambia, primero los trozos visibles.
+  - *Tiempo*: dibuja la nieve y las hojas que caen.
 - *Sonido*: `synth` es un sintetizador fuera de línea (osciladores, cuerdas
   pulsadas Karplus-Strong afinadas con un paso todo, campanas FM, filtros de
   variable de estado, reverberación Schroeder y bucles sin costura). `sounds`
@@ -325,7 +361,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 ## Hoja de ruta
 
-- Ciclo de día y noche y estaciones.
 - Más edificios (templos, mercados, graneros) y progreso por eras.
 - Más criaturas y monstruos (de bioma, voladores, no-muertos).
 - Comercio entre ciudades y rutas mercantes.

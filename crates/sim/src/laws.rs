@@ -33,9 +33,11 @@ pub enum Law {
     Monsters,
     Alliances,
     Plots,
+    Seasons,
+    DayNight,
 }
 
-pub const LAW_COUNT: usize = 28;
+pub const LAW_COUNT: usize = 30;
 
 pub struct LawInfo {
     pub law: Law,
@@ -127,6 +129,14 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         true,
     ),
     law(Law::Plots, "Civilización", "Complots", "Nobles ambiciosos conspiran para hacerse con el trono.", true),
+    law(
+        Law::Seasons,
+        "Naturaleza",
+        "Estaciones",
+        "El año pasa por primavera, verano, otoño e invierno, que cambian cosechas, nacimientos, hambre y fuego. Desactivada, es siempre verano.",
+        true,
+    ),
+    law(Law::DayNight, "Naturaleza", "Día y noche", "El cielo se oscurece de noche y se encienden las luces. Solo cambia el aspecto del mundo.", true),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

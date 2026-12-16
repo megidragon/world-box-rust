@@ -19,6 +19,7 @@ use orbis_sim::World;
 use orbis_sim::era::Era;
 use orbis_sim::events::{Event, LogKind};
 use orbis_sim::powers::Power;
+use orbis_sim::season::{self, Season};
 use orbis_sim::terrain::{Flora, Terrain};
 
 use crate::camera::{Camera, ZOOMS};
@@ -168,8 +169,8 @@ pub struct Audio {
     chunk_total: (f32, u32),
     mood: Mood,
     resting: bool,
-    loops: [f32; 6],
-    loops_on: [bool; 6],
+    loops: [f32; 7],
+    loops_on: [bool; 7],
     view: View,
     view_clock: f32,
     rain: f32,
@@ -225,8 +226,8 @@ impl Audio {
             chunk_total: (0.0, 0),
             mood: Mood::Calm,
             resting: true,
-            loops: [0.0; 6],
-            loops_on: [false; 6],
+            loops: [0.0; 7],
+            loops_on: [false; 7],
             view: View::default(),
             view_clock: 0.0,
             rain: 0.0,
@@ -458,7 +459,7 @@ impl Audio {
     }
 
     /// Once per frame: loads sounds, steers ambience and plays the music.
-    pub fn update(&mut self, dt: f32, world: &World, cam: &Camera, mouse_down: bool) {
+    pub fn update(&mut self, dt: f32, world: &World, cam: &Camera, mouse_down: bool, darkness: f32) {
         if !self.enabled {
             return;
         }
@@ -472,7 +473,7 @@ impl Audio {
             self.view_clock = 0.3;
             self.view = scan(world, cam);
         }
-        self.ambience(dt, world, cam);
+        self.ambience(dt, world, cam, darkness);
         self.music(dt, world);
     }
 
@@ -501,7 +502,7 @@ impl Audio {
         }
     }
 
-    fn ambience(&mut self, dt: f32, world: &World, cam: &Camera) {
+    fn ambience(&mut self, dt: f32, world: &World, cam: &Camera, darkness: f32) {
         let era = world.era.era;
         let zoom = (cam.tile_px.ln() / ZOOMS[ZOOMS.len() - 1].ln()).clamp(0.0, 1.0);
         let v = self.view;
@@ -513,14 +514,25 @@ impl Audio {
         let storm = if era == Era::Storms { 0.35 } else { 0.0 };
         let cold = if era == Era::Frost { 0.25 } else { 0.0 };
         let harsh = matches!(era, Era::Frost | Era::Fire | Era::Drought);
+        // birdsong by day, crickets on mild nights; winter quietens both
+        let chill = season::chill(world);
+        let season = season::of(world);
+        let song = match season {
+            Some(Season::Spring) => 1.3,
+            Some(Season::Winter) => 0.25,
+            _ => 1.0,
+        };
+        let land = (1.0 - v.water).max(0.0);
+        let close = ((zoom - 0.2) / 0.5).clamp(0.0, 1.0);
         let targets = [
             // ocean: strongest on a coast, distant from high above
             (v.water.powf(0.6) * (0.45 + 0.55 * zoom)).min(1.0),
-            (0.16 + 0.55 * v.high + 0.25 * (1.0 - zoom) + storm + cold).min(1.0),
-            (v.forest * 2.2).min(1.0) * ((zoom - 0.25) / 0.5).clamp(0.0, 1.0) * if harsh { 0.25 } else { 1.0 },
+            (0.16 + 0.55 * v.high + 0.25 * (1.0 - zoom) + storm + cold + 0.25 * chill).min(1.0),
+            (v.forest * 2.2).min(1.0) * ((zoom - 0.25) / 0.5).clamp(0.0, 1.0) * if harsh { 0.25 } else { 1.0 } * song * (1.0 - darkness),
             (v.fires / 30.0).min(1.0) * (0.5 + 0.5 * zoom),
             (self.rain + storm * 0.6).min(1.0),
             self.swarm.min(1.0),
+            (land * 1.4).min(1.0) * close * darkness * (1.0 - chill).powf(1.5) * if harsh { 0.4 } else { 1.0 },
         ];
         let gain = self.settings.gain(self.settings.ambience);
         for (i, amb) in Amb::ALL.into_iter().enumerate() {

@@ -23,6 +23,7 @@ pub mod religion;
 pub mod rng;
 pub mod save;
 pub mod sea;
+pub mod season;
 pub mod society;
 pub mod spatial;
 pub mod species;

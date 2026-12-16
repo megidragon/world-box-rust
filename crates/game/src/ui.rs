@@ -306,25 +306,39 @@ fn draw_icon(game: &Game, icon: Icon, r: Rect, s: f32) {
     }
 }
 
+/// Draws a little picture given as rows of '#'.
+fn pixels(rows: &[&str], x: f32, y: f32, s: f32, c: Color) {
+    for (j, row) in rows.iter().enumerate() {
+        for (i, ch) in row.chars().enumerate() {
+            if ch == '#' {
+                draw_rectangle(x + i as f32 * s, y + j as f32 * s, s, s, c);
+            }
+        }
+    }
+}
+
 /// A 7x7 pixel speaker, with sound waves or, when muted, a cross.
 fn speaker_icon(x: f32, y: f32, s: f32, muted: bool) {
     const BODY: [&str; 7] = ["...#...", "..##...", "####...", "####...", "####...", "..##...", "...#..."];
     const WAVES: [&str; 7] = [".......", ".....#.", "......#", "......#", "......#", ".....#.", "......."];
     const CROSS: [&str; 7] = [".......", ".......", "....#.#", ".....#.", "....#.#", ".......", "......."];
-    let put = |rows: &[&str; 7], c: Color| {
-        for (j, row) in rows.iter().enumerate() {
-            for (i, ch) in row.chars().enumerate() {
-                if ch == '#' {
-                    draw_rectangle(x + i as f32 * s, y + j as f32 * s, s, s, c);
-                }
-            }
-        }
-    };
-    put(&BODY, col(ui::TEXT));
+    pixels(&BODY, x, y, s, col(ui::TEXT));
     if muted {
-        put(&CROSS, col(ui::RED));
+        pixels(&CROSS, x, y, s, col(ui::RED));
     } else {
-        put(&WAVES, col(ui::DIM));
+        pixels(&WAVES, x, y, s, col(ui::DIM));
+    }
+}
+
+/// The sun by day (golden at dawn and dusk), the moon by night.
+fn clock_icon(x: f32, y: f32, s: f32, hour: f32, darkness: f32) {
+    const SUN: [&str; 7] = ["...#...", ".#...#.", "..###..", "#.###.#", "..###..", ".#...#.", "...#..."];
+    const MOON: [&str; 7] = ["..###..", ".##....", "##.....", "##.....", "##.....", ".##....", "..###.."];
+    if darkness > 0.5 {
+        pixels(&MOON, x, y, s, col(0xdfe6f4));
+    } else {
+        let low = !(7.5..17.5).contains(&hour);
+        pixels(&SUN, x, y, s, col(if low { 0xf0a050 } else { 0xf6d860 }));
     }
 }
 
@@ -467,7 +481,14 @@ impl Game {
                 false
             }
         };
-        put(&mut x, &format!("Año {}  Mes {}", self.world.year(), self.world.month() + 1), col(ui::ACCENT), 8.0 * s);
+        put(&mut x, &format!("Año {}", self.world.year()), col(ui::ACCENT), 5.0 * s);
+        if x + 8.0 * s <= limit {
+            clock_icon(x, ty, s, self.sky.hour, self.sky.darkness());
+            x += 12.0 * s;
+        }
+        if let Some(season) = orbis_sim::season::of(&self.world) {
+            put(&mut x, season.name(), col(season.color()), 8.0 * s);
+        }
         let age = era::def(self.world.era.era);
         put(&mut x, age.name, col(age.color), 12.0 * s);
         let stats = [

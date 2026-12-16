@@ -12,6 +12,7 @@ use crate::rng::hash2;
 use crate::politics;
 use crate::religion::{self, Tenet};
 use crate::sea;
+use crate::season;
 use crate::society::{self, Custom};
 use crate::species::{self, STONEBORN, SpeciesId};
 use crate::terrain::*;
@@ -689,7 +690,7 @@ fn births(w: &mut World, cid: u32) {
     let fertility = ((a.fertility() + b.fertility()) / 2.0).clamp(0.3, 1.6);
     let prolific = if society::city_has(w, cid, Custom::Prolific) { 1.2 } else { 1.0 }
         * if religion::city_holds(w, cid, Tenet::Fertility) { 1.15 } else { 1.0 };
-    let odds = species::def(species).breed * era::def(w.era.era).births * fertility * prolific;
+    let odds = species::def(species).breed * era::def(w.era.era).births * season::births(season::of(w)) * fertility * prolific;
     if !w.rng.chance(odds) {
         return;
     }

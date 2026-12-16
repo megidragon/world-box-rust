@@ -11,6 +11,7 @@ mod music;
 mod palette;
 mod saves;
 mod scene;
+mod sky;
 mod sounds;
 mod synth;
 mod terrain_view;
@@ -46,6 +47,9 @@ const USAGE: &str = "Uso: orbis [opciones]
   --tool NOMBRE         herramienta inicial (p. ej. Rayo)
   --ui-scale N          escala de la interfaz
   --apply PODER:X,Y[:R] aplica un poder al empezar (fire, meteor, lava, human, bless, mutate...)
+  --season NOMBRE       avanza hasta mediados de una estación (primavera, verano, otono, invierno)
+  --hour H              hora del día al empezar (0-24; 22 es de noche)
+  --paused              empieza en pausa
   --era NOMBRE          empieza en una era (calma, bonanza, sequia, tormentas, escarcha, ignea, discordia)
   --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent)
   --load N              carga la partida de la ranura N

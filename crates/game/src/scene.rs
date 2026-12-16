@@ -7,13 +7,14 @@ use orbis_sim::civ::{Building, BuildingKind};
 use orbis_sim::rng::hash2;
 use orbis_sim::sea::{Boat, BoatKind};
 use orbis_sim::species::{self, Kind};
-use orbis_sim::terrain::Flora;
+use orbis_sim::terrain::{Biome, Flora};
 use orbis_sim::traits::Trait;
 use orbis_sim::unit::{Resource, Unit, UnitId};
 
 use crate::art::Art;
 use crate::camera::Camera;
 use crate::palette::{self, NEUTRAL_TEAM, col, col_a, ui};
+use crate::sky::Look;
 
 pub struct SceneCtx<'a> {
     pub world: &'a World,
@@ -25,6 +26,8 @@ pub struct SceneCtx<'a> {
     pub selected_unit: Option<UnitId>,
     pub selected_city: Option<u32>,
     pub selected_boat: Option<u32>,
+    /// The season's look.
+    pub look: Look,
 }
 
 #[derive(Default)]
@@ -151,13 +154,27 @@ fn draw_plant(ctx: &SceneCtx, x: i32, y: i32, s: f32) {
     let i = g.idx(x, y);
     let art = ctx.art;
     let stage = g.flora_stage[i];
-    let spr = match g.flora[i] {
-        Flora::Tree => art.trees[g.biome[i] as usize][stage.min(2) as usize],
-        Flora::Sapling => art.sapling,
+    let b = g.biome[i] as usize;
+    let hsh = hash2(x, y, 0x77);
+    // each plant turns at its own moment as the season advances
+    let share = |shift: u32| ((hsh >> shift) % 64) as f32 / 64.0;
+    let look = &ctx.look;
+    let set = if look.snow[b] > 0.0 && share(5) < look.snow[b] * 1.3 {
+        Some(&art.winter)
+    } else if look.autumn > 0.0 && b == Biome::Temperate as usize && share(11) < look.autumn * 1.2 {
+        Some(&art.autumn[(hsh >> 17) as usize & 1])
+    } else {
+        None
+    };
+    let spr = match (g.flora[i], set) {
+        (Flora::Tree, Some(s)) => s.trees[b][stage.min(2) as usize],
+        (Flora::Tree, None) => art.trees[b][stage.min(2) as usize],
+        (Flora::Sapling, Some(s)) => s.sapling,
+        (Flora::Sapling, None) => art.sapling,
+        (_, Some(s)) => s.bush[(stage >= 2) as usize],
         _ => art.bush[(stage >= 2) as usize],
     };
     let (w, h) = art.size(spr);
-    let hsh = hash2(x, y, 0x77);
     let jitter = (hsh % 3) as f32 - 1.0;
     let (bx, by) = ctx.cam.world_to_screen(x as f32 + 0.5, y as f32 + 1.0);
     let sx = bx - (w / 2.0).floor() * s + jitter * s;

@@ -10,6 +10,7 @@ use orbis_sim::terrain::*;
 
 use crate::camera::Camera;
 use crate::palette::KINGDOM;
+use crate::sky::Look;
 
 /// Texels per tile side in the detailed map.
 pub const TILE_TEX: i32 = 4;
@@ -69,6 +70,14 @@ const FLOWERS: [u32; 4] = [0xf6f2e4, 0xf4d24a, 0xea82aa, 0xa884e4];
 const TREE_TOP: [u32; 4] = [0x2f7430, 0x6a8a30, 0x2e6a4c, 0x2f8a3a];
 const ROOF: u32 = 0xa0502e;
 const FIRE: u32 = 0xff7a28;
+// the seasons: autumn grass by biome, winter's sleeping grass, ice
+const AUTUMN_GRASS: [u32; 4] = [0xb89c44, 0xc0b25c, 0xa8a070, 0x8aa040];
+const AUTUMN_AMOUNT: [f32; 4] = [0.55, 0.0, 0.35, 0.15];
+const DORMANT: u32 = 0x8c8a62;
+const AUTUMN_TREES: u32 = 0xd0782c;
+const ICE: u32 = 0xd4ecf4;
+const ICE_SHADE: u32 = 0xa4c8dc;
+const ICE_CRACK: u32 = 0x86b4cc;
 
 /// Hills get a little mound per tile, lit from the top-left.
 const MOUND: [f32; 16] = [1.05, 1.08, 1.05, 1.0, 1.05, 1.06, 1.02, 0.97, 1.0, 1.0, 0.97, 0.94, 0.95, 0.94, 0.93, 0.92];
@@ -84,13 +93,52 @@ fn hillshade(g: &Grid, x: i32, y: i32) -> f32 {
     1.0 + s.clamp(-0.2, 0.2)
 }
 
-/// The 4x4 texels of one tile.
-pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, out: &mut [[u8; 4]; 16]) {
+/// Snow settles on the texels whose own noise falls under `cover`, so it
+/// spreads in patches as the winter deepens.
+fn snow_over(out: &mut [[u8; 4]; 16], cover: f32, shade: f32, noise: impl Fn(i32, i32) -> u32) {
+    if cover <= 0.0 {
+        return;
+    }
+    for k in 0..16 {
+        let n = noise(k % 4, k / 4);
+        if ((n >> 4) % 64) as f32 / 64.0 < cover {
+            let c = if n % 5 == 0 { hex(SNOW_SHADE) } else { hex(SNOW) };
+            out[k as usize] = px(mul(c, shade.clamp(0.9, 1.04)));
+        }
+    }
+}
+
+/// The 4x4 texels of one tile, as it looks at this point of the year.
+pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [[u8; 4]; 16]) {
     let i = g.idx(x, y);
     let t = g.terrain_i(i);
     let b = g.biome[i] as usize;
     let h = g.height[i] as f32;
     let noise = |tx: i32, ty: i32| hash2(x * TILE_TEX + tx, y * TILE_TEX + ty, seed);
+    let snow = look.snow[b];
+
+    // lakes freeze in a hard winter, and so do the shallows of cold seas
+    let lake = t.is_water() && g.sea_size_at(i) < orbis_sim::sea::MIN_SEA;
+    let ice = match t {
+        Terrain::Shallow => snow > 0.5 && (lake || g.biome[i] == Biome::Cold),
+        Terrain::Deep => lake && snow > 0.8,
+        _ => false,
+    };
+    if ice {
+        for k in 0..16 {
+            let n = noise(k % 4, k / 4);
+            let c = if n % 13 == 0 {
+                ICE_CRACK
+            } else if n % 4 == 0 {
+                ICE_SHADE
+            } else {
+                ICE
+            };
+            out[k as usize] = px(hex(c));
+        }
+        snow_over(out, (snow - 0.6) * 1.5, 1.0, noise);
+        return;
+    }
 
     if t.is_water() {
         let base = if t == Terrain::Deep {
@@ -167,6 +215,7 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, out: &mut [[u8; 4]; 16])
                 }
                 out[k as usize] = px(mul(c, shade));
             }
+            snow_over(out, snow, shade, noise);
             return;
         }
         Surface::Natural => {}
@@ -201,11 +250,18 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, out: &mut [[u8; 4]; 16])
                 _ => 0,
             };
             let mut base = if stage == 0 { hex(SOIL[b]) } else { hex(GRASS[b][stage - 1]) };
+            if stage > 0 {
+                // grass yellows in autumn and sleeps under the winter
+                base = mix(base, hex(AUTUMN_GRASS[b]), look.autumn * AUTUMN_AMOUNT[b]);
+                base = mix(base, hex(DORMANT), snow.min(1.0) * 0.35);
+            }
             if t == Terrain::Hills {
                 base = mix(base, hex(HILL_TINT[b]), 0.4);
             }
             let base = mul(base, shade);
-            let flowery = stage == 3 && matches!(g.biome[i], Biome::Temperate | Biome::Lush);
+            let flowery = matches!(g.biome[i], Biome::Temperate | Biome::Lush) && (stage == 3 || stage == 2 && look.bloom > 0.0);
+            // spring brings many more flowers
+            let rarity = if look.bloom > 0.0 { 97 - (look.bloom * 70.0) as u32 } else { 97 };
             for k in 0..16 {
                 let n = noise(k % 4, k / 4);
                 let mut c = if n % 9 == 0 {
@@ -220,8 +276,8 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, out: &mut [[u8; 4]; 16])
                 if t == Terrain::Hills {
                     c = mul(c, MOUND[k as usize]);
                 }
-                if flowery && n % 97 == 0 {
-                    c = hex(FLOWERS[(n / 97 % 4) as usize]);
+                if flowery && n % rarity == 0 {
+                    c = hex(FLOWERS[(n / rarity % 4) as usize]);
                 }
                 if g.biome[i] == Biome::Cold && n % 7 == 0 {
                     c = mix(c, hex(SNOW), 0.6);
@@ -255,6 +311,14 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, out: &mut [[u8; 4]; 16])
         }
         _ => {}
     }
+    // winter: snow by biome, deeper on high ground, light on beaches
+    let cover = match t {
+        Terrain::Sand => snow * 0.6,
+        Terrain::Hills => snow + 0.15 * snow.min(0.5) * 2.0,
+        Terrain::Mountain => (snow + 0.35) * (snow > 0.0) as u8 as f32,
+        _ => snow,
+    };
+    snow_over(out, cover, shade, noise);
 
     // shadow along drops: cliffs and river banks
     if y + 1 < g.h {
@@ -274,7 +338,7 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, out: &mut [[u8; 4]; 16])
 }
 
 /// Average colour of a tile plus whatever stands on it, for the far view.
-fn overview_texel(g: &Grid, x: i32, y: i32, texels: &[[u8; 4]; 16]) -> [u8; 4] {
+fn overview_texel(g: &Grid, x: i32, y: i32, look: &Look, texels: &[[u8; 4]; 16]) -> [u8; 4] {
     let mut c = [0.0; 3];
     for p in texels {
         for k in 0..3 {
@@ -288,9 +352,14 @@ fn overview_texel(g: &Grid, x: i32, y: i32, texels: &[[u8; 4]; 16]) -> [u8; 4] {
     } else if g.building[i] != 0 {
         c = mix(c, hex(ROOF), 0.75);
     } else {
+        let mut top = hex(TREE_TOP[b]);
+        if b == Biome::Temperate as usize {
+            top = mix(top, hex(AUTUMN_TREES), look.autumn * 0.8);
+        }
+        top = mix(top, hex(SNOW), look.snow[b] * 0.55);
         match g.flora[i] {
-            Flora::Tree => c = mix(c, hex(TREE_TOP[b]), 0.7),
-            Flora::Bush | Flora::Sapling => c = mix(c, hex(TREE_TOP[b]), 0.3),
+            Flora::Tree => c = mix(c, top, 0.7),
+            Flora::Bush | Flora::Sapling => c = mix(c, top, 0.3),
             _ => {}
         }
     }
@@ -376,10 +445,14 @@ pub struct TerrainView {
     scratch: Image,
     scratch_ov: Image,
     seed: u32,
+    /// The season's look the chunks are baked with.
+    look: Look,
 }
 
 impl TerrainView {
+    /// Bakes the whole map, dressed for the world's point of the year.
     pub fn new(world: &mut World) -> Self {
+        let look = Look::of(world).quantized();
         let g = &world.grid;
         let size = (CHUNK * TILE_TEX) as u16;
         let blank = Image::gen_image_color(size, size, Color::new(0.0, 0.0, 0.0, 0.0));
@@ -403,10 +476,20 @@ impl TerrainView {
             scratch: blank.clone(),
             scratch_ov: blank,
             seed: world.seed as u32 ^ 0x7A11,
+            look,
         };
         world.grid.mark_all_dirty();
         view.update(world, usize::MAX, None);
         view
+    }
+
+    /// A new look for the season: every chunk is baked again, the visible
+    /// ones first.
+    pub fn set_look(&mut self, look: Look, world: &mut World) {
+        if look != self.look {
+            self.look = look;
+            world.grid.mark_all_dirty();
+        }
     }
 
     /// Re-bakes dirty chunks, nearest to the camera first, at most `budget` per call.
@@ -445,7 +528,7 @@ impl TerrainView {
                 if !g.in_bounds(x, y) {
                     continue;
                 }
-                tile_texels(g, x, y, self.seed, &mut tex);
+                tile_texels(g, x, y, self.seed, &self.look, &mut tex);
                 let ov_px = overlay_texels(g, realms, x, y, &mut ov);
                 for k in 0..16 {
                     let (kx, ky) = ((k % 4) as usize, (k / 4) as usize);
@@ -454,7 +537,7 @@ impl TerrainView {
                     self.scratch_ov.bytes[o..o + 4].copy_from_slice(&ov[k]);
                 }
                 let o = ((y * g.w + x) * 4) as usize;
-                self.overview_img.bytes[o..o + 4].copy_from_slice(&overview_texel(g, x, y, &tex));
+                self.overview_img.bytes[o..o + 4].copy_from_slice(&overview_texel(g, x, y, &self.look, &tex));
                 self.overview_ov_img.bytes[o..o + 4].copy_from_slice(&ov_px);
             }
         }

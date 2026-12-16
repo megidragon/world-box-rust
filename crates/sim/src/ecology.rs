@@ -5,6 +5,7 @@ use crate::era;
 use crate::laws::Law;
 use crate::grid::Grid;
 use crate::noise::smoothstep;
+use crate::season;
 use crate::terrain::*;
 use crate::world::World;
 
@@ -27,10 +28,12 @@ fn random_ticks(w: &mut World) {
 }
 
 fn tick_tile(w: &mut World, i: usize) {
-    let growth = era::def(w.era.era).growth;
+    let era_growth = era::def(w.era.era).growth;
+    let season = season::of(w);
     let plants = w.laws.get(Law::PlantGrowth);
     let forests = w.laws.get(Law::ForestSpread);
     let g = &mut w.grid;
+    let growth = era_growth * season::growth(season, g.biome[i]);
     let rng = &mut w.rng;
     match g.surface[i] {
         Surface::Lava => return,
@@ -288,7 +291,7 @@ fn update_fire(w: &mut World) {
         return;
     }
     let spreading = w.laws.get(Law::FireSpread);
-    let heat = era::def(w.era.era).fire;
+    let heat = era::def(w.era.era).fire * season::fire(season::of(w));
     let mut lit: Vec<u32> = Vec::new();
     let mut k = 0;
     while k < w.fires.len() {

@@ -13,6 +13,7 @@ use crate::laws::Law;
 use crate::path::{Medium, PathResult, line_path};
 use crate::religion::{self, Tenet};
 use crate::sea;
+use crate::season;
 use crate::society::{self, Custom};
 use crate::species::{self, Kind, SpeciesDef};
 use crate::traits::Trait;
@@ -47,8 +48,8 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
         return;
     }
     if w.laws.get(Law::Hunger) {
-        // harsh eras make creatures hungrier, kind ones less so
-        let extra = era::def(w.era.era).hunger - 1.0;
+        // harsh eras and winters make creatures hungrier, kind eras less so
+        let extra = era::def(w.era.era).hunger * season::hunger(season::of(w)) - 1.0;
         let inc = if extra > 0.0 && w.rng.chance(extra) {
             2
         } else if extra < 0.0 && w.rng.chance(-extra) {
@@ -556,7 +557,7 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             }
         }
     }
-    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w))) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.5) {
@@ -594,7 +595,7 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         wander(w, u, 16);
         return;
     }
-    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w))) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.4) {
@@ -1111,14 +1112,18 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
         Work::Farm => {
             let farming = u.city.is_some_and(|c| society::city_has(w, c, Custom::Farming));
             let blessed = u.city.is_some_and(|c| religion::city_holds(w, c, Tenet::Harvest));
-            let harvest = 10 + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 };
+            let season = season::of(w);
+            let harvest = 10 + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 } + season::harvest_bonus(season);
+            // frozen fields in the cold lands' winter barely move along
+            let thaw = w.rng.chance(season::fieldwork(season, w.grid.biome[i]));
             let g = &mut w.grid;
             match g.flora[i] {
                 Flora::Crop if g.flora_stage[i] >= 3 => {
                     g.flora_stage[i] = 0;
-                    give_food(u, harvest);
+                    give_food(u, harvest.max(1) as u8);
                 }
-                Flora::Crop => g.flora_stage[i] += 1,
+                Flora::Crop if thaw => g.flora_stage[i] += 1,
+                Flora::Crop => {}
                 _ => {
                     g.flora[i] = Flora::Crop;
                     g.flora_stage[i] = 0;

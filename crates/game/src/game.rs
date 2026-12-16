@@ -17,6 +17,7 @@ use orbis_sim::{GenParams, MapShape, World};
 
 use crate::achievements::{self, Achievements};
 use crate::audio::Audio;
+use crate::sky::Sky;
 use crate::sounds::Sfx;
 use crate::art::Art;
 use crate::camera::Camera;
@@ -60,6 +61,11 @@ pub struct Options {
     pub audio: bool,
     /// Master volume for this session, 0-100.
     pub volume: Option<f32>,
+    /// Season to advance to before starting.
+    pub season: Option<orbis_sim::season::Season>,
+    /// Hour of the day to start at.
+    pub hour: Option<f32>,
+    pub paused: bool,
     pub select_ruler: bool,
     pub select_boat: bool,
     pub quicksave: bool,
@@ -93,6 +99,9 @@ impl Default for Options {
             sound_dialog: false,
             audio: false,
             volume: None,
+            season: None,
+            hour: None,
+            paused: false,
             select_ruler: false,
             select_boat: false,
             quicksave: false,
@@ -154,6 +163,18 @@ impl Options {
                 "--stats" => o.stats_dialog = true,
                 "--sound" => o.sound_dialog = true,
                 "--audio" => o.audio = true,
+                "--paused" => o.paused = true,
+                "--hour" => o.hour = Some(val("--hour")?.parse::<f32>().map_err(|_| "hora inválida")?),
+                "--season" => {
+                    use orbis_sim::season::Season;
+                    o.season = Some(match val("--season")?.as_str() {
+                        "primavera" | "spring" => Season::Spring,
+                        "verano" | "summer" => Season::Summer,
+                        "otono" | "otoño" | "autumn" => Season::Autumn,
+                        "invierno" | "winter" => Season::Winter,
+                        s => return Err(format!("estación desconocida: {s}")),
+                    });
+                }
                 "--volume" => o.volume = Some(val("--volume")?.parse::<f32>().map_err(|_| "volumen inválido")?.clamp(0.0, 100.0)),
                 "--select-ruler" => o.select_ruler = true,
                 "--select-boat" => o.select_boat = true,
@@ -315,6 +336,7 @@ pub struct Game {
     pub show_achievements: bool,
     pub achievements: Achievements,
     pub audio: Audio,
+    pub sky: Sky,
     pub show_sound: bool,
     /// Volume slider being dragged in the sound dialog.
     pub sound_drag: Option<usize>,
@@ -355,6 +377,13 @@ impl Game {
             world.step();
             world.events.clear();
         }
+        if let Some(s) = opts.season {
+            // on to the middle of that season
+            while orbis_sim::season::at(world.tick) != s || world.tick % orbis_sim::season::LENGTH < orbis_sim::season::LENGTH / 2 {
+                world.step();
+                world.events.clear();
+            }
+        }
         let art = Art::load();
         let terrain = TerrainView::new(&mut world);
         let cats = tools::catalog(&art);
@@ -373,7 +402,7 @@ impl Game {
             tool: None,
             brush: 3,
             speed: opts.speed,
-            paused: false,
+            paused: opts.paused,
             acc: 0.0,
             alpha: 1.0,
             time: 0.0,
@@ -394,6 +423,7 @@ impl Game {
             // test screenshots never touch the player's achievements
             achievements: Achievements::load(opts.screenshot.is_none()),
             audio: Audio::new(opts.screenshot.is_none() || opts.audio, opts.screenshot.is_none(), opts.volume),
+            sky: Sky::new(opts.hour.unwrap_or(9.0), random_seed() as u32),
             show_sound: opts.sound_dialog,
             sound_drag: None,
             slots: Vec::new(),
@@ -582,8 +612,10 @@ impl Game {
             self.fx.event(&e);
         }
         self.collect_toasts();
+        let look = self.sky.update(dt, &self.world, &self.cam, self.speed, self.paused);
+        self.terrain.set_look(look, &mut self.world);
         let mouse_down = self.interactive() && is_mouse_button_down(MouseButton::Left);
-        self.audio.update(dt, &self.world, &self.cam, mouse_down);
+        self.audio.update(dt, &self.world, &self.cam, mouse_down, self.sky.darkness());
         self.fx.update(dt, &self.world, &mut self.cam);
 
         clear_background(col(0x10243e));
@@ -604,14 +636,18 @@ impl Game {
             selected_unit,
             selected_city,
             selected_boat,
+            look: self.sky.look,
         };
         self.scene.draw(&ctx);
         self.fx.draw(&self.cam, &self.art);
-        self.fx.draw_flash();
         let tint = era::def(self.world.era.era).tint;
         if tint[3] > 0 {
             draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::from_rgba(tint[0], tint[1], tint[2], tint[3]));
         }
+        self.sky.draw_night(&self.world, &self.cam, self.time);
+        self.sky.draw_weather(&self.cam);
+        // lightning lights up the night too
+        self.fx.draw_flash();
         self.draw_brush();
         self.draw_ui();
         if self.interactive() {
