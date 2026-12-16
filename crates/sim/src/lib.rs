@@ -15,6 +15,7 @@ pub mod grid;
 pub mod health;
 pub mod history;
 pub mod laws;
+pub mod lore;
 pub mod names;
 pub mod noise;
 pub mod path;

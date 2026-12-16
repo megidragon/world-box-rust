@@ -10,6 +10,7 @@ use crate::civ::{self, BuildingKind};
 use crate::events::{Event, LogKind};
 use crate::grid::nearest_walkable;
 use crate::laws::Law;
+use crate::lore::{self, Lore};
 use crate::path::{Medium, PathResult};
 use crate::politics;
 use crate::sea;
@@ -248,8 +249,11 @@ pub fn update(w: &mut World) {
 fn taxes(w: &mut World) {
     let markets: Vec<u32> = w.living_cities().filter(|c| has_market(w, c.id)).map(|c| c.id).collect();
     for cid in markets {
+        let coin = lore::city_knows(w, cid, Lore::Coinage);
         let c = w.city_mut(cid).unwrap();
-        c.gold = (c.gold + (c.pop as i32 / 12).max(1)).min(gold_cap(c.pop));
+        let take = (c.pop as i32 / 12).max(1);
+        let take = if coin { take * 3 / 2 + 1 } else { take };
+        c.gold = (c.gold + take).min(gold_cap(c.pop));
     }
 }
 
@@ -299,8 +303,10 @@ fn open_new_routes(w: &mut World) {
                 continue;
             }
             let d = (((ox - x).pow(2) + (oy - y).pow(2)) as f32).sqrt();
-            let by_land = d <= LAND_REACH && same_land(w, cid, other);
-            let by_sea = !by_land && d <= SEA_REACH && same_sea(w, cid, other);
+            // maps take traders further
+            let maps = if lore::knows(w, kingdom, Lore::Cartography) { 1.3 } else { 1.0 };
+            let by_land = d <= LAND_REACH * maps && same_land(w, cid, other);
+            let by_sea = !by_land && d <= SEA_REACH * maps && same_sea(w, cid, other);
             if !(by_land || by_sea) {
                 continue;
             }
@@ -440,8 +446,9 @@ fn arrive(w: &mut World, c: &mut Caravan) {
             b.traded += n as u32;
             paid
         };
+        let coin = if lore::city_knows(w, seller, Lore::Coinage) { 2 } else { 0 };
         if let Some(s) = w.city_mut(seller) {
-            s.gold = (s.gold + paid + 2).min(gold_cap(s.pop));
+            s.gold = (s.gold + paid + 2 + coin).min(gold_cap(s.pop));
             s.traded += n as u32;
         }
         moved = n as u32;

@@ -4,6 +4,7 @@
 //! forge is what lets a town work iron into swords and mail.
 
 use crate::civ::{self, BuildingKind, City};
+use crate::lore::{self, Lore};
 use crate::world::World;
 
 pub const GRANARY_WOOD: i32 = 35;
@@ -17,6 +18,12 @@ pub const TOOLS: f32 = 1.25;
 pub fn food_cap(c: &City) -> i32 {
     let pop = c.pop as i32;
     40 + pop * 6 + c.granaries as i32 * (100 + pop * 4)
+}
+
+/// The same, counting what its realm knows: pottery stores more.
+pub fn food_cap_in(w: &World, c: &City) -> i32 {
+    let cap = food_cap(c);
+    if lore::knows(w, c.kingdom, Lore::Pottery) { cap * 23 / 20 } else { cap }
 }
 
 /// Granaries a town wants as it grows.
@@ -40,7 +47,7 @@ pub fn city_think(w: &mut World, cid: u32) {
         return;
     }
     let granaries = planned(w, c, BuildingKind::Granary);
-    let full = c.food * 5 >= food_cap(c) * 4;
+    let full = c.food * 5 >= food_cap_in(w, c) * 4;
     if granaries < most_granaries(c.tier) as usize && full && c.farms >= 4 && c.wood >= GRANARY_WOOD + 15 && c.stone >= GRANARY_STONE {
         civ::place_civic(w, cid, BuildingKind::Granary, GRANARY_WOOD, GRANARY_STONE, 80);
         return;
@@ -129,6 +136,10 @@ mod tests {
         w.city_mut(cid).unwrap().sites = 0;
         finish(&mut w, cid);
         assert!(w.city(cid).unwrap().workshop);
+        crate::defense::equip_for_tests(&mut w, cid);
+        assert_eq!(w.units.get(soldier).unwrap().weapon, 2, "a forge, but no smith who knows iron");
+        let k = w.city(cid).unwrap().kingdom;
+        w.kingdom_mut(k).unwrap().known |= Lore::Ironwork.bit();
         crate::defense::equip_for_tests(&mut w, cid);
         assert_eq!(w.units.get(soldier).unwrap().weapon, 3, "the forge makes a sword");
     }

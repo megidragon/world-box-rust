@@ -3,6 +3,8 @@
 
 use crate::civ::{self, BuildingKind};
 use crate::events::{Event, LogKind};
+use crate::laws::Law;
+use crate::lore::{self, Lore};
 use crate::society::{self, Custom};
 use crate::species::{self, Kind};
 use crate::unit::{Job, Task, Unit};
@@ -109,13 +111,14 @@ fn equip(w: &mut World, cid: u32) {
         if handed >= per_review {
             break;
         }
-        let Some((wood, stone, ore, forge)) = w.city(cid).map(|c| (c.wood, c.stone, c.ore, c.workshop)) else { return };
+        let Some((wood, stone, ore, workshop)) = w.city(cid).map(|c| (c.wood, c.stone, c.ore, c.workshop)) else { return };
+        let forge = workshop && (!w.laws.get(Law::Knowledge) || lore::city_knows(w, cid, Lore::Ironwork));
         let Some(u) = w.units.get_idx(idx) else { continue };
         if u.city != Some(cid) || !u.is_adult() || !(u.job == Job::Warrior || u.is_king()) {
             continue;
         }
         // (weapon, armour, wood, stone, ore)
-        // iron needs a workshop's forge
+        // iron needs a workshop's forge, and smiths who know the craft
         let upgrade = if forge && u.weapon < 3 && ore >= 3 {
             Some((3, u.armour, 0, 0, 3))
         } else if forge && u.armour < 2 && ore >= 4 {
@@ -331,6 +334,7 @@ mod tests {
         // iron wants a forge
         let c = w.city_mut(a).unwrap();
         (c.ore, c.workshop) = (10, true);
+        w.kingdom_mut(ka).unwrap().known |= crate::lore::Lore::Ironwork.bit();
         equip(&mut w, a);
         equip(&mut w, a);
         let u = w.units.get(id).unwrap();

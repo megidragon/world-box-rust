@@ -16,6 +16,7 @@ use crate::grid::{CHUNK, Grid, nearest_walkable, nearest_water};
 use crate::health::{self, Disease};
 use crate::history::{self, YearStats};
 use crate::laws::Laws;
+use crate::lore;
 use crate::names;
 use crate::path::Pathfinder;
 use crate::politics::Alliance;
@@ -187,6 +188,7 @@ impl World {
         civ::update(self);
         genetics::update(self);
         society::update(self);
+        lore::update(self);
         religion::update(self);
         health::update(self);
         era::update(self);

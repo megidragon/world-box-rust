@@ -36,9 +36,10 @@ pub enum Law {
     Seasons,
     DayNight,
     Trade,
+    Knowledge,
 }
 
-pub const LAW_COUNT: usize = 31;
+pub const LAW_COUNT: usize = 32;
 
 pub struct LawInfo {
     pub law: Law,
@@ -143,6 +144,13 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Civilización",
         "Comercio",
         "Las ciudades con mercado abren rutas con sus vecinos y envían caravanas y barcos mercantes.",
+        true,
+    ),
+    law(
+        Law::Knowledge,
+        "Civilización",
+        "Saberes",
+        "Los reinos acumulan saber y descubren técnicas que los hacen avanzar de edad.",
         true,
     ),
 ];

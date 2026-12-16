@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::events::LogKind;
 use crate::laws::Law;
+use crate::lore::{self, Lore};
 use crate::rng::Rng;
 use crate::species::{self, SpeciesId};
 use crate::unit::Unit;
@@ -193,7 +194,9 @@ fn spread(w: &mut World) {
     }
     for (idx, disease, _, _) in sick {
         let Some(lethality) = w.diseases.get(disease as usize).map(|d| d.lethality) else { continue };
-        let dies = w.rng.chance(lethality);
+        // healers who know medicine save half and cure sooner
+        let healed = w.units.get_idx(idx).and_then(|u| u.kingdom).is_some_and(|k| lore::knows(w, k, Lore::Medicine));
+        let dies = w.rng.chance(lethality * if healed { 0.5 } else { 1.0 });
         let Some(u) = w.units.get_idx_mut(idx) else { continue };
         if dies {
             u.dead = true;
@@ -201,7 +204,7 @@ fn spread(w: &mut World) {
             w.diseases[disease as usize].deaths += 1;
             continue;
         }
-        u.illness_left = u.illness_left.saturating_sub(ROUND as u16);
+        u.illness_left = u.illness_left.saturating_sub(ROUND as u16 * if healed { 3 } else { 2 } / 2);
         if u.illness_left == 0 {
             cure(u);
         }

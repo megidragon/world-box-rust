@@ -14,6 +14,7 @@ use crate::religion::{self, Tenet};
 use crate::sea;
 use crate::trade;
 use crate::crafts;
+use crate::lore::{self, Lore};
 use crate::season;
 use crate::society::{self, Custom};
 use crate::species::{self, STONEBORN, SpeciesId};
@@ -166,6 +167,11 @@ pub struct Kingdom {
     /// Realm it pays tribute to, and since when.
     pub overlord: Option<u32>,
     pub vassal_since: u64,
+    /// Discoveries it has made (bits of `lore::Lore`), lore gathered
+    /// towards the next one, and which one that is.
+    pub known: u32,
+    pub lore: f32,
+    pub studying: Option<u8>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -257,10 +263,13 @@ fn city_think(w: &mut World, cid: u32) {
     }
     if let Some(c) = w.city_mut(cid) {
         // Storehouses are finite: surplus spoils.
-        c.food = c.food.min(crafts::food_cap(c));
         c.wood = c.wood.min(150 + c.pop as i32 * 4);
         c.stone = c.stone.min(150 + c.pop as i32 * 4);
         c.ore = c.ore.min(60 + c.pop as i32 * 2);
+    }
+    if let Some(cap) = w.city(cid).map(|c| crafts::food_cap_in(w, c)) {
+        let c = w.city_mut(cid).unwrap();
+        c.food = c.food.min(cap);
     }
     refresh_buildings(w, cid);
     survey_land(w, cid);
@@ -287,6 +296,7 @@ fn city_think(w: &mut World, cid: u32) {
 }
 
 fn refresh_buildings(w: &mut World, cid: u32) {
+    let roomy = w.city(cid).is_some_and(|c| lore::knows(w, c.kingdom, Lore::Architecture));
     let World { cities, buildings, .. } = w;
     let Some(c) = cities[cid as usize].as_mut() else { return };
     c.buildings.retain(|&b| matches!(buildings.get(b as usize), Some(Some(_))));
@@ -297,7 +307,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
         if b.done() {
             housing += match b.kind {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
-                BuildingKind::House => 4,
+                BuildingKind::House => if roomy { 5 } else { 4 },
                 BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market => 0,
                 BuildingKind::Granary => {
                     granaries += 1;
@@ -1048,6 +1058,9 @@ fn create_kingdom(w: &mut World, species: SpeciesId, city: &str) -> u32 {
         dynasty_since: now,
         overlord: None,
         vassal_since: 0,
+        known: 0,
+        lore: 0.0,
+        studying: None,
     }));
     kid
 }
@@ -1174,7 +1187,8 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
         return false;
     }
     let charm = if ruler_traits(w, kid) & Trait::Charismatic.bit() != 0 { 0.35 } else { 1.0 };
-    let unrest = era::def(w.era.era).rebellion * charm;
+    let laws = if lore::knows(w, kid, Lore::Law) { 0.6 } else { 1.0 };
+    let unrest = era::def(w.era.era).rebellion * charm * laws;
     let Some(k) = w.kingdom(kid) else { return false };
     let (capital, ksp) = (k.capital, k.species);
     let realm_culture = society::realm_culture(w, kid);
@@ -1204,6 +1218,9 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
 fn rebel(w: &mut World, cid: u32, old_k: u32) {
     let Some((species, name, cx, cy)) = w.city(cid).map(|c| (c.species, c.name.clone(), c.cx, c.cy)) else { return };
     let new_k = create_kingdom(w, species, &name);
+    // rebels keep what their old realm knew
+    let known = w.kingdom(old_k).map_or(0, |k| k.known);
+    w.kingdom_mut(new_k).unwrap().known = known;
     w.city_mut(cid).unwrap().kingdom = new_k;
     w.kingdom_mut(new_k).unwrap().capital = Some(cid);
     for u in w.units.iter_mut() {
@@ -1535,6 +1552,7 @@ fn capture_city(w: &mut World, cid: u32, new_k: u32) {
     mark_territory_dirty(w, cid);
     let winner = w.kingdom(new_k).map(|k| k.name.clone()).unwrap_or_default();
     w.log(LogKind::War, format!("{winner} conquista {name}"), cx, cy);
+    lore::learn_by_conquest(w, old_k, new_k);
     if !w.cities.iter().flatten().any(|c| c.kingdom == old_k) {
         dissolve_kingdom(w, old_k);
     }

@@ -89,6 +89,13 @@ fn main() {
     if std::env::var("TRADE").is_ok() {
         trade_report(&w);
     }
+    if std::env::var("LORE").is_ok() {
+        use orbis_sim::lore;
+        for k in w.living_kingdoms() {
+            let names: Vec<&str> = lore::ALL.iter().filter(|l| k.known & l.bit() != 0).map(|l| l.info().name).collect();
+            println!("lore: {:<28} pop {:>4}  {:<24} {}", k.name, k.pop, lore::AGES[lore::age(k.known)], names.join(", "));
+        }
+    }
     if std::env::var("CRAFTS").is_ok() {
         let cities: Vec<_> = w.living_cities().collect();
         let granaries: u32 = cities.iter().map(|c| c.granaries as u32).sum();

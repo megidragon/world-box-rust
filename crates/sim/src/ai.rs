@@ -5,6 +5,7 @@
 
 use crate::civ;
 use crate::crafts;
+use crate::lore::{self, Lore};
 use crate::defense;
 use crate::era;
 use crate::events::Event;
@@ -1278,9 +1279,15 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         return;
     }
     let p = progress + 1;
-    // a workshop's tools speed up the trades that use them
+    // a workshop's tools speed up the trades that use them, and so do the
+    // plough in the fields and masonry on the building sites
     let tools = matches!(work, Work::Chop | Work::Mine | Work::Farm | Work::Build) && u.city.and_then(|c| w.city(c)).is_some_and(|c| c.workshop);
-    let speed = u.mods.work * if tools { crafts::TOOLS } else { 1.0 };
+    let knack = match (work, u.kingdom) {
+        (Work::Farm, Some(k)) if lore::knows(w, k, Lore::Plough) => 1.2,
+        (Work::Build, Some(k)) if lore::knows(w, k, Lore::Masonry) => 1.2,
+        _ => 1.0,
+    };
+    let speed = u.mods.work * knack * if tools { crafts::TOOLS } else { 1.0 };
     let needed = if work == Work::Graze { work.duration() } else { (work.duration() as f32 / speed).round() as u16 };
     if p >= needed.max(1) {
         complete_work(w, u, def, work, t);
@@ -1356,9 +1363,12 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             let farming = u.city.is_some_and(|c| society::city_has(w, c, Custom::Farming));
             let blessed = u.city.is_some_and(|c| religion::city_holds(w, c, Tenet::Harvest));
             let season = season::of(w);
-            let harvest = 10 + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 } + season::harvest_bonus(season);
+            // a calendar tells when to sow: better harvests, milder winters
+            let stars = u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Astronomy));
+            let harvest = 10 + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 } + season::harvest_bonus(season) + stars as i32;
             // frozen fields in the cold lands' winter barely move along
-            let thaw = w.rng.chance(season::fieldwork(season, w.grid.biome[i]));
+            let field = season::fieldwork(season, w.grid.biome[i]);
+            let thaw = w.rng.chance(if stars { (field + 1.0) / 2.0 } else { field });
             let g = &mut w.grid;
             match g.flora[i] {
                 Flora::Crop if g.flora_stage[i] >= 3 => {

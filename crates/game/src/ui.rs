@@ -125,6 +125,7 @@ const LIFE: u32 = 0x6ad0b0;
 /// Colour of faiths in the chronicle and their dogmas.
 const FAITH: u32 = 0xf0d070;
 const GOLD: u32 = 0xf2c84a;
+const LORE_COLOR: u32 = 0x9ad0f0;
 
 fn tone_color(t: Tone) -> u32 {
     match t {
@@ -355,6 +356,10 @@ impl Game {
         self.toasts_ui(&mut cx);
         self.top_bar(&mut cx);
         self.toolbar(&mut cx);
+        // under the inspector, which may reach down that far
+        if self.show_minimap {
+            self.minimap(&mut cx);
+        }
         if self.show_kingdoms {
             self.kingdom_list(&mut cx);
         }
@@ -366,9 +371,6 @@ impl Game {
         }
         if self.show_saves {
             self.saves_dialog(&mut cx);
-        }
-        if self.show_minimap {
-            self.minimap(&mut cx);
         }
         if self.show_lineages {
             self.lineages_dialog(&mut cx);
@@ -708,6 +710,7 @@ impl Game {
         panel(r, s);
         text::draw(art, &format!("Reinos ({})", realms.len()), r.x + 5.0 * s, r.y + 5.0 * s, s, col(ui::ACCENT));
         let mut pick = None;
+        let mut hovered: Option<(u32, f32)> = None;
         for (k, realm) in realms.iter().take(shown).enumerate() {
             let y = r.y + 16.0 * s + k as f32 * row_h;
             let row = Rect::new(r.x + 2.0 * s, y, w - 4.0 * s, row_h);
@@ -719,14 +722,43 @@ impl Game {
             let at_war = self.world.wars_of(realm.id) > 0;
             let pop = format!("{}", realm.pop);
             let pw = text::width(art, &pop, s);
-            let name = text::fit(art, &realm.name, s, w - pw - 30.0 * s);
+            // one pip per age of knowledge
+            let age = orbis_sim::lore::age(realm.known);
+            let pips = (age + 1) as f32 * 3.0 * s;
+            for a in 0..=age {
+                draw_rectangle(r.x + w - pw - 15.0 * s - pips + a as f32 * 3.0 * s, y + 4.0 * s, 2.0 * s, 2.0 * s, col(LORE_COLOR));
+            }
+            let name = text::fit(art, &realm.name, s, w - pw - pips - 32.0 * s);
             text::draw(art, &name, r.x + 14.0 * s, y + 2.0 * s, s, if hov { col(ui::ACCENT) } else { col(ui::TEXT) });
             text::draw(art, &pop, r.x + w - pw - 12.0 * s, y + 2.0 * s, s, col(ui::DIM));
             if at_war {
                 draw_rectangle(r.x + w - 8.0 * s, y + 3.0 * s, 3.0 * s, 4.0 * s, col(ui::RED));
             }
-            if hov && cx.pressed {
-                pick = realm.capital;
+            if hov {
+                hovered = Some((realm.id, y));
+                if cx.pressed {
+                    pick = realm.capital;
+                }
+            }
+        }
+        // what the realm under the mouse knows
+        if let Some((kid, y)) = hovered.and_then(|(id, y)| self.world.kingdom(id).map(|k| (k.id, y))) {
+            use orbis_sim::lore;
+            let k = self.world.kingdom(kid).unwrap();
+            let tw = 180.0 * s;
+            let names: Vec<&str> = lore::ALL.iter().filter(|l| k.known & l.bit() != 0).map(|l| l.info().name).collect();
+            let list = if names.is_empty() { "Aún no ha descubierto nada.".to_string() } else { names.join(", ") + "." };
+            let wrapped = text::wrap(art, &list, s, tw - 12.0 * s);
+            let studying = k.studying.and_then(|t| lore::ALL.get(t as usize)).filter(|l| k.known & l.bit() == 0).map(|l| format!("Estudia {}", l.info().name.to_lowercase()));
+            let th = 22.0 * s + wrapped.len() as f32 * 9.0 * s + if studying.is_some() { 10.0 * s } else { 0.0 };
+            let tr = Rect::new(r.x + w + 4.0 * s, y.min(screen_height() - th - 4.0 * s), tw, th);
+            panel(tr, s);
+            text::draw(art, lore::AGES[lore::age(k.known)], tr.x + 6.0 * s, tr.y + 5.0 * s, s, col(LORE_COLOR));
+            for (i, line) in wrapped.iter().enumerate() {
+                text::draw(art, line, tr.x + 6.0 * s, tr.y + 16.0 * s + i as f32 * 9.0 * s, s, col(ui::TEXT));
+            }
+            if let Some(st) = studying {
+                text::draw(art, &st, tr.x + 6.0 * s, tr.y + 17.0 * s + wrapped.len() as f32 * 9.0 * s, s, col(ui::DIM));
             }
         }
         if let Some(c) = pick {
@@ -955,6 +987,16 @@ impl Game {
                     }
                     lines.push(Line::Pair("Ciudades", k.cities.to_string(), col(ui::TEXT)));
                     lines.push(Line::Pair("Ejército", k.army.to_string(), col(ui::TEXT)));
+                    {
+                        use orbis_sim::lore::{self, Lore};
+                        let age = lore::AGES[lore::age(k.known)].trim_start_matches("Edad ");
+                        lines.push(Line::Pair("Edad", age.to_string(), col(LORE_COLOR)));
+                        lines.push(Line::Pair("Saberes", format!("{} de {}", k.known.count_ones(), lore::COUNT), col(LORE_COLOR)));
+                        if let Some(t) = k.studying.and_then(|t| lore::ALL.get(t as usize).copied()).filter(|l: &Lore| k.known & l.bit() == 0) {
+                            let pct = (k.lore / lore::cost(w, k.id, t) * 100.0).min(99.0) as u32;
+                            lines.push(Line::Pair("Estudia", format!("{} ({pct} %)", t.info().name), col(ui::DIM)));
+                        }
+                    }
                     let treasury: i32 = w.living_cities().filter(|t| t.kingdom == k.id).map(|t| t.gold).sum();
                     if treasury > 0 {
                         lines.push(Line::Pair("Tesoro", treasury.to_string(), col(GOLD)));

@@ -135,6 +135,35 @@ fuente e interfaz son propios.
   - *Complots*: los nobles ambiciosos de otras casas conspiran contra los
     soberanos débiles, cobardes o malditos. Si triunfan, se ciñen la corona; si
     fracasan, son ajusticiados.
+- **Saberes y edades**:
+  - *Saber*: cada reino acumula saber año tras año: más cuanto más grandes
+    sus ciudades, con templos, mercados y talleres, y con socios comerciales,
+    porque las ideas viajan con las caravanas.
+  - *Descubrimientos*: doce, en cuatro niveles, cada uno con un efecto real:
+    - *Alfarería*: cabe un 15 % más de comida.
+    - *Arado*: los campos se trabajan un 20 % más deprisa.
+    - *Cantería*: se construye un 20 % más deprisa.
+    - *Escritura*: el saber se acumula un 25 % más deprisa.
+    - *Navegación*: los barcos van un 20 % más rápido y las barcas pescan más.
+    - *Herrería*: sin ella no se forja el hierro, aunque haya taller.
+    - *Medicina*: las enfermedades matan la mitad y se curan antes.
+    - *Moneda*: los mercados recaudan más y el comercio rinde más.
+    - *Astronomía*: un calendario para sembrar, con mejores cosechas e
+      inviernos que dañan menos los campos.
+    - *Arquitectura*: cada casa aloja a una persona más.
+    - *Leyes*: las provincias se rebelan mucho menos.
+    - *Cartografía*: las rutas comerciales llegan un 30 % más lejos.
+  - *Elección*: cada pueblo se inclina por lo suyo (los pétreos por la
+    piedra y el hierro, los silvanos por la medicina y los astros...).
+  - *Difusión*: lo que otro reino ya sabe se aprende un 25 % más barato.
+    Los rebeldes conservan el saber de su antiguo reino, y quien conquista
+    una ciudad puede aprender de ella.
+  - *Edades*: según cuánto sabe, el reino vive en la Edad de los
+    Fundadores, de los Artesanos, de los Sabios o de Oro. La crónica anuncia
+    cada edad nueva y al primer reino que domina cada saber.
+  - *En el juego*: el inspector de ciudad muestra la edad del reino, sus
+    saberes y lo que estudia. La lista de reinos marca la edad con puntos, y
+    al pasar el ratón por un reino se ve qué sabe.
 - **Graneros y talleres**:
   - *Graneros*: las aldeas con campos que llenan la despensa levantan un
     granero de madera (las ciudades grandes, dos). Cada uno guarda mucha más
@@ -177,7 +206,8 @@ fuente e interfaz son propios.
     al ayuntamiento.
   - *Armas*: las ciudades arman a sus guerreros y a su soberano con lo que hay
     en sus almacenes: lanzas de madera, hachas de piedra y espadas de hierro;
-    escudos y cotas de malla. El hierro necesita la forja de un taller.
+    escudos y cotas de malla. El hierro necesita la forja de un taller y
+    saber herrería.
   - *Mineral de hierro*: los mineros lo sacan sobre todo de las montañas.
 - **Puertos y barcos**: las ciudades costeras levantan un puerto en la orilla
   de un mar abierto (los lagos no cuentan).
@@ -222,8 +252,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen y muertos que se alzan. Son más o menos frecuentes según la era (con 10 años
   de gracia al principio).
-- **Leyes del mundo**: 31 interruptores para permitir o prohibir
-  asentamientos, colonias, navegación, comercio, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
+- **Leyes del mundo**: 32 interruptores para permitir o prohibir
+  asentamientos, colonias, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -253,11 +283,11 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 34 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 36 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
-    rebosar, diez talleres, una pesca milagrosa...). Se anuncian al conseguirse y se guardan
+    rebosar, diez talleres, una pesca milagrosa, la Edad de Oro...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -377,6 +407,7 @@ crates/
 - `society`: casas, dinastías, culturas y sus costumbres.
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
+- `lore`: saber, descubrimientos y edades de los reinos.
 - `crafts`: graneros (capacidad de la despensa) y talleres (herramientas y
   forja).
 - `trade`: mercados, oro, rutas comerciales, caravanas y barcos mercantes
@@ -432,6 +463,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
+# LORE=1 muestra la edad y los saberes de cada reino
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 # GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
 # TRAIT=Albino dice dónde hay criaturas con ese rasgo
@@ -440,6 +472,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 ## Hoja de ruta
 
-- Progreso por eras: saberes que los pueblos descubren con el tiempo.
+- Más saberes y maravillas que los reinos puedan levantar.
 - Más monstruos.
 - Versión web (WASM), que macroquad ya soporta.

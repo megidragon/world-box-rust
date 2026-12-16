@@ -444,6 +444,8 @@ impl Audio {
                 LogKind::Peace if text.starts_with("Comercio entre") => Sfx::Coins,
                 LogKind::Peace => Sfx::Accord,
                 LogKind::Civ if text.contains(" funda ") => Sfx::Founding,
+                LogKind::Civ if text.contains("primer reino que domina") => Sfx::Chime,
+                LogKind::Civ if text.contains(" entra en la Edad") => Sfx::Accord,
                 LogKind::Death => Sfx::Toll,
                 LogKind::Era => Sfx::Gong,
                 LogKind::Disaster => Sfx::Omen,

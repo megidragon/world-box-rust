@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 34] = [
+pub const ALL: [Achievement; 36] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -55,10 +55,14 @@ pub const ALL: [Achievement; 34] = [
     a("despensa", "Despensa a rebosar", "Que una ciudad guarde 600 de comida."),
     a("gremios", "Tierra de gremios", "Que haya diez talleres en el mundo a la vez."),
     a("pesca", "Pesca milagrosa", "Que una barca vuelva a puerto con 18 de pesca."),
+    a("letras", "Primeras letras", "Que un reino descubra la escritura."),
+    a("oro", "Edad de Oro", "Que un reino entre en la Edad de Oro."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
-const PHRASES: [(&str, &str); 11] = [
+const PHRASES: [(&str, &str); 13] = [
+    ("domina la escritura", "letras"),
+    ("entra en la Edad de Oro", "oro"),
     ("Los muertos se alzan", "difuntos"),
     ("saquea un", "salteadores"),
     ("predica en", "profeta"),
