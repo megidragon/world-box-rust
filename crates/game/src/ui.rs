@@ -126,6 +126,7 @@ const LIFE: u32 = 0x6ad0b0;
 const FAITH: u32 = 0xf0d070;
 const GOLD: u32 = 0xf2c84a;
 const LORE_COLOR: u32 = 0x9ad0f0;
+const WONDER: u32 = 0xf0d890;
 
 fn tone_color(t: Tone) -> u32 {
     match t {
@@ -918,6 +919,16 @@ impl Game {
                 if c.workshop {
                     lines.push(Line::Pair("Taller", "con forja".to_string(), col(0xff9a40)));
                 }
+                for b in c.buildings.iter().filter_map(|&b| w.building(b)).filter(|b| b.kind == BuildingKind::Wonder) {
+                    if let Some(wd) = orbis_sim::wonders::of_building(w, b.id) {
+                        let state = if b.done() {
+                            wd.info().name.to_string()
+                        } else {
+                            format!("{} ({} %)", wd.info().name, b.progress as u32 * 100 / b.needed.max(1) as u32)
+                        };
+                        lines.push(Line::Pair("Maravilla", state, col(WONDER)));
+                    }
+                }
                 lines.push(Line::Pair("Madera", c.wood.to_string(), col(ui::TEXT)));
                 lines.push(Line::Pair("Piedra", c.stone.to_string(), col(ui::TEXT)));
                 if c.ore > 0 {
@@ -992,6 +1003,10 @@ impl Game {
                         let age = lore::AGES[lore::age(k.known)].trim_start_matches("Edad ");
                         lines.push(Line::Pair("Edad", age.to_string(), col(LORE_COLOR)));
                         lines.push(Line::Pair("Saberes", format!("{} de {}", k.known.count_ones(), lore::COUNT), col(LORE_COLOR)));
+                        let held: Vec<&str> = orbis_sim::wonders::of_realm(w, k.id).map(|wd| wd.info().name).collect();
+                        if !held.is_empty() {
+                            lines.push(Line::Text(format!("Maravillas: {}", held.join(", ")), col(WONDER)));
+                        }
                         if let Some(t) = k.studying.and_then(|t| lore::ALL.get(t as usize).copied()).filter(|l: &Lore| k.known & l.bit() == 0) {
                             let pct = (k.lore / lore::cost(w, k.id, t) * 100.0).min(99.0) as u32;
                             lines.push(Line::Pair("Estudia", format!("{} ({pct} %)", t.info().name), col(ui::DIM)));

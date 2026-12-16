@@ -164,6 +164,28 @@ fuente e interfaz son propios.
   - *En el juego*: el inspector de ciudad muestra la edad del reino, sus
     saberes y lo que estudia. La lista de reinos marca la edad con puntos, y
     al pasar el ratón por un reino se ve qué sabe.
+- **Maravillas**: seis grandes obras, una de cada en todo el mundo.
+  - *Requisitos*: cada una necesita un descubrimiento, una ciudad de cierto
+    tamaño, madera, piedra y oro. Los canteros tardan años en levantarla
+    (mientras tanto se ve en transparencia con su avance), y cada reino solo
+    construye una a la vez.
+  - *Efectos*:
+    - *Gran Biblioteca* (escritura): su reino acumula saber un 50 % más deprisa.
+    - *Faro* (navegación, con puerto): barcos más rápidos, más pesca y rutas
+      por mar más largas. De noche, su luz gira sobre el mar.
+    - *Acueducto* (arquitectura): cada ciudad del reino aloja a seis personas
+      más.
+    - *Gran Bazar* (moneda): mercados que recaudan un 50 % más y una ruta
+      comercial más por ciudad.
+    - *Observatorio* (astronomía): dos más por cosecha y campos que no temen
+      al invierno.
+    - *Santuario* (cantería, en una ciudad con fe, con el color de esa fe):
+      nacen más niños y hay menos revueltas.
+  - *Conquista*: una maravilla sirve a quien tenga su ciudad, así que cambia
+    de manos con las conquistas, y puede derrumbarse en un asedio. Entonces
+    queda libre para que otro la levante.
+  - *Crónica*: anuncia cada obra que empieza, cada maravilla que se alza o
+    cambia de manos y cada derrumbe.
 - **Graneros y talleres**:
   - *Graneros*: las aldeas con campos que llenan la despensa levantan un
     granero de madera (las ciudades grandes, dos). Cada uno guarda mucha más
@@ -283,11 +305,12 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 36 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 38 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
-    rebosar, diez talleres, una pesca milagrosa, la Edad de Oro...). Se anuncian al conseguirse y se guardan
+    rebosar, diez talleres, una pesca milagrosa, la Edad de Oro, las seis
+    maravillas...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -345,6 +368,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--paused` | Empieza en pausa |
 | `--routes` | Muestra las rutas comerciales |
 | `--select-caravan` | Selecciona una caravana o un barco mercante |
+| `--select-wonder` | Selecciona la ciudad de una maravilla |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
@@ -408,6 +432,7 @@ crates/
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
 - `lore`: saber, descubrimientos y edades de los reinos.
+- `wonders`: las seis maravillas, sus obras y sus efectos.
 - `crafts`: graneros (capacidad de la despensa) y talleres (herramientas y
   forja).
 - `trade`: mercados, oro, rutas comerciales, caravanas y barcos mercantes
@@ -464,6 +489,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 # LORE=1 muestra la edad y los saberes de cada reino
+# WONDERS=1 dice dónde está cada maravilla, en pie o en obras
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 # GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
 # TRAIT=Albino dice dónde hay criaturas con ese rasgo
@@ -472,6 +498,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 ## Hoja de ruta
 
-- Más saberes y maravillas que los reinos puedan levantar.
+- Más saberes.
 - Más monstruos.
 - Versión web (WASM), que macroquad ya soporta.

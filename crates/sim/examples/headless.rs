@@ -89,6 +89,21 @@ fn main() {
     if std::env::var("TRADE").is_ok() {
         trade_report(&w);
     }
+    if std::env::var("WONDERS").is_ok() {
+        use orbis_sim::wonders;
+        for wd in wonders::ALL {
+            let site = &w.wonders[wd as usize];
+            let state = match site.building.and_then(|b| w.building(b)) {
+                Some(b) => {
+                    let town = w.city(b.city).map(|c| c.name.as_str()).unwrap_or("?");
+                    let realm = w.city(b.city).and_then(|c| w.kingdom(c.kingdom)).map(|k| k.name.as_str()).unwrap_or("?");
+                    if b.done() { format!("en pie en {town} ({realm})") } else { format!("en obras en {town} ({realm}), {}/{}", b.progress, b.needed) }
+                }
+                None => "sin empezar".to_string(),
+            };
+            println!("wonder: {:<16} {state}", wd.info().name);
+        }
+    }
     if std::env::var("LORE").is_ok() {
         use orbis_sim::lore;
         for k in w.living_kingdoms() {

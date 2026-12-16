@@ -149,6 +149,9 @@ pub fn yearly_gain(w: &World, kingdom: u32) -> f32 {
     if knows(w, kingdom, Lore::Writing) {
         gain *= 1.25;
     }
+    if crate::wonders::owns(w, kingdom, crate::wonders::Wonder::Library) {
+        gain *= 1.5;
+    }
     gain
 }
 

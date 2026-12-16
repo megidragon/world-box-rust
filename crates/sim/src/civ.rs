@@ -14,6 +14,7 @@ use crate::religion::{self, Tenet};
 use crate::sea;
 use crate::trade;
 use crate::crafts;
+use crate::wonders::{self, Wonder};
 use crate::lore::{self, Lore};
 use crate::season;
 use crate::society::{self, Custom};
@@ -48,6 +49,8 @@ pub enum BuildingKind {
     Granary,
     /// Tools for the workers and a forge for iron.
     Workshop,
+    /// One of the world's great works (which one: see `wonders`).
+    Wonder,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -282,6 +285,7 @@ fn city_think(w: &mut World, cid: u32) {
     religion::city_think(w, cid);
     trade::city_think(w, cid);
     crafts::city_think(w, cid);
+    wonders::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
     expansion(w, cid);
@@ -297,6 +301,7 @@ fn city_think(w: &mut World, cid: u32) {
 
 fn refresh_buildings(w: &mut World, cid: u32) {
     let roomy = w.city(cid).is_some_and(|c| lore::knows(w, c.kingdom, Lore::Architecture));
+    let aqueduct = w.city(cid).is_some_and(|c| wonders::owns(w, c.kingdom, Wonder::Aqueduct));
     let World { cities, buildings, .. } = w;
     let Some(c) = cities[cid as usize].as_mut() else { return };
     c.buildings.retain(|&b| matches!(buildings.get(b as usize), Some(Some(_))));
@@ -308,7 +313,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
             housing += match b.kind {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
                 BuildingKind::House => if roomy { 5 } else { 4 },
-                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market => 0,
+                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market | BuildingKind::Wonder => 0,
                 BuildingKind::Granary => {
                     granaries += 1;
                     0
@@ -325,7 +330,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
             sites += 1;
         }
     }
-    c.housing = housing;
+    c.housing = housing + if aqueduct { 6 } else { 0 };
     c.sites = sites;
     c.granaries = granaries;
     c.workshop = workshop;
@@ -566,6 +571,16 @@ pub fn place_civic(w: &mut World, cid: u32, kind: BuildingKind, wood: i32, stone
     true
 }
 
+/// Lays out a great work (3x3) somewhere in town, paying for it.
+pub fn place_great_work(w: &mut World, cid: u32, kind: BuildingKind, wood: i32, stone: i32, work: u16) -> Option<u32> {
+    let (x, y) = find_site(w, cid, 3, 3, true)?;
+    let c = w.city_mut(cid)?;
+    c.wood -= wood;
+    c.stone -= stone;
+    c.sites += 1;
+    Some(place_building(w, cid, kind, x, y, 3, 3, work))
+}
+
 /// Lays out a watchtower at (x, y).
 pub fn place_tower(w: &mut World, cid: u32, x: i32, y: i32) -> u32 {
     if let Some(c) = w.city_mut(cid) {
@@ -650,6 +665,7 @@ pub(crate) fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32
         BuildingKind::Tower | BuildingKind::Temple => 150,
         BuildingKind::Market | BuildingKind::Granary => 100,
         BuildingKind::Workshop => 130,
+        BuildingKind::Wonder => 600,
     };
     w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
     if let Some(c) = w.city_mut(cid) {
@@ -759,7 +775,8 @@ fn births(w: &mut World, cid: u32) {
     let fertility = ((a.fertility() + b.fertility()) / 2.0).clamp(0.3, 1.6);
     let prolific = if society::city_has(w, cid, Custom::Prolific) { 1.2 } else { 1.0 }
         * if religion::city_holds(w, cid, Tenet::Fertility) { 1.15 } else { 1.0 };
-    let odds = species::def(species).breed * era::def(w.era.era).births * season::births(season::of(w)) * fertility * prolific;
+    let pilgrims = if wonders::owns(w, kingdom, Wonder::Sanctuary) { 1.15 } else { 1.0 };
+    let odds = species::def(species).breed * era::def(w.era.era).births * season::births(season::of(w)) * fertility * prolific * pilgrims;
     if !w.rng.chance(odds) {
         return;
     }
@@ -1187,7 +1204,7 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
         return false;
     }
     let charm = if ruler_traits(w, kid) & Trait::Charismatic.bit() != 0 { 0.35 } else { 1.0 };
-    let laws = if lore::knows(w, kid, Lore::Law) { 0.6 } else { 1.0 };
+    let laws = if lore::knows(w, kid, Lore::Law) { 0.6 } else { 1.0 } * if wonders::owns(w, kid, Wonder::Sanctuary) { 0.7 } else { 1.0 };
     let unrest = era::def(w.era.era).rebellion * charm * laws;
     let Some(k) = w.kingdom(kid) else { return false };
     let (capital, ksp) = (k.capital, k.species);

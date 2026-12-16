@@ -11,6 +11,7 @@ use crate::events::{Event, LogKind};
 use crate::grid::{Grid, nearest_walkable, ring_point};
 use crate::laws::Law;
 use crate::lore::{self, Lore};
+use crate::wonders::{self, Wonder};
 use crate::path::{Medium, PathResult};
 use crate::society::{self, Custom};
 use crate::species;
@@ -498,7 +499,7 @@ fn tick_boat(w: &mut World, b: &mut Boat) -> bool {
                 let deep = w.grid.in_bounds(x, y) && w.grid.terrain(x, y) == Terrain::Deep;
                 // the shoals around make the haul, and the nets thin them out
                 let shoals = net(w, b.x, b.y, 3.0, 0.35);
-                let seamen = if lore::knows(w, b.kingdom, Lore::Sailing) { 2 } else { 0 };
+                let seamen = if lore::knows(w, b.kingdom, Lore::Sailing) { 2 } else { 0 } + if wonders::owns(w, b.kingdom, Wonder::Lighthouse) { 3 } else { 0 };
                 b.catch = (w.rng.range(4, 8) + if deep { 2 } else { 0 } + (shoals as i32 * 2).min(10) + seamen) as u8;
                 if !head_home(w, b, home) {
                     return false;
@@ -682,7 +683,8 @@ fn sail(w: &World, b: &mut Boat) {
     let (tx, ty) = (nx as f32 + 0.5, ny as f32 + 0.5);
     let (dx, dy) = (tx - b.x, ty - b.y);
     let d = (dx * dx + dy * dy).sqrt();
-    let speed = b.speed() * if lore::knows(w, b.kingdom, Lore::Sailing) { 1.2 } else { 1.0 };
+    let lit = wonders::owns(w, b.kingdom, Wonder::Lighthouse);
+    let speed = b.speed() * if lore::knows(w, b.kingdom, Lore::Sailing) { 1.2 } else { 1.0 } * if lit { 1.25 } else { 1.0 };
     if d <= speed {
         (b.x, b.y) = (tx, ty);
         b.path.pop();

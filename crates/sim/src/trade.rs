@@ -11,6 +11,7 @@ use crate::events::{Event, LogKind};
 use crate::grid::nearest_walkable;
 use crate::laws::Law;
 use crate::lore::{self, Lore};
+use crate::wonders::{self, Wonder};
 use crate::path::{Medium, PathResult};
 use crate::politics;
 use crate::sea;
@@ -250,9 +251,11 @@ fn taxes(w: &mut World) {
     let markets: Vec<u32> = w.living_cities().filter(|c| has_market(w, c.id)).map(|c| c.id).collect();
     for cid in markets {
         let coin = lore::city_knows(w, cid, Lore::Coinage);
+        let bazaar = w.city(cid).is_some_and(|c| wonders::owns(w, c.kingdom, Wonder::Bazaar));
         let c = w.city_mut(cid).unwrap();
         let take = (c.pop as i32 / 12).max(1);
         let take = if coin { take * 3 / 2 + 1 } else { take };
+        let take = if bazaar { take * 3 / 2 } else { take };
         c.gold = (c.gold + take).min(gold_cap(c.pop));
     }
 }
@@ -291,7 +294,8 @@ fn open_new_routes(w: &mut World) {
     let towns: Vec<(u32, u32, i32, i32, u8)> =
         w.living_cities().filter(|c| has_market(w, c.id)).map(|c| (c.id, c.kingdom, c.cx, c.cy, c.tier)).collect();
     for &(cid, kingdom, x, y, tier) in &towns {
-        if routes_of(w, cid).count() >= most_routes(tier) {
+        let bazaar = wonders::owns(w, kingdom, Wonder::Bazaar) as usize;
+        if routes_of(w, cid).count() >= most_routes(tier) + bazaar {
             continue;
         }
         let mut best: Option<(f32, u32, bool)> = None;
@@ -305,8 +309,9 @@ fn open_new_routes(w: &mut World) {
             let d = (((ox - x).pow(2) + (oy - y).pow(2)) as f32).sqrt();
             // maps take traders further
             let maps = if lore::knows(w, kingdom, Lore::Cartography) { 1.3 } else { 1.0 };
+            let beacon = if wonders::owns(w, kingdom, Wonder::Lighthouse) { 1.5 } else { 1.0 };
             let by_land = d <= LAND_REACH * maps && same_land(w, cid, other);
-            let by_sea = !by_land && d <= SEA_REACH * maps && same_sea(w, cid, other);
+            let by_sea = !by_land && d <= SEA_REACH * maps * beacon && same_sea(w, cid, other);
             if !(by_land || by_sea) {
                 continue;
             }

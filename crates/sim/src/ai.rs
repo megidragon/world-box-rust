@@ -6,6 +6,7 @@
 use crate::civ;
 use crate::crafts;
 use crate::lore::{self, Lore};
+use crate::wonders::{self, Wonder};
 use crate::defense;
 use crate::era;
 use crate::events::Event;
@@ -1254,7 +1255,10 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         u.facing_left = t.0 < spot.0;
     }
     if work == Work::Build {
-        let pace = u.mods.work;
+        // workshop tools and masonry speed up the builders too
+        let tools = u.city.and_then(|c| w.city(c)).is_some_and(|c| c.workshop);
+        let masons = u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Masonry));
+        let pace = u.mods.work * if tools { crafts::TOOLS } else { 1.0 } * if masons { 1.2 } else { 1.0 };
         let extra = if pace > 1.0 && w.rng.chance(pace - 1.0) {
             1
         } else if pace < 1.0 && w.rng.chance(1.0 - pace) {
@@ -1365,10 +1369,12 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             let season = season::of(w);
             // a calendar tells when to sow: better harvests, milder winters
             let stars = u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Astronomy));
-            let harvest = 10 + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 } + season::harvest_bonus(season) + stars as i32;
+            let observatory = u.kingdom.is_some_and(|k| wonders::owns(w, k, Wonder::Observatory));
+            let harvest = 10 + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 } + season::harvest_bonus(season) + stars as i32 + 2 * observatory as i32;
             // frozen fields in the cold lands' winter barely move along
             let field = season::fieldwork(season, w.grid.biome[i]);
-            let thaw = w.rng.chance(if stars { (field + 1.0) / 2.0 } else { field });
+            let field = if observatory { 1.0 } else if stars { (field + 1.0) / 2.0 } else { field };
+            let thaw = w.rng.chance(field);
             let g = &mut w.grid;
             match g.flora[i] {
                 Flora::Crop if g.flora_stage[i] >= 3 => {

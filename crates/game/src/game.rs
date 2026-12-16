@@ -59,6 +59,7 @@ pub struct Options {
     pub sound_dialog: bool,
     pub routes: bool,
     pub select_caravan: bool,
+    pub select_wonder: bool,
     /// Sound in test screenshots too.
     pub audio: bool,
     /// Master volume for this session, 0-100.
@@ -101,6 +102,7 @@ impl Default for Options {
             sound_dialog: false,
             routes: false,
             select_caravan: false,
+            select_wonder: false,
             audio: false,
             volume: None,
             season: None,
@@ -168,6 +170,7 @@ impl Options {
                 "--sound" => o.sound_dialog = true,
                 "--routes" => o.routes = true,
                 "--select-caravan" => o.select_caravan = true,
+                "--select-wonder" => o.select_wonder = true,
                 "--audio" => o.audio = true,
                 "--paused" => o.paused = true,
                 "--hour" => o.hour = Some(val("--hour")?.parse::<f32>().map_err(|_| "hora inválida")?),
@@ -485,6 +488,18 @@ impl Game {
                 game.selection = Selection::Boat(id);
                 if game.opts.at.is_none() {
                     game.cam.center_on(x, y);
+                }
+            }
+        }
+        if game.opts.select_wonder {
+            // the town of a standing wonder (or one being built)
+            let w = &game.world;
+            let sites = || w.wonders.iter().filter_map(|s| s.building).filter_map(|b| w.building(b));
+            let pick = sites().find(|b| b.done()).or_else(|| sites().next()).map(|b| (b.city, b.center()));
+            if let Some((city, (x, y))) = pick {
+                game.selection = Selection::City(city);
+                if game.opts.at.is_none() {
+                    game.cam.center_on(x as f32 + 0.5, y as f32 + 0.5);
                 }
             }
         }

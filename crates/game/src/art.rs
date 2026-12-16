@@ -94,6 +94,10 @@ pub struct Art {
     pub market_mask: Option<Spr>,
     pub granary: Spr,
     pub workshop: Spr,
+    /// The great works, in the order of `orbis_sim::wonders::ALL`; the
+    /// sanctuary flies its faith's colour.
+    pub wonders: [Spr; 6],
+    pub sanctuary_mask: Option<Spr>,
     /// Two walking frames of a caravan, with the realm's pennant.
     pub caravan: [Spr; 2],
     pub caravan_mask: Option<Spr>,
@@ -367,6 +371,45 @@ const MARKET_PAL: Pal = &[
     ('u', 0x9a6a3a),
     ('U', 0x6a4426),
 ];
+// ------------------------------------------------------------ wonders (3x3 tiles)
+
+/// A hall of columns under a slate roof, full of scrolls.
+const LIBRARY: Rows = &[
+    "....bbbb....", "..bbbbbbbb..", ".bbbbbbbbbb.", "RRRRRRRRRRRR", "wpwwpwwpwwpw", "wpwwpwwpwwpw", "wpwwpwwpwwpw", "wpwwpddpwwpw", "wpwwpddpwwpw",
+    "ssssssssssss", "SSSSSSSSSSSS",
+];
+const LIBRARY_PAL: Pal =
+    &[('b', 0x4a6a9a), ('R', 0xd8d0b8), ('w', 0xece4cc), ('p', 0xb8b098), ('d', 0x4a3020), ('s', 0xc8c0a8), ('S', 0x9a9280)];
+/// A striped tower with its lamp on top.
+const LIGHTHOUSE: Rows = &[
+    ".....yy.....", ".....YY.....", "....kkkk....", ".....rw.....", ".....wr.....", ".....rw.....", ".....wr.....", ".....rw.....", "....wrrw....",
+    "....rwwr....", "....wrrw....", "...ssssss...", "..SSSSSSSS..",
+];
+const LIGHTHOUSE_PAL: Pal = &[('y', 0xfff0a0), ('Y', 0xffffff), ('k', 0x3a3a48), ('r', 0xc8403a), ('w', 0xf0ece0), ('s', 0x8a8478), ('S', 0x6a645c)];
+/// Stone arches carrying a channel of water.
+const AQUEDUCT: Rows = &["bbbbbbbbbbbb", "ssssssssssss", "sSssSssSssSs", "s..ss..ss..s", "s..ss..ss..s", "s..ss..ss..s", "S..SS..SS..S"];
+const AQUEDUCT_PAL: Pal = &[('b', 0x5ab0e0), ('s', 0xd0c4a8), ('S', 0x9a8c72)];
+/// Domes and awnings over a sea of stalls.
+const BAZAAR: Rows = &["..y......y..", ".rRr....gGg.", "rRRRr..gGGGg", "wwwwwwwwwwww", "wcwcwccwcwcw", "wwddwwwwddww", "oooooooooooo"];
+const BAZAAR_PAL: Pal = &[
+    ('r', 0xd85a3a),
+    ('R', 0xf07a4a),
+    ('g', 0x3a9a7a),
+    ('G', 0x5ac09a),
+    ('y', 0xf0c040),
+    ('w', 0xe8dcc0),
+    ('c', 0xa0703a),
+    ('d', 0x5a3a20),
+    ('o', 0xb08850),
+];
+/// A dome open to the sky through its slit.
+const OBSERVATORY: Rows = &["....dddd....", "..ddDDddd...", ".ddDDkDDdd..", ".dddDkDddd..", "wwwwwwwwwww.", "wwbwwwwwbww.", "wwbwwddwbww.", "sssssssssss."];
+const OBSERVATORY_PAL: Pal = &[('d', 0x8a96a8), ('D', 0xb8c4d4), ('k', 0x202030), ('w', 0xd8d0c0), ('b', 0x4a6a9a), ('s', 0x8a8478)];
+/// A stepped shrine crowned in gold, hung with its faith's colour.
+const SANCTUARY: Rows =
+    &[".....yy.....", "....TTTT....", "...wwwwww...", "..wwwddwww..", ".SSSSSSSSSS.", ".wwwwwwwwww.", "SSSSSSSSSSSS", "wwwwwwwwwwww", "SSSSSSSSSSSS"];
+const SANCTUARY_PAL: Pal = &[('y', 0xf0c040), ('w', 0xe0d8c4), ('d', 0x4a3020), ('S', 0xb0a88c)];
+
 /// A barn with its loft door open on the sacks of grain.
 const GRANARY: Rows = &["...rr...", "..rRRr..", ".rRRRRr.", "rRRRRRRr", ".wwwwww.", ".wGGGGw.", ".wGddGw.", ".wGddGw.", "ssssssss"];
 const GRANARY_PAL: Pal = &[('r', 0x9a4a2a), ('R', 0xb85a32), ('w', 0xc89a5a), ('G', 0xe8c860), ('d', 0x5a3a20), ('s', 0x8a8478)];
@@ -928,6 +971,15 @@ impl Art {
         let market = b.outlined(MARKET, MARKET_PAL);
         let market_mask = b.mask_ex(MARKET, true);
         let granary = b.outlined(GRANARY, GRANARY_PAL);
+        let wonders = [
+            b.outlined(LIBRARY, LIBRARY_PAL),
+            b.outlined(LIGHTHOUSE, LIGHTHOUSE_PAL),
+            b.outlined(AQUEDUCT, AQUEDUCT_PAL),
+            b.outlined(BAZAAR, BAZAAR_PAL),
+            b.outlined(OBSERVATORY, OBSERVATORY_PAL),
+            b.outlined(SANCTUARY, SANCTUARY_PAL),
+        ];
+        let sanctuary_mask = b.mask_ex(SANCTUARY, true);
         let workshop = b.outlined(WORKSHOP, WORKSHOP_PAL);
         let caravan = [b.outlined(CARAVAN[0], CARAVAN_PAL), b.outlined(CARAVAN[1], CARAVAN_PAL)];
         let caravan_mask = b.mask_ex(CARAVAN[0], true);
@@ -1007,6 +1059,8 @@ impl Art {
             market_mask,
             granary,
             workshop,
+            wonders,
+            sanctuary_mask,
             caravan,
             caravan_mask,
             merchant,

@@ -33,6 +33,7 @@ pub mod terrain;
 pub mod trade;
 pub mod traits;
 pub mod unit;
+pub mod wonders;
 pub mod world;
 pub mod worldgen;
 

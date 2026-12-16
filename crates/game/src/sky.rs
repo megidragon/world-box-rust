@@ -358,6 +358,20 @@ impl Sky {
                 BuildingKind::Market => (1.8, 0xffc878, 0.4, 0.0),
                 BuildingKind::Granary => (1.2, 0xffc070, 0.25, 0.0),
                 BuildingKind::Workshop => (2.4, 0xff7a28, 0.6, 0.0),
+                BuildingKind::Wonder => {
+                    if orbis_sim::wonders::of_building(world, b.id) == Some(orbis_sim::wonders::Wonder::Lighthouse) {
+                        // the lamp, and its beam sweeping round
+                        let (lx, ly) = (cx as f32 + 0.5, cy as f32 - 2.0);
+                        let turn = time as f32 * 1.3 + b.id as f32;
+                        for k in 1..=4 {
+                            let r = k as f32 * 1.6;
+                            self.light(cam, lx + turn.cos() * r, ly + turn.sin() * r * 0.5, 1.2 + k as f32 * 0.3, 0xfff0b0, 0.3 * d);
+                        }
+                        (3.0, 0xfff0b0, 0.8, -2.0)
+                    } else {
+                        (2.6, 0xffd890, 0.45, 0.0)
+                    }
+                }
             };
             // not every window is lit
             if b.kind == BuildingKind::House && hash2(b.x, b.y, 0x11) % 5 == 0 {

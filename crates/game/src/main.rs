@@ -63,6 +63,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --select-ruler        selecciona al soberano del reino más poblado
   --select-boat         selecciona un barco (una nave, si hay alguna)
   --select-caravan      selecciona una caravana o un barco mercante
+  --select-wonder       selecciona la ciudad de una maravilla
   --routes              muestra las rutas comerciales
   --screenshot RUTA     guarda una captura y sale (tras --frames N)";
 

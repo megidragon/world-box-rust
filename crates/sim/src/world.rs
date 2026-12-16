@@ -17,6 +17,7 @@ use crate::health::{self, Disease};
 use crate::history::{self, YearStats};
 use crate::laws::Laws;
 use crate::lore;
+use crate::wonders;
 use crate::names;
 use crate::path::Pathfinder;
 use crate::politics::Alliance;
@@ -96,6 +97,8 @@ pub struct World {
     pub caravans: Vec<Option<Caravan>>,
     /// Where people died by violence, sickness or hunger lately: (x, y, year).
     pub graves: VecDeque<(i16, i16, u32)>,
+    /// The world's great works, one of each.
+    pub wonders: Vec<wonders::Site>,
 }
 
 impl World {
@@ -143,6 +146,7 @@ impl World {
             routes: Vec::new(),
             caravans: Vec::new(),
             graves: VecDeque::new(),
+            wonders: vec![wonders::Site::default(); wonders::COUNT],
         }
     }
 
@@ -189,6 +193,7 @@ impl World {
         genetics::update(self);
         society::update(self);
         lore::update(self);
+        wonders::update(self);
         religion::update(self);
         health::update(self);
         era::update(self);

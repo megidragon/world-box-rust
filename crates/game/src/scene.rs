@@ -210,7 +210,38 @@ fn draw_flame(ctx: &SceneCtx, x: i32, y: i32, s: f32, big: bool) {
     }
 }
 
+/// A great work: its picture, faint until the masons are done.
+fn draw_wonder(ctx: &SceneCtx, b: &Building, s: f32) {
+    let art = ctx.art;
+    let w = ctx.world;
+    let Some(wd) = orbis_sim::wonders::of_building(w, b.id) else { return };
+    let spr = art.wonders[wd as usize];
+    let (sw, sh) = art.size(spr);
+    let (fx, fy) = ctx.cam.world_to_screen(b.x as f32, (b.y + b.h) as f32);
+    let sx = fx + ((b.w as f32 * 4.0 - sw) / 2.0).floor() * s;
+    let sy = fy - (sh - 1.0) * s;
+    let ghost = if b.done() { WHITE } else { Color::new(1.0, 1.0, 1.0, 0.4) };
+    art.draw(spr, sx, sy, s, false, ghost);
+    if wd == orbis_sim::wonders::Wonder::Sanctuary {
+        if let Some(m) = art.sanctuary_mask {
+            let faith = w.city(b.city).and_then(|c| c.religion).and_then(|r| w.religions.get(r as usize));
+            let mut c = faith.map_or_else(|| team_color(w, w.city(b.city).map(|c| c.kingdom)), |r| col(r.color));
+            c.a = ghost.a;
+            art.draw(m, sx, sy, s, false, c);
+        }
+    }
+    if !b.done() {
+        let p = b.progress as f32 / b.needed.max(1) as f32;
+        draw_rectangle(sx, fy + s, sw * s, 2.0 * s, col(ui::SHADOW));
+        draw_rectangle(sx, fy + s, sw * s * p, 2.0 * s, col(ui::ACCENT));
+    }
+}
+
 fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
+    if b.kind == BuildingKind::Wonder {
+        draw_wonder(ctx, b, s);
+        return;
+    }
     let art = ctx.art;
     let w = ctx.world;
     let city = w.city(b.city);
@@ -237,7 +268,8 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         | BuildingKind::Temple
         | BuildingKind::Market
         | BuildingKind::Granary
-        | BuildingKind::Workshop => (art.scaffold, None),
+        | BuildingKind::Workshop
+        | BuildingKind::Wonder => (art.scaffold, None),
     };
     let (sw, sh) = art.size(spr);
     let (fx, fy) = ctx.cam.world_to_screen(b.x as f32, (b.y + b.h) as f32);
