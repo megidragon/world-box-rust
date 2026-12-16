@@ -80,6 +80,8 @@ pub struct Options {
     pub load: Option<usize>,
     /// Frame cap for this session (0 = none).
     pub fps: Option<u32>,
+    /// A left click at this screen point on the third frame (for tests).
+    pub click: Option<(f32, f32)>,
 }
 
 impl Default for Options {
@@ -120,6 +122,7 @@ impl Default for Options {
             quicksave: false,
             load: None,
             fps: None,
+            click: None,
         }
     }
 }
@@ -182,6 +185,11 @@ impl Options {
                 "--audio" => o.audio = true,
                 "--paused" => o.paused = true,
                 "--fps" => o.fps = Some(val("--fps")?.parse().map_err(|_| "fotogramas inválidos")?),
+                "--click" => {
+                    let v = val("--click")?;
+                    let (x, y) = v.split_once(',').ok_or("--click necesita X,Y")?;
+                    o.click = Some((x.parse().map_err(|_| "X inválida")?, y.parse().map_err(|_| "Y inválida")?));
+                }
                 "--hour" => o.hour = Some(val("--hour")?.parse::<f32>().map_err(|_| "hora inválida")?),
                 "--season" => {
                     use orbis_sim::season::Season;
@@ -560,6 +568,21 @@ impl Game {
         }
     }
 
+    /// Closes every dialog (not the realm list or the borders).
+    pub fn close_dialogs(&mut self) {
+        if self.show_sound {
+            self.audio.save();
+        }
+        self.show_help = false;
+        self.show_new_world = false;
+        self.show_saves = false;
+        self.show_laws = false;
+        self.show_lineages = false;
+        self.show_stats = false;
+        self.show_achievements = false;
+        self.show_sound = false;
+    }
+
     pub fn open_saves(&mut self) {
         self.slots = (0..saves::SLOTS).map(saves::read_meta).collect();
         self.show_saves = true;
@@ -904,29 +927,41 @@ impl Game {
             self.show_kingdoms = !self.show_kingdoms;
         }
         if is_key_pressed(KeyCode::H) || is_key_pressed(KeyCode::F1) {
-            self.show_help = !self.show_help;
+            let was = self.show_help;
+            self.close_dialogs();
+            self.show_help = !was;
         }
         if is_key_pressed(KeyCode::L) {
-            self.show_laws = !self.show_laws;
+            let was = self.show_laws;
+            self.close_dialogs();
+            self.show_laws = !was;
         }
         if is_key_pressed(KeyCode::P) {
-            if self.show_saves {
-                self.show_saves = false;
-            } else {
+            let was = self.show_saves;
+            self.close_dialogs();
+            if !was {
                 self.open_saves();
             }
         }
         if is_key_pressed(KeyCode::G) {
-            self.toggle_lineages();
+            let was = self.show_lineages;
+            self.close_dialogs();
+            if !was {
+                self.toggle_lineages();
+            }
         }
         if is_key_pressed(KeyCode::T) {
-            self.show_stats = !self.show_stats;
+            let was = self.show_stats;
+            self.close_dialogs();
+            self.show_stats = !was;
         }
         if is_key_pressed(KeyCode::M) {
             self.show_minimap = !self.show_minimap;
         }
         if is_key_pressed(KeyCode::O) {
-            self.show_achievements = !self.show_achievements;
+            let was = self.show_achievements;
+            self.close_dialogs();
+            self.show_achievements = !was;
         }
         if is_key_pressed(KeyCode::C) {
             self.show_routes = !self.show_routes;
@@ -946,7 +981,9 @@ impl Game {
             }
         }
         if is_key_pressed(KeyCode::N) {
-            self.show_new_world = !self.show_new_world;
+            let was = self.show_new_world;
+            self.close_dialogs();
+            self.show_new_world = !was;
         }
         if is_key_pressed(KeyCode::F) {
             self.follow = matches!(self.selection, Selection::Unit(_) | Selection::Boat(_) | Selection::Caravan(_)) && !self.follow;
@@ -964,14 +1001,7 @@ impl Game {
                 || self.show_achievements
                 || self.show_sound
             {
-                self.show_achievements = false;
-                self.show_sound = false;
-                self.show_help = false;
-                self.show_new_world = false;
-                self.show_laws = false;
-                self.show_saves = false;
-                self.show_lineages = false;
-                self.show_stats = false;
+                self.close_dialogs();
             } else if self.tool.is_some() {
                 self.tool = None;
             } else {

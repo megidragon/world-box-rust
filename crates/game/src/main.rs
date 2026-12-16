@@ -51,6 +51,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --hour H              hora del día al empezar (0-24; 22 es de noche)
   --paused              empieza en pausa
   --fps N               fotogramas por segundo como máximo en esta sesión (0 = sin límite)
+  --click X,Y           simula un clic en ese punto de la pantalla en el tercer fotograma (pruebas)
   --era NOMBRE          empieza en una era (calma, bonanza, sequia, tormentas, escarcha, ignea, discordia)
   --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent, undead, embers, ogre)
   --load N              carga la partida de la ranura N

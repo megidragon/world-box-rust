@@ -43,6 +43,12 @@ impl Ctx {
         r.contains(self.mouse)
     }
 
+    /// A click outside `r` that no button took: it closes a dialog. The
+    /// click that opens a dialog from the top bar is not one of these.
+    fn outside(&self, r: Rect) -> bool {
+        self.pressed && !self.hit(r) && !self.clicked.get()
+    }
+
     fn claim(&mut self, r: Rect) {
         if self.hit(r) {
             self.over = true;
@@ -350,8 +356,11 @@ impl Game {
     pub fn draw_ui(&mut self) {
         let s = self.ui_scale;
         let live = self.interactive();
-        let (mx, my) = if live { mouse_position() } else { (-1000.0, -1000.0) };
-        let pressed = live && is_mouse_button_pressed(MouseButton::Left);
+        let (mut mx, mut my) = if live { mouse_position() } else { (-1000.0, -1000.0) };
+        let mut pressed = live && is_mouse_button_pressed(MouseButton::Left);
+        if let Some((x, y)) = self.opts.click.filter(|_| self.frames == 3) {
+            (mx, my, pressed) = (x, y, true);
+        }
         let mut cx = Ctx { s, mouse: vec2(mx, my), pressed, over: false, clicked: std::cell::Cell::new(false) };
         self.city_labels(&cx);
         self.toasts_ui(&mut cx);
@@ -515,23 +524,38 @@ impl Game {
         if x + text::width(art, &perf, s) <= limit {
             text::draw(art, &perf, limit - text::width(art, &perf, s), ty, s, col_a(ui::DIM, 0.6));
         }
-        match clicked {
-            Some(0) => self.show_help = !self.show_help,
-            Some(1) => self.show_new_world = !self.show_new_world,
-            Some(2) => {
-                if self.show_saves {
-                    self.show_saves = false;
-                } else {
-                    self.open_saves();
+        // one dialog at a time: opening one from the bar closes the rest
+        let open = [
+            self.show_help,
+            self.show_new_world,
+            self.show_saves,
+            self.show_laws,
+            false,
+            false,
+            self.show_lineages,
+            self.show_stats,
+            self.show_achievements,
+            self.show_sound,
+        ];
+        if let Some(i) = clicked.filter(|&i| i != 4 && i != 5) {
+            let was_open = open[i];
+            self.close_dialogs();
+            if !was_open {
+                match i {
+                    0 => self.show_help = true,
+                    1 => self.show_new_world = true,
+                    2 => self.open_saves(),
+                    3 => self.show_laws = true,
+                    6 => self.toggle_lineages(),
+                    7 => self.show_stats = true,
+                    8 => self.show_achievements = true,
+                    _ => self.show_sound = true,
                 }
             }
-            Some(3) => self.show_laws = !self.show_laws,
+        }
+        match clicked {
             Some(4) => self.show_territory = !self.show_territory,
             Some(5) => self.show_kingdoms = !self.show_kingdoms,
-            Some(6) => self.toggle_lineages(),
-            Some(7) => self.show_stats = !self.show_stats,
-            Some(8) => self.show_achievements = !self.show_achievements,
-            Some(9) => self.show_sound = !self.show_sound,
             _ => {}
         }
     }
@@ -1295,7 +1319,7 @@ impl Game {
         if reset {
             self.world.laws = Laws::default();
         }
-        if close || (cx.pressed && !cx.hit(r)) {
+        if close || (cx.outside(r)) {
             self.show_laws = false;
         }
     }
@@ -1427,7 +1451,7 @@ impl Game {
                 self.show_lineages = false;
             }
         }
-        if close || (cx.pressed && !cx.hit(r)) {
+        if close || (cx.outside(r)) {
             self.show_lineages = false;
         }
     }
@@ -1513,7 +1537,7 @@ impl Game {
         if let Some(i) = tab_click {
             self.stats_tab = i;
         }
-        if close || (cx.pressed && !cx.hit(r)) {
+        if close || (cx.outside(r)) {
             self.show_stats = false;
         }
     }
@@ -1585,7 +1609,7 @@ impl Game {
             text::draw(art, line, r.x + 8.0 * s, fy + 2.0 * s + k as f32 * 9.0 * s, s, col(ui::TEXT));
         }
         let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + dh - 16.0 * s, 12.0 * s, false);
-        if close || (cx.pressed && !cx.hit(r)) {
+        if close || (cx.outside(r)) {
             self.show_achievements = false;
         }
     }
@@ -1693,7 +1717,7 @@ impl Game {
         text::draw(art, &status, r.x + 8.0 * s, fy + 2.0 * s, s, col(ui::DIM));
         text::draw(art, "Todo el sonido se sintetiza en el momento.", r.x + 8.0 * s, fy + 11.0 * s, s, col_a(ui::DIM, 0.7));
         let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + h - 16.0 * s, 12.0 * s, false);
-        if close || (cx.pressed && !cx.hit(r) && self.sound_drag.is_none()) {
+        if close || (cx.outside(r) && self.sound_drag.is_none()) {
             self.show_sound = false;
             self.audio.save();
         }
@@ -1771,7 +1795,7 @@ impl Game {
         if let Some(slot) = load_from {
             self.load_slot(slot);
         }
-        if close || (cx.pressed && !cx.hit(r)) {
+        if close || (cx.outside(r)) {
             self.show_saves = false;
         }
     }
@@ -1817,7 +1841,7 @@ impl Game {
             text::draw(art, a, r.x + 8.0 * s, y, s, col(ui::TEXT));
             text::draw(art, b, r.x + 16.0 * s + kw, y, s, col(ui::DIM));
         }
-        if cx.pressed && !cx.hit(r) {
+        if cx.outside(r) {
             self.show_help = false;
         }
     }
@@ -1876,7 +1900,7 @@ impl Game {
         if no {
             self.new_civs = false;
         }
-        if cancel || (cx.pressed && !cx.hit(r)) {
+        if cancel || (cx.outside(r)) {
             self.show_new_world = false;
         }
         if create {

@@ -406,6 +406,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--select-wonder` | Selecciona la ciudad de una maravilla |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`, `embers`, `ogre`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
+| `--click X,Y` | Simula un clic en ese punto de la pantalla en el tercer fotograma (pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
 | `--audio` | Con `--screenshot`, carga y reproduce el sonido e imprime su estado |
 
