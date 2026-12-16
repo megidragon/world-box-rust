@@ -1250,8 +1250,14 @@ pub fn navigate(w: &mut World, u: &mut Unit, gx: i32, gy: i32, max_nodes: u32) -
         return Nav::Unreachable;
     }
     let far = (start.0 - gx).abs().max((start.1 - gy).abs());
+    // short trips go straight, unless the straight line climbs a mountain:
+    // then the route is planned, so it goes round if it can
     if far <= 14 && line_path(&w.grid, start, (gx, gy), &mut u.path) {
-        return Nav::Ok;
+        let climbs = u.path.iter().any(|&(x, y)| w.grid.terrain(x as i32, y as i32) == Terrain::Mountain);
+        if !climbs || matches!(u.species, species::GOAT | species::GOLEM) {
+            return Nav::Ok;
+        }
+        u.path.clear();
     }
     if w.path_budget < 150 {
         return Nav::Busy;
@@ -1323,18 +1329,8 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
     let (dx, dy) = (tx - u.x, ty - u.y);
     let d = (dx * dx + dy * dy).sqrt();
     let (cx, cy) = u.tile();
-    let mul = match (u.species, w.grid.terrain(cx.clamp(0, w.grid.w - 1), cy.clamp(0, w.grid.h - 1))) {
-        _ if flier => 1.0,
-        // goats are at home on the crags, camels on the sand
-        (species::GOAT, Terrain::Hills) => 1.0,
-        (species::GOAT, Terrain::Mountain) => 0.85,
-        (species::CAMEL, Terrain::Sand) => 1.0,
-        (_, Terrain::Hills) => 0.75,
-        (_, Terrain::Mountain) => 0.5,
-        (_, Terrain::Sand) => 0.9,
-        (_, t) if t.is_water() => if swimmer { 1.0 } else { 0.5 },
-        _ => 1.0,
-    };
+    let terrain = w.grid.terrain(cx.clamp(0, w.grid.w - 1), cy.clamp(0, w.grid.h - 1));
+    let mul = if flier { 1.0 } else { terrain_pace(u.species, terrain, swimmer) };
     let sick = if u.illness > 0 { 0.7 } else { 1.0 };
     let speed = def.speed * u.mods.speed * mul * sick * if u.is_adult() { 1.0 } else { 0.8 };
     if d <= speed {
@@ -1349,6 +1345,30 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
         u.facing_left = dx < 0.0;
     }
     u.moving = true;
+}
+
+/// How fast a creature goes over a kind of ground, against open land.
+/// Mountains are hard going for nearly everyone; goats and golems are at
+/// home on the crags, the stone-born almost so, camels on the sand.
+pub fn terrain_pace(sp: SpeciesId, t: Terrain, swimmer: bool) -> f32 {
+    match (sp, t) {
+        (species::GOAT | species::GOLEM, Terrain::Hills) => 1.0,
+        (species::GOAT | species::GOLEM, Terrain::Mountain) => 0.85,
+        (species::STONEBORN | species::OGRE, Terrain::Hills) => 0.9,
+        (species::STONEBORN | species::OGRE, Terrain::Mountain) => 0.6,
+        (species::CAMEL, Terrain::Sand) => 1.0,
+        (_, Terrain::Hills) => 0.7,
+        (_, Terrain::Mountain) => 0.35,
+        (_, Terrain::Sand) => 0.85,
+        (_, t) if t.is_water() => {
+            if swimmer {
+                1.0
+            } else {
+                0.5
+            }
+        }
+        _ => 1.0,
+    }
 }
 
 // ------------------------------------------------------------ execution
@@ -1882,6 +1902,32 @@ mod hunting_tests {
     fn small_hunters_catch_rabbits() {
         assert!(hunt(species::FOX) > 0, "the fox starves among rabbits");
         assert!(hunt(species::EAGLE) > 0, "the eagle starves among rabbits");
+    }
+
+    #[test]
+    fn walkers_go_round_mountains_and_climbers_keep_their_pace() {
+        use crate::terrain::H_MOUNTAIN;
+        let mut w = meadow();
+        // a ridge with a pass to the south
+        for y in 0..11 {
+            for x in 10..13 {
+                let i = w.grid.idx(x, y);
+                w.grid.height[i] = H_MOUNTAIN + 5;
+            }
+        }
+        w.grid.compute_regions();
+        let id = w.spawn_unit(species::HUMAN, 5, 8, 25.0).unwrap();
+        let mut u = w.units.take(id.idx as usize).unwrap();
+        assert_eq!(navigate(&mut w, &mut u, 16, 8, 5000), Nav::Ok);
+        assert!(
+            u.path.iter().all(|&(x, y)| w.grid.terrain(x as i32, y as i32) != Terrain::Mountain),
+            "the walker takes the pass instead of climbing"
+        );
+        w.units.put_back(id.idx as usize, u);
+        assert!(terrain_pace(species::HUMAN, Terrain::Mountain, false) < 0.4);
+        assert!(terrain_pace(species::GOAT, Terrain::Mountain, false) > 0.8);
+        assert!(terrain_pace(species::STONEBORN, Terrain::Mountain, false) > terrain_pace(species::HUMAN, Terrain::Mountain, false));
+        assert!(terrain_pace(species::HUMAN, Terrain::Hills, false) < terrain_pace(species::HUMAN, Terrain::Land, false));
     }
 
     #[test]

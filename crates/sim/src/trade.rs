@@ -16,6 +16,7 @@ use crate::path::{Medium, PathResult};
 use crate::politics;
 use crate::sea;
 use crate::species::{self, Kind};
+use crate::terrain::Terrain;
 use crate::unit::{Job, Resource};
 use crate::world::{TICKS_PER_YEAR, World};
 
@@ -523,7 +524,19 @@ fn travel(w: &World, c: &mut Caravan) {
     let (tx, ty) = (nx as f32 + 0.5, ny as f32 + 0.5);
     let (dx, dy) = (tx - c.x, ty - c.y);
     let d = (dx * dx + dy * dy).sqrt();
-    let speed = c.speed();
+    // carts crawl up hills and mountains and bog down in sand
+    let ground = if c.sea {
+        1.0
+    } else {
+        let (x, y) = c.tile();
+        match w.grid.in_bounds(x, y).then(|| w.grid.terrain(x, y)) {
+            Some(Terrain::Hills) => 0.6,
+            Some(Terrain::Mountain) => 0.3,
+            Some(Terrain::Sand) => 0.8,
+            _ => 1.0,
+        }
+    };
+    let speed = c.speed() * ground;
     if d <= speed {
         (c.x, c.y) = (tx, ty);
         c.path.pop();

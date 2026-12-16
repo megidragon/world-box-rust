@@ -13,6 +13,16 @@ fuente e interfaz son propios.
 - **Mundos procedurales**: continentes, pangea o archipiélago, en tres tamaños, con
   relieve, costas, colinas, montañas nevadas y cuatro biomas (templado, árido,
   frío y frondoso).
+- **El terreno pesa**:
+  - *Barreras*: el agua y las cumbres nevadas no se pueden pisar.
+  - *Ritmo*: por las montañas se avanza a un tercio del paso, por las colinas
+    al 70 % y por la arena al 85 %.
+  - *Escaladores*: las cabras y los gólems van por los riscos casi como por
+    el llano, los pétreos y los ogros algo mejor que el resto, y los
+    dromedarios no se hunden en la arena.
+  - *Rutas*: incluso en trayectos cortos se planifica la ruta para rodear una
+    montaña si hay paso.
+  - *Caravanas*: las carretas se arrastran por colinas, montañas y arena.
 - **Ecología viva**: la hierba crece y se espesa, los bosques se extienden y
   envejecen, los arbustos dan bayas. El fuego se propaga según la vegetación y el
   clima (los bosques arden, las praderas húmedas lo frenan). La lava fluye ladera

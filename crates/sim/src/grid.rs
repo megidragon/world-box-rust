@@ -125,8 +125,8 @@ impl Grid {
     pub fn move_cost_i(&self, i: usize) -> u32 {
         let base = match self.terrain_i(i) {
             Terrain::Sand => 11,
-            Terrain::Hills => 15,
-            Terrain::Mountain => 28,
+            Terrain::Hills => 16,
+            Terrain::Mountain => 40,
             _ => 10,
         };
         let veg = if self.flora[i] == Flora::Tree { 3 } else { 0 };
