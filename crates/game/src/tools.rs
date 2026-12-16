@@ -1,5 +1,6 @@
 //! The god-power catalogue shown in the toolbar.
 
+use orbis_sim::disasters::Disaster;
 use orbis_sim::powers::Power;
 use orbis_sim::species::{self, SpeciesId};
 use orbis_sim::terrain::Terrain;
@@ -13,6 +14,10 @@ pub enum Action {
     Peace,
     Ally,
     Plot,
+    /// Picks creatures up and drops them elsewhere.
+    Hand,
+    /// Opens the trait editor on a creature.
+    Traits,
 }
 
 #[derive(Clone, Copy)]
@@ -42,6 +47,8 @@ impl Tool {
             Action::Power(Power::Lightning | Power::Rain) => 0.3,
             Action::Power(Power::Bless | Power::Curse | Power::Mutate | Power::Heal) => 0.25,
             Action::Power(Power::Plague) => 0.6,
+            // dragged along, it lays a trail of barrels
+            Action::Power(Power::Powder) => 0.03,
             _ => 0.0,
         }
     }
@@ -58,6 +65,7 @@ fn tool(name: &'static str, desc: &'static str, action: Action, icon: Icon) -> T
 
 pub fn catalog(art: &Art) -> Vec<Category> {
     let i = &art.icons;
+    let unleash = |d: Disaster, name, desc, icon| tool(name, desc, Action::Power(Power::Unleash(d)), Icon::Sprite(icon));
     let paint = |t: Terrain, name, desc| tool(name, desc, Action::Power(Power::Paint(t)), Icon::Terrain(t));
     vec![
         Category {
@@ -129,6 +137,19 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Icon::Sprite(i.plague),
                 ),
                 tool("Sanación", "Cura y sana a las criaturas tocadas, que quedan inmunes a su mal.", Action::Power(Power::Heal), Icon::Sprite(i.heal)),
+                tool(
+                    "Clonar",
+                    "Crea un doble de cada criatura tocada, con sus mismos genes, rasgos, edad y hogar. Las coronas no se copian.",
+                    Action::Power(Power::Clone),
+                    Icon::Sprite(i.clone),
+                ),
+                tool(
+                    "Mano",
+                    "Mantén pulsado para levantar a las criaturas bajo el pincel y suéltalas donde quieras. Ojo con el mar.",
+                    Action::Hand,
+                    Icon::Sprite(i.hand),
+                ),
+                tool("Rasgos", "Haz clic en una criatura para darle o quitarle rasgos. Los hereditarios pasan a sus crías.", Action::Traits, Icon::Sprite(i.traits)),
             ],
         },
         Category {
@@ -138,6 +159,18 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                 tool("Rayo", "Un relámpago que fulmina y provoca incendios.", Action::Power(Power::Lightning), Icon::Sprite(i.lightning)),
                 tool("Meteorito", "Abre un cráter y arrasa todo a su alrededor.", Action::Power(Power::Meteor), Icon::Sprite(i.meteor)),
                 tool("Terremoto", "Sacude la tierra, deforma el relieve y daña edificios.", Action::Power(Power::Earthquake), Icon::Sprite(i.quake)),
+                unleash(Disaster::Storm, "Tormenta", "Rayos durante un rato sobre una zona amplia, con algo de lluvia.", i.storm),
+                unleash(Disaster::Tornado, "Tornado", "Un torbellino que vaga a su antojo: lanza criaturas por los aires, arranca árboles y rompe casas.", i.tornado),
+                unleash(Disaster::Locusts, "Langostas", "Una plaga que devora hierba, bayas y cosechas, atraída por los campos.", i.locust),
+                unleash(Disaster::Eruption, "Volcán", "La tierra se abre y escupe lava. En el mar, levanta una isla.", i.volcano),
+                unleash(Disaster::Meteors, "Lluvia de meteoritos", "Varios meteoritos caen repartidos por una zona amplia.", i.meteors),
+                tool(
+                    "Pólvora",
+                    "Barriles que esperan una chispa. Arrastra para dejar un reguero: si uno arde o estalla, los demás van detrás.",
+                    Action::Power(Power::Powder),
+                    Icon::Sprite(i.powder),
+                ),
+                tool("Cataclismo", "Una explosión que arrasa una región entera y abre un mar en su lugar.", Action::Power(Power::Cataclysm), Icon::Sprite(i.cataclysm)),
             ],
         },
         Category {

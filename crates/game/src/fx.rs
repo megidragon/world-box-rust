@@ -183,10 +183,20 @@ impl Fx {
                     }
                     return;
                 }
-                self.flash = self.flash.max(0.7);
-                self.shake = self.shake.max(1.0);
+                // small ones pop, great ones blind and shake
+                let might = (radius / 5.0).clamp(0.5, 3.0);
+                self.flash = self.flash.max((0.7 * might).min(1.6));
+                self.shake = self.shake.max(might);
                 self.rings.push(Ring { x, y, radius: radius + 2.0, life: 0.6 });
-                for _ in 0..70 {
+                if radius > 10.0 {
+                    // the shock wave runs on far beyond the crater
+                    self.rings.push(Ring { x, y, radius: radius * 2.2, life: 0.6 });
+                    for _ in 0..500 {
+                        let c = *self.rng.pick(&[0xff8a30, 0xffd050, 0xfff0a0, 0x504848, 0x3a3230]);
+                        self.spawn(x, y, 1.0, radius * 1.6, 12.0, 2.4, 4.0, c, 5.0);
+                    }
+                }
+                for _ in 0..(70.0 * might.min(1.5)) as usize {
                     let c = *self.rng.pick(&[0x5a4a44, 0x8a7060, 0xff8a30, 0xffd050, 0x3a3230]);
                     self.spawn(x, y, 0.3, radius * 2.2, 6.0, 1.3, 2.0, c, 9.0);
                 }
@@ -230,6 +240,15 @@ impl Fx {
                     self.spawn(x, y, 0.4, 0.8, 2.2, 0.9, 1.0, color, 0.5);
                 }
                 self.spawn(x, y, 1.2, 0.1, 1.0, 1.2, 1.0, 0xffffff, 0.0);
+            }
+            Event::Whirl { x, y } => {
+                // dust and leaves caught in the spin
+                for _ in 0..16 {
+                    let a = self.rng.f32() * std::f32::consts::TAU;
+                    let c = *self.rng.pick(&[0x9a8466, 0xc8b08a, 0x6aaa4a, 0x7a6a54]);
+                    let z = self.rng.f32() * 3.0;
+                    self.spawn(x + a.cos() * (0.6 + z * 0.4), y + a.sin() * 0.6, z, 2.6, 2.4, 0.8, 1.0, c, 0.0);
+                }
             }
             Event::Swarm { x, y } => {
                 // a buzzing cloud: dark specks darting about for a moment

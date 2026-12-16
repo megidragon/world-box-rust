@@ -80,7 +80,7 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
     law(Law::ForestSpread, "Naturaleza", "Bosques que avanzan", "Los árboles siembran brotes a su alrededor.", true),
     law(Law::FireSpread, "Naturaleza", "Propagación del fuego", "El fuego salta a la vegetación y a los edificios cercanos.", true),
     law(Law::Disasters, "Desastres", "Desastres naturales", "El mundo sufre catástrofes por sí solo de vez en cuando.", true),
-    law(Law::Storms, "Desastres", "Tormentas eléctricas", "Rayos que caen sobre una región durante un rato.", true),
+    law(Law::Storms, "Desastres", "Tormentas y tornados", "Rayos que caen sobre una región un rato, y torbellinos que vagan por los llanos.", true),
     law(Law::Meteors, "Desastres", "Lluvias de meteoritos", "Rocas del cielo que abren cráteres.", true),
     law(Law::Quakes, "Desastres", "Terremotos", "Sacudidas que deforman el relieve y dañan edificios.", true),
     law(Law::Wildfires, "Desastres", "Incendios forestales", "Bosques que arden solos, sobre todo en épocas secas.", true),

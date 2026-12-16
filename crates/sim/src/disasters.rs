@@ -9,7 +9,8 @@ use crate::events::{Event, LogKind};
 use crate::laws::Law;
 use crate::powers::{self, Power};
 use crate::species;
-use crate::terrain::{Flora, Terrain};
+use crate::rng::hash2;
+use crate::terrain::{Flora, Surface, Terrain};
 use crate::unit::FLAG_AWAKE;
 use crate::world::{DAYS_PER_YEAR, World};
 
@@ -29,10 +30,14 @@ pub enum Disaster {
     Embers,
     /// An ogre comes down from the hills.
     Ogre,
+    /// A whirlwind that wanders about, flinging creatures and felling trees.
+    Tornado,
+    /// Not a disaster yet: a barrel of black powder left by the gods.
+    Powder,
 }
 
-/// In the order of `EraDef::weights`.
-pub const ALL: [Disaster; 11] = [
+/// Those that strike on their own, in the order of `EraDef::weights`.
+pub const ALL: [Disaster; 12] = [
     Disaster::Storm,
     Disaster::Meteors,
     Disaster::Quake,
@@ -44,12 +49,13 @@ pub const ALL: [Disaster; 11] = [
     Disaster::Undead,
     Disaster::Embers,
     Disaster::Ogre,
+    Disaster::Tornado,
 ];
 
 impl Disaster {
     pub fn law(self) -> Law {
         match self {
-            Disaster::Storm => Law::Storms,
+            Disaster::Storm | Disaster::Tornado | Disaster::Powder => Law::Storms,
             Disaster::Meteors => Law::Meteors,
             Disaster::Quake => Law::Quakes,
             Disaster::Wildfire => Law::Wildfires,
@@ -72,6 +78,8 @@ impl Disaster {
             Disaster::Undead => "Los muertos se alzan",
             Disaster::Embers => "Aves de brasa surcan el cielo",
             Disaster::Ogre => "Un ogro baja de las colinas",
+            Disaster::Tornado => "Un tornado toca tierra",
+            Disaster::Powder => "Pólvora",
         }
     }
 }
@@ -87,6 +95,12 @@ pub struct Ongoing {
     pub next: u64,
     pub every: u32,
 }
+
+/// Pulses a tornado lives, and steps between them.
+const WHIRL_LIFE: u32 = 100;
+const WHIRL_EVERY: u32 = 4;
+/// Barrels of powder the world can hold.
+const MAX_BARRELS: usize = 400;
 
 /// How often the world considers a new disaster, and the base odds.
 const CHECK_EVERY: u64 = 120;
@@ -134,18 +148,15 @@ pub fn update_day(w: &mut World) {
 /// Unleashes a disaster somewhere suitable. Returns false when the world
 /// offers no place for it (no forests, no mountains...).
 pub fn start(w: &mut World, kind: Disaster) -> bool {
-    let tick = w.tick;
     match kind {
         Disaster::Storm => {
             let Some((x, y)) = target(w, |_, _| true) else { return false };
-            let left = w.rng.range(4, 9) as u32;
-            w.ongoing.push(Ongoing { kind, x, y, radius: 10, left, next: tick, every: 12 });
+            begin(w, kind, x, y);
             announce(w, kind, x, y);
         }
         Disaster::Meteors => {
             let Some((x, y)) = target(w, |_, _| true) else { return false };
-            let left = w.rng.range(1, 4) as u32;
-            w.ongoing.push(Ongoing { kind, x, y, radius: 14, left, next: tick, every: 30 });
+            begin(w, kind, x, y);
             announce(w, kind, x, y);
         }
         Disaster::Quake => {
@@ -168,8 +179,7 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
             // swarms come down where the fields are
             let fields = |w: &World, i: usize| w.grid.flora[i] == Flora::Crop || (w.grid.flora[i] == Flora::Grass && w.grid.flora_stage[i] >= 2);
             let Some((x, y)) = target(w, fields) else { return false };
-            let left = w.rng.range(20, 34) as u32;
-            w.ongoing.push(Ongoing { kind, x, y, radius: 3, left, next: tick, every: 10 });
+            begin(w, kind, x, y);
             announce(w, kind, x, y);
         }
         Disaster::Golem => {
@@ -242,12 +252,125 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
                 }
             };
             let Some((x, y)) = target(w, vent) else { return false };
-            let left = w.rng.range(5, 10) as u32;
-            w.ongoing.push(Ongoing { kind, x, y, radius: 2, left, next: tick, every: 14 });
+            begin(w, kind, x, y);
             announce(w, kind, x, y);
         }
+        Disaster::Tornado => {
+            // born over open country, not against a mountainside
+            let plain = |w: &World, i: usize| w.grid.terrain_i(i) == Terrain::Land && w.grid.walkable_i(i);
+            let Some((x, y)) = target(w, plain) else { return false };
+            begin(w, kind, x, y);
+            announce(w, kind, x, y);
+        }
+        Disaster::Powder => return false,
     }
     true
+}
+
+/// Sets going, at (x, y), a disaster that unfolds over time.
+fn begin(w: &mut World, kind: Disaster, x: i32, y: i32) {
+    let (radius, left, every) = match kind {
+        Disaster::Storm => (10, w.rng.range(4, 9) as u32, 12),
+        Disaster::Meteors => (14, w.rng.range(1, 4) as u32, 30),
+        Disaster::Locusts => (3, w.rng.range(20, 34) as u32, 10),
+        Disaster::Eruption => (2, w.rng.range(5, 10) as u32, 14),
+        Disaster::Tornado => (2, WHIRL_LIFE, WHIRL_EVERY),
+        Disaster::Powder => (3, UNLIT, 5),
+        _ => return,
+    };
+    w.ongoing.push(Ongoing { kind, x, y, radius, left, next: w.tick, every });
+}
+
+/// The gods call a disaster down on (x, y).
+pub fn unleash(w: &mut World, kind: Disaster, x: i32, y: i32) {
+    if kind == Disaster::Eruption && w.grid.terrain(x, y).is_water() {
+        // a volcano rises from the sea before it spews fire
+        powers::raise_cone(w, x, y, 3);
+    }
+    begin(w, kind, x, y);
+    announce(w, kind, x, y);
+}
+
+// ---------------------------------------------------------------- powder
+
+/// `Ongoing::left` of a barrel that waits, and of one about to blow.
+const UNLIT: u32 = 2;
+const LIT: u32 = 1;
+
+/// Leaves a barrel of powder at (x, y), if there is room for it.
+pub fn place_powder(w: &mut World, x: i32, y: i32) {
+    let here = |o: &Ongoing| o.kind == Disaster::Powder && (o.x, o.y) == (x, y);
+    let full = w.ongoing.iter().filter(|o| o.kind == Disaster::Powder).count() >= MAX_BARRELS;
+    if full || !w.grid.walkable(x, y) || w.grid.building[w.grid.idx(x, y)] != 0 || w.ongoing.iter().any(here) {
+        return;
+    }
+    begin(w, Disaster::Powder, x, y);
+}
+
+/// The heat of a blast at (x, y) sets off the barrels within `r` tiles, the
+/// nearest first.
+pub fn light_powder(w: &mut World, x: i32, y: i32, r: i32) {
+    let now = w.tick;
+    for o in w.ongoing.iter_mut().filter(|o| o.kind == Disaster::Powder && o.left != LIT) {
+        let d2 = (o.x - x).pow(2) + (o.y - y).pow(2);
+        if d2 <= r * r {
+            o.left = LIT;
+            o.next = now + 2 + (d2 as f32).sqrt() as u64;
+        }
+    }
+}
+
+/// Is there fire or lava against the barrel?
+fn touched_by_fire(w: &World, x: i32, y: i32) -> bool {
+    (y - 1..=y + 1).any(|yy| {
+        (x - 1..=x + 1).any(|xx| {
+            w.grid.in_bounds(xx, yy) && {
+                let i = w.grid.idx(xx, yy);
+                w.grid.fire[i] > 0 || w.grid.surface[i] == Surface::Lava
+            }
+        })
+    })
+}
+
+// --------------------------------------------------------------- tornado
+
+/// One pulse of a tornado: it moves a tile along its winding way and wrecks
+/// what it passes over. None when it leaves the map or dies on a mountain.
+fn whirl(w: &mut World, o: &Ongoing) -> Option<(i32, i32)> {
+    let age = (WHIRL_LIFE - o.left.min(WHIRL_LIFE)) as f32;
+    // its course follows from when it was born: nothing more to remember
+    let born = o.next - (age as u64) * WHIRL_EVERY as u64;
+    let course = (hash2(born as i32, 7, 911) % 628) as f32 / 100.0;
+    let heading = course + (age * 0.13).sin() * 0.9;
+    let (x, y) = (o.x + (heading.cos() * 1.3).round() as i32, o.y + (heading.sin() * 1.3).round() as i32);
+    if !w.grid.in_bounds(x, y) || w.grid.terrain(x, y) == Terrain::Peak {
+        return None;
+    }
+    let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+    w.push_event(Event::Whirl { x: fx, y: fy });
+    for yy in y - 2..=y + 2 {
+        for xx in x - 2..=x + 2 {
+            if !w.grid.in_bounds(xx, yy) || (xx - x).pow(2) + (yy - y).pow(2) > 5 {
+                continue;
+            }
+            let i = w.grid.idx(xx, yy);
+            let b = w.grid.building[i];
+            if b != 0 && w.rng.chance(0.5) {
+                crate::civ::damage_building(w, b - 1, 8);
+            }
+            let g = &mut w.grid;
+            if matches!(g.flora[i], Flora::Tree | Flora::Sapling | Flora::Bush | Flora::Crop) && w.rng.chance(0.4) {
+                g.flora[i] = Flora::Grass;
+                g.flora_stage[i] = 0;
+                g.mark_dirty(xx, yy);
+            }
+        }
+    }
+    if w.rng.chance(0.1) {
+        crate::sea::sink_near(w, fx, fy, 1.5);
+    }
+    powers::fling(w, fx, fy, 2.6, 3);
+    Some((x, y))
 }
 
 fn run_ongoing(w: &mut World) {
@@ -256,6 +379,24 @@ fn run_ongoing(w: &mut World) {
         let o = w.ongoing[k].clone();
         if w.tick < o.next {
             k += 1;
+            continue;
+        }
+        if o.kind == Disaster::Powder {
+            // barrels wait for a spark; dropped in water they are lost
+            let lit = o.left == LIT;
+            if !lit && !w.grid.terrain(o.x, o.y).is_water() {
+                w.ongoing[k].next = w.tick + o.every as u64;
+                if touched_by_fire(w, o.x, o.y) {
+                    w.ongoing[k].left = LIT;
+                }
+                k += 1;
+                continue;
+            }
+            w.ongoing.swap_remove(k);
+            if lit {
+                powers::blast(w, o.x, o.y, o.radius, 12);
+                w.remove_dead();
+            }
             continue;
         }
         let x = (o.x + w.rng.range(-o.radius, o.radius + 1)).clamp(0, w.grid.w - 1);
@@ -282,7 +423,18 @@ fn run_ongoing(w: &mut World) {
                 let (nx, ny) = swarm(w, o.x, o.y, o.radius);
                 (w.ongoing[k].x, w.ongoing[k].y) = (nx, ny);
             }
-            Disaster::Quake | Disaster::Wildfire | Disaster::Golem | Disaster::Serpent | Disaster::Undead | Disaster::Embers | Disaster::Ogre => {}
+            Disaster::Tornado => match whirl(w, &o) {
+                Some((nx, ny)) => (w.ongoing[k].x, w.ongoing[k].y) = (nx, ny),
+                None => w.ongoing[k].left = 1,
+            },
+            Disaster::Quake
+            | Disaster::Wildfire
+            | Disaster::Golem
+            | Disaster::Serpent
+            | Disaster::Undead
+            | Disaster::Embers
+            | Disaster::Ogre
+            | Disaster::Powder => {}
         }
         let o = &mut w.ongoing[k];
         o.left = o.left.saturating_sub(1);
@@ -651,5 +803,60 @@ mod tests {
             w.step();
         }
         assert!(!w.chronicle.iter().any(|e| e.kind == LogKind::Disaster));
+    }
+
+    #[test]
+    fn tornadoes_fling_creatures_and_fell_trees() {
+        use crate::terrain::H_LAND;
+        let mut w = World::empty(96, 96, 4);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.flora.fill(Flora::Tree);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        let ids: Vec<_> = (0..24).filter_map(|k| w.spawn_unit(species::SHEEP, 44 + k % 6, 44 + k / 6, 3.0)).collect();
+        let at: Vec<_> = ids.iter().map(|&id| w.units.get(id).map(|u| (u.x, u.y))).collect();
+        let trees = w.grid.flora.iter().filter(|&&f| f == Flora::Tree).count();
+        unleash(&mut w, Disaster::Tornado, 46, 46);
+        let mut furthest = 0;
+        for t in 0..WHIRL_LIFE * WHIRL_EVERY + 8 {
+            w.tick += 1;
+            run_ongoing(&mut w);
+            if let Some(o) = w.ongoing.first() {
+                furthest = furthest.max((o.x - 46).abs().max((o.y - 46).abs()));
+            }
+            assert!(t < WHIRL_LIFE * WHIRL_EVERY + 4 || w.ongoing.is_empty(), "it dies out");
+        }
+        assert!(furthest >= 12, "it wanders: {furthest} tiles");
+        assert!(w.grid.flora.iter().filter(|&&f| f == Flora::Tree).count() + 60 < trees, "a swathe of felled trees");
+        let thrown = ids.iter().zip(&at).filter(|(id, p)| w.units.get(**id).map(|u| (u.x, u.y)) != **p).count();
+        assert!(thrown >= 3, "{thrown} sheep thrown about");
+        assert!(w.units.iter().all(|u| w.grid.walkable(u.tile().0, u.tile().1)), "and all land somewhere");
+    }
+
+    #[test]
+    fn powder_waits_for_a_spark_and_blows_in_a_chain() {
+        use crate::terrain::H_LAND;
+        let mut w = World::empty(64, 48, 4);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        for x in [10, 10, 15, 20, 25, 45] {
+            place_powder(&mut w, x, 20);
+        }
+        assert_eq!(w.ongoing.len(), 5, "one barrel to a tile");
+        let run = |w: &mut World, n: u32| {
+            for _ in 0..n {
+                w.tick += 1;
+                run_ongoing(w);
+            }
+        };
+        run(&mut w, 200);
+        assert_eq!(w.ongoing.len(), 5, "nothing happens on its own");
+        let i = w.grid.idx(11, 20);
+        w.grid.fire[i] = 9;
+        run(&mut w, 60);
+        assert_eq!(w.ongoing.iter().map(|o| o.x).collect::<Vec<_>>(), vec![45], "one sets off the next, out of reach of the last");
+        let h = w.grid.height[w.grid.idx(25, 20)];
+        assert!(h < H_LAND + 20, "the chain left its craters");
     }
 }

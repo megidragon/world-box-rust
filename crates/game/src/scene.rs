@@ -4,6 +4,7 @@
 use macroquad::prelude::*;
 use orbis_sim::World;
 use orbis_sim::civ::{Building, BuildingKind};
+use orbis_sim::disasters::Disaster;
 use orbis_sim::rng::hash2;
 use orbis_sim::sea::{Boat, BoatKind};
 use orbis_sim::species::{self, Kind};
@@ -40,6 +41,8 @@ pub struct Scene {
     caravan_rows: Vec<Vec<u32>>,
     /// Wall segments per row: (tile x, wall level).
     wall_rows: Vec<Vec<(i32, u8)>>,
+    /// Where each tornado was last drawn, so that they glide.
+    funnels: Vec<(f32, f32)>,
 }
 
 #[inline]
@@ -144,6 +147,11 @@ impl Scene {
                     draw_building(ctx, b, s);
                 }
             }
+            for o in ctx.world.ongoing.iter().filter(|o| o.kind == Disaster::Powder && o.y == y && o.x >= x0 && o.x <= x1) {
+                let (w, h) = ctx.art.size(ctx.art.barrel);
+                let (bx, by) = ctx.cam.world_to_screen(o.x as f32 + 0.5, (y + 1) as f32);
+                ctx.art.draw(ctx.art.barrel, (bx - w * s / 2.0).round(), (by - h * s).round(), s, false, WHITE);
+            }
             for &id in &self.boat_rows[row] {
                 if let Some(b) = ctx.world.boats.get(id as usize).and_then(|b| b.as_ref()) {
                     draw_boat(ctx, b, s);
@@ -161,6 +169,45 @@ impl Scene {
                 draw_unit(ctx, u, s);
             }
         }
+        self.draw_tornadoes(ctx, s);
+    }
+
+    /// Funnels of cloud reaching down to the ground, over everything else.
+    /// The world moves them a tile at a time; here they glide.
+    fn draw_tornadoes(&mut self, ctx: &SceneCtx, s: f32) {
+        let now = ctx.time as f32;
+        let mut seen = Vec::new();
+        for o in ctx.world.ongoing.iter().filter(|o| o.kind == Disaster::Tornado) {
+            let goal = (o.x as f32 + 0.5, o.y as f32 + 0.5);
+            let was = self.funnels.iter().map(|&(x, y)| (x, y, (x - goal.0).powi(2) + (y - goal.1).powi(2)));
+            let (x, y) = match was.min_by(|a, b| a.2.total_cmp(&b.2)).filter(|p| p.2 < 36.0) {
+                Some((x, y, _)) => (x + (goal.0 - x) * 0.12, y + (goal.1 - y) * 0.12),
+                None => goal,
+            };
+            seen.push((x, y));
+            // it thins out as it is born and as it dies
+            let body = (o.left.min(100 - o.left.min(99)) as f32 / 8.0).clamp(0.25, 1.0);
+            let (bx, by) = ctx.cam.world_to_screen(x, y + 0.3);
+            // rows of cloud, from the ground up, ragged and swaying
+            for k in 0..46 {
+                let up = k as f32;
+                let half = (2.0 + up * 0.26 + (up * 0.5 - now * 5.0).sin() * 0.8) * body;
+                let sway = (now * 3.0 + up * 0.13).sin() * (0.8 + up * 0.08);
+                let (px, py) = ((bx + (sway - half) * s).round(), (by - (up + 1.0) * s).round());
+                let width = (half * 2.0 * s).round().max(s);
+                let shade = if (up * 0.9 - now * 14.0).sin() > 0.35 { 0xc2c8d4 } else { 0x8a93a4 };
+                let fade = if k < 34 { 0.92 } else { 0.92 - (up - 34.0) * 0.065 };
+                draw_rectangle(px, py, width, s, col_a(shade, fade));
+                draw_rectangle(px - s, py, s, s, col_a(0x474e5e, fade));
+                draw_rectangle(px + width, py, s, s, col_a(0x474e5e, fade));
+                // streaks turning round it: bright in front, dark behind
+                for (turn, c) in [(0.0, 0xf2f5fa), (2.1, 0x687084), (4.2, 0xe2e6ee)] {
+                    let spin = (now * 9.0 + up * 0.7 + turn).sin();
+                    draw_rectangle((bx + (sway + spin * half * 0.8) * s).round(), py, s * 2.0, s, col_a(c, fade));
+                }
+            }
+        }
+        self.funnels = seen;
     }
 }
 

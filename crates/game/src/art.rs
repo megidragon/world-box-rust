@@ -53,6 +53,16 @@ pub struct Icons {
     pub heal: Spr,
     pub ally: Spr,
     pub plot: Spr,
+    pub storm: Spr,
+    pub meteors: Spr,
+    pub tornado: Spr,
+    pub volcano: Spr,
+    pub locust: Spr,
+    pub powder: Spr,
+    pub cataclysm: Spr,
+    pub clone: Spr,
+    pub hand: Spr,
+    pub traits: Spr,
 }
 
 /// One season's plants, by biome and age like `Art::trees`.
@@ -106,6 +116,7 @@ pub struct Art {
     pub port: Spr,
     pub port_mask: Option<Spr>,
     pub boat: Spr,
+    pub barrel: Spr,
     pub ship: Spr,
     pub ship_mask: Option<Spr>,
     pub icons: Icons,
@@ -350,6 +361,9 @@ const PORT_PAL: Pal = &[('r', 0x6a7a8a), ('R', 0x4a5a6a), ('W', 0xd8c8a0), ('d',
 const BOAT: Rows = &["...p...", "...ps..", "...pss.", "uuuuuuu", ".UUUUU."];
 /// Transport ship: the sail flies the realm's colour.
 const SHIP: Rows = &[".....p.....", "...TTTTT...", "...TTTTT...", "...TTTTT...", ".....p.....", "uuuuuuuuuuu", ".uUUUUUUUu.", "..UUUUUUU.."];
+/// A barrel of black powder, its fuse unlit.
+const BARREL: Rows = &["..f..", ".uUu.", "kkkkk", "uhUhu", "kkkkk", ".UuU."];
+const BARREL_PAL: Pal = &[('f', 0xd8c8a0), ('u', 0x9a5a2a), ('U', 0x6a3a1a), ('h', 0xb8763a), ('k', 0x3a3238)];
 const BOAT_PAL: Pal = &[('p', 0x5a3820), ('s', 0xeee8da), ('u', 0x9a6a3a), ('U', 0x5a3820)];
 
 // ------------------------------------------------------------ effects & bits
@@ -579,6 +593,146 @@ const I_RAIN: Rows = &[
     "............",
     "...b...b...b",
     "..b...b...b.",
+];
+const I_STORM: Rows = &[
+    "....ccCc....",
+    "..cCCCCCCc..",
+    ".cCCCCCCCCc.",
+    ".ccCCcCCccc.",
+    "..cccccccc..",
+    "....YY......",
+    "...YY..b....",
+    "..YYYY..b...",
+    "....YY......",
+    "...YY..b....",
+    "...Y....b...",
+    "............",
+];
+const I_METEORS: Rows = &[
+    "..........yW",
+    ".........yy.",
+    "....yW..oy..",
+    "...yy..mM...",
+    "..oy...MMm..",
+    ".mM....mMm..",
+    ".Mm.........",
+    "......yW....",
+    ".....yy.....",
+    "....oy......",
+    "...mMm......",
+    "...MMm......",
+];
+const I_TORNADO: Rows = &[
+    ".cCCCCCCCCc.",
+    "cCCCcCCCCcCc",
+    ".cccccccccc.",
+    "..CCCcCCCc..",
+    "...cccccc...",
+    "...cCCcC....",
+    "....cccc....",
+    "....CCc.....",
+    ".....cc.....",
+    ".....cC.....",
+    "....uUuu....",
+    "..uu.uu.uu..",
+];
+const I_VOLCANO: Rows = &[
+    ".....yo.....",
+    "...o.oy.o...",
+    "....yoo.....",
+    ".....rr.....",
+    "....mrrm....",
+    "....MrrM....",
+    "...mMroMm...",
+    "...MMrrMM...",
+    "..mMMorMMm..",
+    ".mMMmrrmMMm.",
+    ".MMmMMrMMmM.",
+    "mMMMMMMMMMMm",
+];
+const I_LOCUST: Rows = &[
+    "............",
+    ".........g..",
+    "..g....gg.k.",
+    ".k.g..gGgk..",
+    "..kgGGGGgG..",
+    ".kGGeGGGGAk.",
+    "..GGGGGGGGk.",
+    "...kG.kGkk..",
+    "..kk..k.kk..",
+    ".k...k...k..",
+    "............",
+    "............",
+];
+const I_POWDER: Rows = &[
+    ".......W....",
+    "......W.Y...",
+    ".....ok.....",
+    ".....k......",
+    "...uUUUu....",
+    "..uUhhhUu...",
+    "..kkkkkkk...",
+    "..uUhhhUu...",
+    "..uUhhhUu...",
+    "..kkkkkkk...",
+    "...uUUUu....",
+    "............",
+];
+const I_CATACLYSM: Rows = &[
+    "...yyWWyy...",
+    ".yyWWWWWWyy.",
+    "yyWWlWWlWWyy",
+    "oyyWWWWWWyyo",
+    ".ooyyyyyyoo.",
+    "...ooyyoo...",
+    ".....yy.....",
+    "....oyyo....",
+    "....yyyy....",
+    "..ooyyyyoo..",
+    ".rroooooorr.",
+    "mMmmMMmmMMmm",
+];
+const I_CLONE: Rows = &[
+    "............",
+    ".ww.....AA..",
+    "wwww...AAAA.",
+    "wwww...AAAA.",
+    ".ww.....AA..",
+    "wwww...AAAA.",
+    "wwwwwk.AAAAA",
+    "wwww.kkAAAA.",
+    "wwww.k.AAAA.",
+    ".ww.....AA..",
+    ".ww.....AA..",
+    "............",
+];
+const I_HAND: Rows = &[
+    "....A.A.....",
+    "..A.A.A.A...",
+    "..A.A.A.A...",
+    "..A.A.A.A...",
+    "..AAAAAAA...",
+    "A.AAAAAAA...",
+    "AAAAAAAAA...",
+    ".AAAAAAAA...",
+    "..AAAAAA....",
+    "...AAAAA....",
+    "...ccccc....",
+    "...CCCCC....",
+];
+const I_TRAITS: Rows = &[
+    "..v......q..",
+    "..vVVVVVVq..",
+    "...v....q...",
+    "....vVVq....",
+    ".....vq.....",
+    ".....qv.....",
+    "....qVVv....",
+    "...q....v...",
+    "..qVVVVVVv..",
+    "..q......v..",
+    "..qVVVVVVv..",
+    "...q....v...",
 ];
 const I_QUAKE: Rows = &[
     "............",
@@ -1009,6 +1163,7 @@ impl Art {
         let port = b.outlined(PORT, PORT_PAL);
         let port_mask = b.mask_ex(PORT, true);
         let boat = b.outlined(BOAT, BOAT_PAL);
+        let barrel = b.outlined(BARREL, BARREL_PAL);
         let ship = b.outlined(SHIP, BOAT_PAL);
         let ship_mask = b.mask_ex(SHIP, true);
 
@@ -1034,6 +1189,16 @@ impl Art {
             heal: b.ascii(I_HEAL, ICON_PAL),
             ally: b.ascii(I_ALLY, ICON_PAL),
             plot: b.ascii(I_PLOT, ICON_PAL),
+            storm: b.ascii(I_STORM, ICON_PAL),
+            meteors: b.ascii(I_METEORS, ICON_PAL),
+            tornado: b.ascii(I_TORNADO, ICON_PAL),
+            volcano: b.ascii(I_VOLCANO, ICON_PAL),
+            locust: b.ascii(I_LOCUST, ICON_PAL),
+            powder: b.ascii(I_POWDER, ICON_PAL),
+            cataclysm: b.ascii(I_CATACLYSM, ICON_PAL),
+            clone: b.ascii(I_CLONE, ICON_PAL),
+            hand: b.ascii(I_HAND, ICON_PAL),
+            traits: b.ascii(I_TRAITS, ICON_PAL),
         };
 
         let mut glyphs = HashMap::new();
@@ -1089,6 +1254,7 @@ impl Art {
             port,
             port_mask,
             boat,
+            barrel,
             ship,
             ship_mask,
             icons,

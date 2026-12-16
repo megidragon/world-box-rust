@@ -1,6 +1,7 @@
 //! God powers: how the player's tools reshape the world.
 
 use crate::civ;
+use crate::disasters::{self, Disaster};
 use crate::ecology;
 use crate::events::Event;
 use crate::genetics;
@@ -37,7 +38,20 @@ pub enum Power {
     Plague,
     /// Cures and heals, leaving the cured immune.
     Heal,
+    /// Calls down a disaster that unfolds over time.
+    Unleash(Disaster),
+    /// Leaves a barrel of black powder, which any spark sets off.
+    Powder,
+    /// The end of the world, within reach of it.
+    Cataclysm,
+    /// A copy of every creature touched, genes and traits included.
+    Clone,
 }
+
+/// Radius of the crater a cataclysm opens.
+pub const CATACLYSM: i32 = 13;
+/// Creatures copied at most by one touch.
+const MAX_CLONES: usize = 24;
 
 impl Power {
     /// Brush powers are applied continuously while the mouse is held down;
@@ -124,7 +138,7 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
             ecology::ignite(&mut w.grid, &mut w.fires, i);
         }),
         Power::Lightning => lightning(w, cx, cy),
-        Power::Meteor => meteor(w, cx, cy, radius.clamp(3, 8)),
+        Power::Meteor => blast(w, cx, cy, radius.clamp(3, 8), 45),
         Power::Rain => rain(w, cx, cy, radius.max(4)),
         Power::Earthquake => quake(w, cx, cy, radius.max(5)),
         Power::Bless => touch(w, cx, cy, radius, 0xffe070, |_, u| {
@@ -140,6 +154,10 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
             health::cure(u);
             u.hp = u.max_hp;
         }),
+        Power::Unleash(kind) => disasters::unleash(w, kind, cx, cy),
+        Power::Powder => disasters::place_powder(w, cx, cy),
+        Power::Cataclysm => cataclysm(w, cx, cy),
+        Power::Clone => clone_near(w, cx, cy, radius),
     }
     w.remove_dead();
 }
@@ -190,18 +208,111 @@ fn plague(w: &mut World, cx: i32, cy: i32, r: i32) {
 pub fn mutate(rng: &mut crate::rng::Rng, u: &mut crate::unit::Unit) {
     for _ in 0..20 {
         let t = Trait::ALL[rng.below(GENETIC as u32) as usize];
-        if u.has(t) {
-            continue;
+        if !u.has(t) {
+            give_trait(u, t, true);
+            return;
         }
-        let bit = 1u32 << t as u32;
-        let drop = t.info().opposite.map_or(0, |o| 1u32 << o as u32);
-        for copy in u.genes.iter_mut() {
-            *copy = (*copy | bit) & !drop;
-        }
-        let rest = u.traits & !(GENE_MASK as u64);
-        u.set_traits(rest | genetics::express(u.genes));
+    }
+}
+
+/// Gives a creature a trait, or takes it away, for good: hereditary ones are
+/// written into both copies of its genes, so its children follow.
+pub fn give_trait(u: &mut crate::unit::Unit, t: Trait, on: bool) {
+    let drop = t.info().opposite.map_or(0, |o| o.bit());
+    if t.bit() & GENE_MASK as u64 == 0 {
+        let traits = if on { (u.traits | t.bit()) & !drop } else { u.traits & !t.bit() };
+        u.set_traits(traits);
         return;
     }
+    let bit = t.bit() as u32;
+    for copy in u.genes.iter_mut() {
+        *copy = if on { (*copy | bit) & !(drop as u32) } else { *copy & !bit };
+    }
+    let rest = u.traits & !(GENE_MASK as u64);
+    u.set_traits(rest | genetics::express(u.genes));
+}
+
+/// Copies every creature in the brush, beside the original.
+fn clone_near(w: &mut World, cx: i32, cy: i32, r: i32) {
+    let (x, y) = (cx as f32 + 0.5, cy as f32 + 0.5);
+    let reach = r as f32 + 0.5;
+    let hit: Vec<_> = w.units.iter().filter(|u| !u.aboard() && u.dist2(x, y) <= reach * reach).map(|u| u.id).take(MAX_CLONES).collect();
+    for id in hit {
+        if let Some(u) = w.spawn_copy(id).and_then(|id| w.units.get(id)) {
+            let (x, y) = (u.x, u.y);
+            w.push_event(Event::Magic { x, y, color: 0x90c8f0 });
+        }
+    }
+}
+
+/// Holds a creature in the air at (x, y): whatever it was doing is forgotten.
+pub fn carry(w: &mut World, id: crate::unit::UnitId, x: f32, y: f32, hp: i32) {
+    if !w.grid.in_bounds(x.floor() as i32, y.floor() as i32) {
+        return;
+    }
+    let Some(u) = w.units.get_mut(id).filter(|u| !u.aboard()) else { return };
+    (u.x, u.y, u.px, u.py) = (x, y, x, y);
+    (u.hp, u.think) = (hp, 10);
+    u.path.clear();
+    u.task = crate::unit::Task::Idle;
+}
+
+/// Throws the creatures within `r` tiles through the air, round and out.
+pub fn fling(w: &mut World, x: f32, y: f32, r: f32, dmg: i32) {
+    let now = w.tick;
+    let hit: Vec<u32> = w.units.iter().filter(|u| !u.aboard() && u.dist2(x, y) <= r * r).map(|u| u.id.idx).collect();
+    for idx in hit {
+        let Some((ux, uy, sp)) = w.units.get_idx(idx).map(|u| (u.x, u.y, u.species)) else { continue };
+        let angle = (uy - y).atan2(ux - x) + w.rng.range_f32(0.4, 1.6);
+        let throw = w.rng.range_f32(1.5, 4.0);
+        let (nx, ny) = (ux + angle.cos() * throw, uy + angle.sin() * throw);
+        let (tx, ty) = (nx.floor() as i32, ny.floor() as i32);
+        // they land where they can stand (or swim): never in a wall of rock
+        let lands = w.grid.in_bounds(tx, ty) && if species::swims(sp) { w.grid.terrain(tx, ty).is_water() } else { w.grid.walkable(tx, ty) };
+        let Some(u) = w.units.get_idx_mut(idx) else { continue };
+        if lands {
+            (u.x, u.y) = (nx, ny);
+            u.path.clear();
+            u.task = crate::unit::Task::Idle;
+        }
+        u.hp -= dmg;
+        (u.last_hit, u.think) = (now, 0);
+        if u.hp <= 0 {
+            u.dead = true;
+        }
+    }
+}
+
+/// Raises a cone of rock out of the sea or the plain.
+pub fn raise_cone(w: &mut World, cx: i32, cy: i32, r: i32) {
+    for_circle(w, cx, cy, r, |w, x, y, d| {
+        let i = w.grid.idx(x, y);
+        let h = Terrain::Mountain.band().0 as f32 + 6.0 - d / (r as f32 + 0.5) * (Terrain::Mountain.band().0 as f32 - H_SAND as f32);
+        set_height(w, i, w.grid.height[i].max(h as u8));
+    });
+}
+
+/// A blast that levels everything, with a shock wave well beyond the crater.
+fn cataclysm(w: &mut World, cx: i32, cy: i32) {
+    let place = w.city_at(cx, cy).and_then(|c| w.city(c)).map_or("tierras salvajes".to_string(), |c| c.name.clone());
+    w.log(crate::events::LogKind::Disaster, format!("Los dioses desatan un cataclismo en {place}"), cx, cy);
+    let (fx, fy) = (cx as f32 + 0.5, cy as f32 + 0.5);
+    fling(w, fx, fy, CATACLYSM as f32 * 2.0, 12);
+    for_circle(w, cx, cy, CATACLYSM * 2 - 4, |w, x, y, d| {
+        let i = w.grid.idx(x, y);
+        let near = 1.0 - d / (CATACLYSM as f32 * 2.0);
+        let b = w.grid.building[i];
+        if b != 0 {
+            civ::damage_building(w, b - 1, (near * 60.0) as i32);
+        }
+        let g = &mut w.grid;
+        if g.flora[i] == Flora::Tree && w.rng.chance(near) {
+            g.flora[i] = Flora::Grass;
+            g.flora_stage[i] = 0;
+            g.mark_dirty(x, y);
+        }
+    });
+    blast(w, cx, cy, CATACLYSM, 60);
 }
 
 fn for_circle(w: &mut World, cx: i32, cy: i32, r: i32, mut f: impl FnMut(&mut World, i32, i32, f32)) {
@@ -312,7 +423,9 @@ pub fn strike(w: &mut World, x: i32, y: i32, reach: f32, damage: i32) {
     });
 }
 
-fn meteor(w: &mut World, cx: i32, cy: i32, r: i32) {
+/// An explosion: a crater `depth` deep at the middle, everything in it
+/// destroyed and fires around it. Powder nearby goes off in turn.
+pub fn blast(w: &mut World, cx: i32, cy: i32, r: i32, depth: i32) {
     let (fx, fy) = (cx as f32 + 0.5, cy as f32 + 0.5);
     w.push_event(Event::Explosion { x: fx, y: fy, radius: r as f32 });
     let rf = r as f32 + 0.5;
@@ -323,8 +436,8 @@ fn meteor(w: &mut World, cx: i32, cy: i32, r: i32) {
             if b != 0 {
                 civ::destroy_building(w, b - 1);
             }
-            let depth = ((1.0 - d / rf) * 45.0) as i32 + 8;
-            let h = (w.grid.height[i] as i32 - depth).clamp(5, 255) as u8;
+            let dig = ((1.0 - d / rf) * depth as f32) as i32 + depth / 6 + 1;
+            let h = (w.grid.height[i] as i32 - dig).clamp(5, 255) as u8;
             set_height(w, i, h);
             let g = &mut w.grid;
             if !g.terrain_i(i).is_water() {
@@ -339,6 +452,7 @@ fn meteor(w: &mut World, cx: i32, cy: i32, r: i32) {
     });
     damage_units(w, fx, fy, r as f32 + 1.5, 150);
     sea::sink_near(w, fx, fy, r as f32 + 1.0);
+    disasters::light_powder(w, cx, cy, r + 3);
 }
 
 fn rain(w: &mut World, cx: i32, cy: i32, r: i32) {
@@ -423,5 +537,62 @@ mod tests {
         let before = w.grid.height[w.grid.idx(x, y)];
         apply(&mut w, Power::Meteor, x, y, 4);
         assert!(w.grid.height[w.grid.idx(x, y)] < before);
+    }
+
+    #[test]
+    fn traits_are_given_and_taken_for_good() {
+        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 6, civilizations: false, ..Default::default() });
+        let id = w.units.iter().map(|u| u.id).next().unwrap();
+        let u = w.units.get_mut(id).unwrap();
+        give_trait(u, Trait::Giant, true);
+        assert!(u.has(Trait::Giant));
+        assert_eq!(genetics::express(u.genes), u.traits & GENE_MASK as u64, "it is in the blood");
+        give_trait(u, Trait::Small, true);
+        assert!(u.has(Trait::Small) && !u.has(Trait::Giant), "opposites give way");
+        give_trait(u, Trait::Small, false);
+        assert!(!u.has(Trait::Small) && u.genes.iter().all(|g| g & Trait::Small.bit() as u32 == 0));
+        give_trait(u, Trait::Blessed, true);
+        give_trait(u, Trait::Blessed, false);
+        assert!(!u.has(Trait::Blessed));
+    }
+
+    #[test]
+    fn clones_are_the_same_creature_without_the_crown() {
+        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 6, ..Default::default() });
+        w.step_days(3);
+        let king = w.units.iter().find(|u| u.is_king()).map(|u| u.id).expect("someone rules");
+        let (x, y) = w.units.get(king).unwrap().tile();
+        let before: Vec<_> = w.units.iter().map(|u| u.id).collect();
+        apply(&mut w, Power::Clone, x, y, 0);
+        let o = w.units.get(king).unwrap().clone();
+        let copy = w.units.iter().find(|u| !before.contains(&u.id) && u.species == o.species).expect("a double");
+        assert_eq!((copy.genes, copy.traits, copy.lineage, copy.city), (o.genes, o.traits, o.lineage, o.city));
+        assert!(!copy.is_king());
+        assert!(copy.age.abs_diff(o.age) < 10);
+    }
+
+    #[test]
+    fn a_cataclysm_reaches_beyond_its_crater() {
+        let mut w = World::empty(96, 96, 4);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        let near = w.spawn_unit(species::SHEEP, 50, 48, 3.0).unwrap();
+        let far = w.spawn_unit(species::BEAR, 48 + CATACLYSM * 2 - 4, 48, 5.0).unwrap();
+        let hp = w.units.get(far).unwrap().hp;
+        apply(&mut w, Power::Cataclysm, 48, 48, 0);
+        assert!(w.units.get(near).is_none());
+        assert!(w.units.get(far).is_some_and(|u| u.hp < hp), "the shock wave hurts from afar");
+        assert!(w.grid.terrain(48, 48).is_water(), "a crater deep enough to flood");
+    }
+
+    #[test]
+    fn volcanoes_rise_from_the_sea() {
+        let mut w = World::empty(64, 64, 4);
+        w.grid.height.fill(20);
+        apply(&mut w, Power::Unleash(Disaster::Eruption), 32, 32, 0);
+        assert!(!w.grid.terrain(32, 32).is_water());
+        w.step_days(6);
+        assert!(w.grid.surface.iter().any(|&s| s != Surface::Natural), "it spews lava on its slopes");
     }
 }

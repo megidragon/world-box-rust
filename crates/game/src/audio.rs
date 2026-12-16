@@ -415,6 +415,7 @@ impl Audio {
             Event::Explosion { x, y, radius } if radius <= 0.0 => (Sfx::Quake, x, y, true, 1.0),
             Event::Explosion { x, y, .. } => (Sfx::Boom, x, y, true, 1.0),
             Event::Eruption { x, y } => (Sfx::Eruption, x, y, true, 1.0),
+            Event::Whirl { x, y } => (Sfx::Whirl, x, y, true, 0.9),
             Event::Trade { x, y } => (Sfx::Coins, x, y, false, 0.8),
             Event::Forge { x, y } => (Sfx::Anvil, x, y, false, 0.8),
             Event::Spout { x, y } => (Sfx::WhaleSong, x, y, false, 0.7),
@@ -437,6 +438,13 @@ impl Audio {
         }
     }
 
+    /// The hand closed on something, or on thin air.
+    pub fn lift(&mut self, caught: bool) {
+        if caught {
+            self.play_at(Sfx::Pop, 0.8);
+        }
+    }
+
     /// The player used a god power. (Diplomacy is heard through the
     /// chronicle, and storms and meteors through their events.)
     pub fn power(&mut self, p: Power) {
@@ -452,7 +460,10 @@ impl Audio {
             Power::Mutate => Sfx::Mutate,
             Power::Plague => Sfx::Plague,
             Power::Heal => Sfx::Heal,
-            Power::Lightning | Power::Meteor | Power::Rain | Power::Earthquake => return,
+            Power::Powder => Sfx::Pop,
+            Power::Clone => Sfx::Mutate,
+            // these are heard where they strike
+            Power::Lightning | Power::Meteor | Power::Rain | Power::Earthquake | Power::Unleash(_) | Power::Cataclysm => return,
         };
         self.play_at(sfx, 0.85);
     }

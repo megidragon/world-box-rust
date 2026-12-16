@@ -36,6 +36,8 @@ pub enum Sfx {
     Quake,
     Shower,
     Eruption,
+    /// The howl of a tornado going by.
+    Whirl,
     /// Coins changing hands at a market.
     Coins,
     /// Hammer on anvil at a workshop's forge.
@@ -56,7 +58,7 @@ pub enum Sfx {
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 38] = [
+    pub const ALL: [Sfx; 39] = [
         Sfx::Click,
         Sfx::Chime,
         Sfx::Fanfare,
@@ -82,6 +84,7 @@ impl Sfx {
         Sfx::Quake,
         Sfx::Shower,
         Sfx::Eruption,
+        Sfx::Whirl,
         Sfx::Coins,
         Sfx::Anvil,
         Sfx::WhaleSong,
@@ -119,6 +122,8 @@ impl Sfx {
             Sfx::Collapse | Sfx::Thunder => 0.25,
             Sfx::Bless | Sfx::Curse | Sfx::Mutate | Sfx::Heal | Sfx::Ignite => 0.2,
             Sfx::Boom | Sfx::Quake | Sfx::Eruption | Sfx::Shower => 0.3,
+            // one howl runs into the next
+            Sfx::Whirl => 1.1,
             _ => 0.5,
         }
     }
@@ -485,6 +490,16 @@ fn sfx(s: Sfx, v: u8, seed: u32) -> Buf {
             grains(&mut b, 0.2, 2.6, 35.0, 1800.0, 0.5, seed + 2);
             b.reverb(0.3, 1.3);
             b.normalize(0.7);
+            b
+        }
+        Sfx::Whirl => {
+            // wind rising and falling in pitch, over a low roar
+            let mut b = Buf::new(2.2);
+            b.rumble(0.0, 2.0, 220.0, 0.8, 0.3, seed);
+            b.hiss(0.0, 1.2, 420.0, 900.0, 0.5, 0.7, 0.4, seed + 1);
+            b.hiss(0.8, 1.2, 900.0, 380.0, 0.5, 0.7, 0.3, seed + 2);
+            b.hiss(0.2, 1.6, 1600.0, 2400.0, 1.5, 0.15, 0.5, seed + 3);
+            b.normalize(0.5);
             b
         }
         Sfx::Coins => {

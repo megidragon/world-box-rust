@@ -307,8 +307,8 @@ fuente e interfaz son propios.
 - **Desastres espontáneos**: tormentas eléctricas con lluvia, lluvias de
   meteoritos, terremotos, incendios forestales, erupciones volcánicas, plagas
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
-  marinas que aparecen, muertos que se alzan, aves de brasa y ogros. Son más o menos frecuentes según la era (con 10 años
-  de gracia al principio).
+  marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
+  Son más o menos frecuentes según la era (con 10 años de gracia al principio).
 - **Leyes del mundo**: 32 interruptores para permitir o prohibir
   asentamientos, colonias, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
@@ -329,11 +329,24 @@ fuente e interfaz son propios.
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
     montaña o cumbre, y lava.
   - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
-  - *Criaturas*: generar cualquiera de las 10 especies, monstruos incluidos
+  - *Criaturas*: generar cualquiera de las 23 especies, monstruos incluidos
     (los que envían los dioses llegan despiertos).
   - *Vida*: bendición, maldición, mutación (reescribe un gen, que heredarán
     las crías), peste (desata una enfermedad nueva) y sanación.
-  - *Catástrofes*: fuego, rayo, meteorito y terremoto.
+    - *Clonar*: un doble de cada criatura tocada, con sus genes, rasgos, edad
+      y hogar.
+    - *Mano*: levanta criaturas y las suelta donde quieras.
+    - *Rasgos*: un editor para dar o quitar cualquier rasgo a una criatura,
+      también desde su ficha. Los hereditarios pasan a sus crías.
+  - *Catástrofes*: fuego, rayo, meteorito, terremoto, tormenta, langostas y
+    lluvia de meteoritos.
+    - *Tornado*: vaga a su antojo, lanza criaturas por los aires, arranca
+      árboles, rompe casas y hunde barcos. Muere al chocar con una cumbre.
+    - *Volcán*: escupe lava donde se abre. En el mar, levanta una isla.
+    - *Pólvora*: barriles que esperan una chispa. El fuego, un rayo u otra
+      explosión los hace estallar en cadena.
+    - *Cataclismo*: arrasa una región, abre un mar en su lugar y su onda
+      expansiva llega mucho más lejos.
   - *Reinos*: sembrar discordia, imponer la paz, sellar una alianza o
     instigar un complot.
 - **Interfaz**:
@@ -427,7 +440,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--routes` | Muestra las rutas comerciales |
 | `--select-caravan` | Selecciona una caravana o un barco mercante |
 | `--select-wonder` | Selecciona la ciudad de una maravilla |
-| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`, `embers`, `ogre`) |
+| `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`, `embers`, `ogre`, `tornado`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--click X,Y` | Simula un clic en ese punto de la pantalla en el tercer fotograma (pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |

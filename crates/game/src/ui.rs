@@ -14,7 +14,7 @@ use orbis_sim::trade;
 use orbis_sim::religion::{self, Tenet};
 use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
-use orbis_sim::traits::{self, Tone, Trait};
+use orbis_sim::traits::{self, Group, Tone, Trait};
 use orbis_sim::{DAYS_PER_YEAR, TICKS_PER_DAY, TICKS_PER_YEAR};
 use orbis_sim::events::LogKind;
 use orbis_sim::species::{self, Kind};
@@ -393,6 +393,9 @@ impl Game {
         }
         if self.show_sound {
             self.sound_dialog(&mut cx);
+        }
+        if self.show_traits {
+            self.traits_dialog(&mut cx);
         }
         if self.show_help {
             self.help(&mut cx);
@@ -1226,11 +1229,15 @@ impl Game {
                 text::draw(art, l, tr.x + 5.0 * s, tr.y + 7.0 * s + (k as f32 + 1.0) * 9.0 * s, s, col(ui::TEXT));
             }
         }
-        let mut follow_click = false;
+        let (mut follow_click, mut traits_click) = (false, false);
         if follow_button {
             let label = if self.follow { "Dejar de seguir" } else { "Seguir (F)" };
-            let (_, c) = text_button(cx, art, label, x, y + 2.0 * s, 12.0 * s, self.follow);
+            let (b, c) = text_button(cx, art, label, x, y + 2.0 * s, 12.0 * s, self.follow);
             follow_click = c;
+            if matches!(self.selection, Selection::Unit(_)) {
+                let (_, c) = text_button(cx, art, "Rasgos", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_traits);
+                traits_click = c;
+            }
         }
         if close_click {
             self.selection = Selection::None;
@@ -1238,6 +1245,90 @@ impl Game {
         }
         if follow_click {
             self.follow = !self.follow;
+        }
+        if traits_click {
+            let was = self.show_traits;
+            self.close_dialogs();
+            self.show_traits = !was;
+        }
+    }
+
+    /// Every trait the selected creature can have, to give or take away.
+    fn traits_dialog(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let art = &self.art;
+        let Some((id, u)) = (match self.selection {
+            Selection::Unit(id) => self.world.units.get(id).map(|u| (id, u)),
+            _ => None,
+        }) else {
+            self.show_traits = false;
+            return;
+        };
+        let def = species::def(u.species);
+        let sapient = def.kind == Kind::Sapient;
+        let w = 284.0 * s;
+        let room = w - 16.0 * s;
+        // lay the traits out in rows, group by group
+        let mut spots: Vec<(Trait, f32, f32)> = Vec::new();
+        let mut heads: Vec<(Group, f32)> = Vec::new();
+        let mut y = 20.0 * s;
+        for group in [Group::Hereditary, Group::Character, Group::Acquired] {
+            // beasts have instincts, not character
+            if group == Group::Character && !sapient {
+                continue;
+            }
+            heads.push((group, y));
+            y += 10.0 * s;
+            let mut x = 0.0;
+            for t in Trait::ALL.into_iter().filter(|t| t.info().group == group) {
+                let bw = text::width(art, t.info().name, s) + 8.0 * s;
+                if x + bw > room {
+                    x = 0.0;
+                    y += 14.0 * s;
+                }
+                spots.push((t, x, y));
+                x += bw + 3.0 * s;
+            }
+            y += 18.0 * s;
+        }
+        let h = y + 38.0 * s;
+        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
+        cx.over = true;
+        panel(r, s);
+        let who = if sapient { u.name.clone() } else { def.name.to_lowercase() };
+        text::draw(art, &format!("Rasgos de {who}"), r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        for (g, y) in heads {
+            text::draw(art, g.name(), r.x + 8.0 * s, r.y + y, s, col(ui::DIM));
+        }
+        let (mut toggle, mut hint) = (None, None);
+        for (t, x, y) in spots {
+            let has = u.has(t);
+            let (b, hit) = text_button(cx, art, t.info().name, r.x + 8.0 * s + x, r.y + y, 12.0 * s, has);
+            if cx.hit(b) {
+                hint = Some(t);
+            }
+            if hit {
+                toggle = Some((t, !has));
+            }
+        }
+        let hy = r.y + y - 4.0 * s;
+        draw_rectangle(r.x + 6.0 * s, hy - 2.0 * s, w - 12.0 * s, s, col(ui::BORDER));
+        let (line, c) = match hint {
+            Some(t) => (t.info().desc, col(tone_color(t.info().tone))),
+            None => ("Haz clic en un rasgo para darlo o quitarlo. Los hereditarios pasan a sus crías.", col(ui::DIM)),
+        };
+        for (k, l) in text::wrap(art, line, s, room).iter().take(2).enumerate() {
+            text::draw(art, l, r.x + 8.0 * s, hy + 3.0 * s + k as f32 * 9.0 * s, s, c);
+        }
+        let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + h - 16.0 * s, 12.0 * s, false);
+        if let Some((t, on)) = toggle {
+            if let Some(u) = self.world.units.get_mut(id) {
+                orbis_sim::powers::give_trait(u, t, on);
+            }
+            self.touch_world();
+        }
+        if close || cx.outside(r) {
+            self.show_traits = false;
         }
     }
 

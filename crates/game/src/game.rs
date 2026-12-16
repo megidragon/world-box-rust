@@ -42,6 +42,8 @@ fn sim_budget(speed: usize) -> std::time::Duration {
         _ => 13,
     })
 }
+/// Creatures the hand can hold at once.
+const MAX_HELD: usize = 80;
 /// Frames per second while paused with nobody touching anything.
 const IDLE_FPS: u32 = 15;
 
@@ -85,6 +87,8 @@ pub struct Options {
     pub hour: Option<f32>,
     pub paused: bool,
     pub select_ruler: bool,
+    /// Open the trait editor on the selected creature.
+    pub traits_dialog: bool,
     pub select_boat: bool,
     pub quicksave: bool,
     pub load: Option<usize>,
@@ -130,6 +134,7 @@ impl Default for Options {
             hour: None,
             paused: false,
             select_ruler: false,
+            traits_dialog: false,
             select_boat: false,
             quicksave: false,
             load: None,
@@ -217,6 +222,7 @@ impl Options {
                 }
                 "--volume" => o.volume = Some(val("--volume")?.parse::<f32>().map_err(|_| "volumen inválido")?.clamp(0.0, 100.0)),
                 "--select-ruler" => o.select_ruler = true,
+                "--traits" => o.traits_dialog = true,
                 "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
                 "--load" => {
@@ -272,6 +278,7 @@ fn disaster_by_name(n: &str) -> Option<Disaster> {
         "undead" => Disaster::Undead,
         "embers" => Disaster::Embers,
         "ogre" => Disaster::Ogre,
+        "tornado" => Disaster::Tornado,
         _ => return None,
     })
 }
@@ -335,6 +342,14 @@ fn action_by_name(n: &str) -> Option<Action> {
         "mutate" => Power::Mutate,
         "plague" => Power::Plague,
         "heal" => Power::Heal,
+        "storm" => Power::Unleash(Disaster::Storm),
+        "tornado" => Power::Unleash(Disaster::Tornado),
+        "locusts" => Power::Unleash(Disaster::Locusts),
+        "volcano" => Power::Unleash(Disaster::Eruption),
+        "meteors" => Power::Unleash(Disaster::Meteors),
+        "powder" => Power::Powder,
+        "cataclysm" => Power::Cataclysm,
+        "clone" => Power::Clone,
         _ => return None,
     };
     Some(Action::Power(p))
@@ -398,6 +413,11 @@ pub struct Game {
     last_input: f64,
     last_mouse: (f32, f32),
     pub show_sound: bool,
+    /// The trait editor, on the selected creature.
+    pub show_traits: bool,
+    /// Creatures in the hand: where each hangs from the mouse, and its health
+    /// (nothing harms them up there).
+    held: Vec<(UnitId, f32, f32, i32)>,
     /// Trade routes drawn over the map.
     pub show_routes: bool,
     /// Volume slider being dragged in the sound dialog.
@@ -496,6 +516,8 @@ impl Game {
             last_input: 0.0,
             last_mouse: (0.0, 0.0),
             show_sound: opts.sound_dialog,
+            show_traits: false,
+            held: Vec::new(),
             show_routes: opts.routes,
             sound_drag: None,
             slots: Vec::new(),
@@ -579,6 +601,7 @@ impl Game {
         if game.opts.saves_dialog {
             game.open_saves();
         }
+        game.show_traits = game.opts.traits_dialog;
         if game.opts.lineages_dialog {
             game.toggle_lineages();
         }
@@ -610,6 +633,7 @@ impl Game {
         self.show_stats = false;
         self.show_achievements = false;
         self.show_sound = false;
+        self.show_traits = false;
     }
 
     pub fn open_saves(&mut self) {
@@ -1109,6 +1133,7 @@ impl Game {
                 || self.show_stats
                 || self.show_achievements
                 || self.show_sound
+                || self.show_traits
             {
                 self.close_dialogs();
             } else if self.tool.is_some() {
@@ -1141,6 +1166,7 @@ impl Game {
         }
         if self.mouse_over_ui {
             self.last_tile = None;
+            self.held.clear();
             return;
         }
         let wheel = mouse_wheel().1;
@@ -1149,6 +1175,9 @@ impl Game {
         }
         let (wx, wy) = self.cam.screen_to_world(mx, my);
         let tile = (wx.floor() as i32, wy.floor() as i32);
+        if self.current_tool().is_some_and(|t| t.action == Action::Hand) {
+            self.hand(wx, wy);
+        }
         if is_mouse_button_pressed(MouseButton::Left) {
             self.click(wx, wy, tile);
             self.last_apply = self.time;
@@ -1183,6 +1212,22 @@ impl Game {
             }
         } else {
             self.last_tile = None;
+        }
+    }
+
+    /// The hand: lifts the creatures under the brush while the button is
+    /// held, and lets them go where it is released.
+    fn hand(&mut self, wx: f32, wy: f32) {
+        if is_mouse_button_pressed(MouseButton::Left) {
+            let reach = (self.brush as f32 - 0.5).max(0.8 + 6.0 / self.cam.tile_px);
+            let near = self.world.units.iter().filter(|u| !u.aboard() && u.dist2(wx, wy) <= reach * reach);
+            self.held = near.take(MAX_HELD).map(|u| (u.id, u.x - wx, u.y - wy, u.hp)).collect();
+            self.audio.lift(!self.held.is_empty());
+        } else if !is_mouse_button_down(MouseButton::Left) {
+            self.held.clear();
+        }
+        for &(id, dx, dy, hp) in &self.held {
+            powers::carry(&mut self.world, id, wx + dx, wy + dy, hp);
         }
     }
 
@@ -1238,6 +1283,19 @@ impl Game {
             Action::Peace => self.broker_peace(x, y),
             Action::Ally => self.seal_alliance(x, y),
             Action::Plot => self.hatch_plot(x, y),
+            // the hand works while the button is held (see mouse_world)
+            Action::Hand => {}
+            Action::Traits => {
+                let reach = 0.8 + 6.0 / self.cam.tile_px;
+                match self.world.unit_near(x as f32 + 0.5, y as f32 + 0.5, reach.max(1.5)) {
+                    Some(id) => {
+                        self.close_dialogs();
+                        self.selection = Selection::Unit(id);
+                        self.show_traits = true;
+                    }
+                    None => self.toast("Haz clic sobre una criatura".into()),
+                }
+            }
         }
     }
 
@@ -1359,6 +1417,10 @@ impl Game {
                 Action::Power(Power::Meteor) => self.brush.clamp(3, 8) as f32,
                 Action::Power(Power::Rain) => self.brush.max(4) as f32,
                 Action::Power(Power::Earthquake) => self.brush.max(5) as f32,
+                Action::Power(Power::Cataclysm) => powers::CATACLYSM as f32,
+                Action::Power(Power::Unleash(Disaster::Storm)) => 10.0,
+                Action::Power(Power::Unleash(Disaster::Meteors)) => 14.0,
+                Action::Power(Power::Clone) | Action::Hand => self.brush as f32 - 0.5,
                 _ => 0.0,
             } * self.cam.tile_px;
             if r > 0.0 {

@@ -57,7 +57,8 @@ const USAGE: &str = "Uso: orbis [opciones]
   --fps N               fotogramas por segundo como máximo en esta sesión (0 = sin límite)
   --click X,Y           simula un clic en ese punto de la pantalla en el tercer fotograma (pruebas)
   --era NOMBRE          empieza en una era (calma, bonanza, sequia, tormentas, escarcha, ignea, discordia)
-  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent, undead, embers, ogre)
+  --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent, undead, embers, ogre,
+                        tornado)
   --load N              carga la partida de la ranura N
   --quicksave           guarda en la ranura 1 al empezar
   --laws / --saves      abre el diálogo de leyes o el de partidas
@@ -66,6 +67,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --sound               abre el diálogo de sonido y rendimiento
   --volume N            volumen general de esta sesión (0-100)
   --audio               con --screenshot, carga y reproduce el sonido
+  --traits              abre el editor de rasgos de la criatura seleccionada
   --select-ruler        selecciona al soberano del reino más poblado
   --select-boat         selecciona un barco (una nave, si hay alguna)
   --select-caravan      selecciona una caravana o un barco mercante

@@ -357,6 +357,20 @@ impl World {
         self.spawn_with(species, x, y, 0.0, (child.genes, child.traits), child.lineage, child.generation, child.clan)
     }
 
+    /// A copy of a creature beside it: same blood, traits, age and home (but
+    /// never its crown).
+    pub fn spawn_copy(&mut self, id: UnitId) -> Option<UnitId> {
+        let o = self.units.get(id)?.clone();
+        let (x, y) = o.tile();
+        let age = o.age as f32 / TICKS_PER_YEAR as f32;
+        let id = self.spawn_with(o.species, x, y, age, (o.genes, o.traits), o.lineage, o.generation, o.clan)?;
+        let u = self.units.get_mut(id)?;
+        (u.city, u.kingdom, u.job) = (o.city, o.kingdom, o.job);
+        (u.weapon, u.armour, u.hunger) = (o.weapon, o.armour, o.hunger);
+        u.flags |= o.flags & crate::unit::FLAG_AWAKE;
+        Some(id)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn spawn_with(
         &mut self,
