@@ -94,7 +94,7 @@ fn tick_tile(w: &mut World, i: usize) {
                 g.mark_dirty_i(i);
             } else {
                 let trees = g.count_around(x, y, 2, |j| g.flora[j] == Flora::Tree);
-                let mut p = if trees > 0 { 0.12 } else { 0.0015 } * fert * smoothstep(0.3, 0.6, moist);
+                let mut p = if trees > 0 { 0.12 } else { 0.0015 } * fert * smoothstep(0.3, 0.6, moist) * g.biome[i].woods();
                 if trees >= 9 {
                     p *= 0.25;
                 }
@@ -102,7 +102,7 @@ fn tick_tile(w: &mut World, i: usize) {
                     g.flora[i] = Flora::Sapling;
                     g.flora_stage[i] = 0;
                     g.mark_dirty_i(i);
-                } else if rng.chance(0.003 * fert) {
+                } else if rng.chance(0.003 * fert * g.biome[i].berries()) {
                     g.flora[i] = Flora::Bush;
                     g.flora_stage[i] = 0;
                     g.mark_dirty_i(i);
@@ -257,13 +257,7 @@ fn spread_chance(g: &Grid, i: usize) -> f32 {
             Flora::None => 0.0,
         }
     };
-    let climate = match g.biome[i] {
-        Biome::Arid => 1.3,
-        Biome::Lush => 0.6,
-        Biome::Cold => 0.8,
-        Biome::Temperate => 1.0,
-    };
-    base * climate
+    base * g.biome[i].tinder()
 }
 
 /// Sets a tile on fire if it has anything to burn.

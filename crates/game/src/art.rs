@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use macroquad::prelude::*;
 use orbis_sim::species::{self, SpeciesId};
+use orbis_sim::terrain::Biome;
 
 use crate::font_data;
 use crate::palette::{NEUTRAL_TEAM, rgb8};
@@ -68,7 +69,7 @@ pub struct Icons {
 /// One season's plants, by biome and age like `Art::trees`.
 #[derive(Clone, Copy)]
 pub struct Seasonal {
-    pub trees: [[Spr; 3]; 4],
+    pub trees: [[Spr; 3]; Biome::COUNT],
     pub sapling: Spr,
     pub bush: [Spr; 2],
 }
@@ -78,7 +79,7 @@ pub struct Art {
     pub rects: Vec<SprRect>,
     pub units: Vec<UnitArt>,
     /// [biome][age 0..=2]
-    pub trees: [[Spr; 3]; 4],
+    pub trees: [[Spr; 3]; Biome::COUNT],
     pub sapling: Spr,
     pub bush: [Spr; 2],
     /// Plants in autumn colours (two palettes) and under snow.
@@ -199,6 +200,25 @@ const TREE_LUSH: [Rows; 3] = [
     &["JJ..JJ", ".JJJJ.", "JJjJJJ", ".JJJJ.", "..tt..", "...t..", "...t..", "..tt.."],
     &["JJ...JJ", ".JJ.JJ.", "JJJjJJJ", ".JJJJJ.", "..JjJ..", "...t...", "...t...", "...t...", "..ttt.."],
 ];
+const WILLOW_PAL: Pal = &[('m', 0x7a9248), ('M', 0x54703a), ('t', 0x4a3a26)];
+const TREE_MARSH: [Rows; 3] = [
+    &[".m.", "mMm", "m.m", ".t.", "t.t"],
+    &["..mm..", ".mMMm.", "mMMMMm", "mMmmMm", "m.tt.m", "..tt..", ".t..t."],
+    &["..mmmm..", ".mMMMMm.", "mMMMMMMm", "mMmMMmMm", "mm.tt.mm", "m..tt..m", "...tt...", "..t..t.."],
+];
+const ACACIA_PAL: Pal = &[('a', 0xa2b04a), ('A', 0x7a8a34), ('t', 0x7a5230)];
+const TREE_SAVANNA: [Rows; 3] = [
+    &["aaa", ".A.", ".t.", ".t."],
+    &[".aaaa.", "aaAaAa", "..tt..", "..t...", "..t..."],
+    &["..aaaaa..", "aaaAaaAaa", ".AA.t.AA.", "...t.t...", "....t....", "....t....", "...tt...."],
+];
+const BLOSSOM_PAL: Pal = &[('l', 0xfcdce8), ('L', 0xf0a4c2), ('D', 0xc86c94), ('t', 0x6a4436), ('r', 0xf8e8a0)];
+const GLOW_PAL: Pal = &[('r', 0x7ae0e8), ('R', 0x3ab0d0), ('l', 0xe8fcff), ('v', 0x8a60d8), ('t', 0x5a4e84)];
+const TREE_RADIANT: [Rows; 3] = [
+    &[".r.", "rRr", ".t.", ".t."],
+    &["..r..", ".rRr.", "rRlRr", "vRRRv", "..t..", "..t.."],
+    &["...r...", "..rRr..", ".rRlRr.", "rRlRlRr", "vRRRRRv", ".vvtvv.", "...t...", "..ttt.."],
+];
 // the same shapes through the seasons: two autumn golds and reds for the
 // broadleaves, bare snowy boughs and snow-dusted needles in winter
 const AUTUMN_PALS: [Pal; 2] = [
@@ -209,6 +229,8 @@ const TEMPERATE_WINTER_PAL: Pal = &[('l', 0xf4f8fa), ('L', 0xcdd8e0), ('D', 0x86
 const PINE_WINTER_PAL: Pal = &[('P', 0x2a5e46), ('p', 0xeef2f4), ('w', 0xf6fafb), ('t', 0x5a3a24)];
 const ARID_WINTER_PAL: Pal = &[('c', 0x6aaa52), ('C', 0x3f7a3a), ('a', 0xd8e0d0), ('A', 0x6a8a30), ('t', 0x7a5030)];
 const JUNGLE_WINTER_PAL: Pal = &[('J', 0x2f7a3a), ('j', 0xe2eaea), ('t', 0x6a4a2a)];
+const WILLOW_WINTER_PAL: Pal = &[('m', 0xdce4e0), ('M', 0x6a7a5a), ('t', 0x4a3a26)];
+const ACACIA_WINTER_PAL: Pal = &[('a', 0xe4e4d4), ('A', 0x7a8a34), ('t', 0x7a5230)];
 const SAPLING: Rows = &[".l.", "lLl", ".t."];
 const BUSH: [Rows; 2] = [&[".LL.", "LlLL", ".DD."], &[".Lr.", "rlLr", ".DD."]];
 
@@ -1100,11 +1122,16 @@ impl Art {
             tree(&mut b, TREE_ARID, ARID_PAL),
             tree(&mut b, TREE_COLD, PINE_PAL),
             tree(&mut b, TREE_LUSH, JUNGLE_PAL),
+            tree(&mut b, TREE_MARSH, WILLOW_PAL),
+            tree(&mut b, TREE_SAVANNA, ACACIA_PAL),
+            tree(&mut b, TREE_TEMPERATE, BLOSSOM_PAL),
+            tree(&mut b, TREE_RADIANT, GLOW_PAL),
         ];
         let sapling = b.ascii(SAPLING, TEMPERATE_PAL);
         let bush = [b.ascii(BUSH[0], TEMPERATE_PAL), b.ascii(BUSH[1], TEMPERATE_PAL)];
         let autumn = AUTUMN_PALS.map(|pal| Seasonal {
-            trees: [tree(&mut b, TREE_TEMPERATE, pal), trees[1], trees[2], trees[3]],
+            // only the temperate woods turn
+            trees: [tree(&mut b, TREE_TEMPERATE, pal), trees[1], trees[2], trees[3], trees[4], trees[5], trees[6], trees[7]],
             sapling: b.ascii(SAPLING, pal),
             bush: [b.ascii(BUSH[0], pal), b.ascii(BUSH[1], pal)],
         });
@@ -1114,6 +1141,10 @@ impl Art {
                 tree(&mut b, TREE_ARID, ARID_WINTER_PAL),
                 tree(&mut b, TREE_COLD, PINE_WINTER_PAL),
                 tree(&mut b, TREE_LUSH, JUNGLE_WINTER_PAL),
+                tree(&mut b, TREE_MARSH, WILLOW_WINTER_PAL),
+                tree(&mut b, TREE_SAVANNA, ACACIA_WINTER_PAL),
+                tree(&mut b, TREE_TEMPERATE, TEMPERATE_WINTER_PAL),
+                trees[7],
             ],
             sapling: b.ascii(SAPLING, TEMPERATE_WINTER_PAL),
             bush: [b.ascii(BUSH[0], TEMPERATE_WINTER_PAL), b.ascii(BUSH[1], TEMPERATE_WINTER_PAL)],

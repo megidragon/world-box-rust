@@ -91,15 +91,31 @@ pub enum Biome {
     Arid,
     Cold,
     Lush,
+    /// Waterlogged lowlands: slow going, and nothing there burns well.
+    Marsh,
+    /// Open golden grassland with few trees, quick to cross and to burn.
+    Savanna,
+    /// Blossoming woods, rich in berries.
+    Blossom,
+    /// Rare woods that glow at night, know no winter and heal.
+    Radiant,
 }
 
 impl Biome {
+    pub const COUNT: usize = 8;
+    pub const ALL: [Biome; Biome::COUNT] =
+        [Biome::Temperate, Biome::Arid, Biome::Cold, Biome::Lush, Biome::Marsh, Biome::Savanna, Biome::Blossom, Biome::Radiant];
+
     pub fn name(self) -> &'static str {
         match self {
             Biome::Temperate => "Templado",
             Biome::Arid => "Árido",
             Biome::Cold => "Frío",
             Biome::Lush => "Frondoso",
+            Biome::Marsh => "Pantano",
+            Biome::Savanna => "Sabana",
+            Biome::Blossom => "Florido",
+            Biome::Radiant => "Luminoso",
         }
     }
 
@@ -110,6 +126,54 @@ impl Biome {
             Biome::Arid => 0.3,
             Biome::Cold => 0.55,
             Biome::Lush => 1.25,
+            Biome::Marsh => 1.0,
+            Biome::Savanna => 0.9,
+            Biome::Blossom => 1.15,
+            Biome::Radiant => 1.0,
+        }
+    }
+
+    /// How wet its soil is, 0 to 1: forests follow the damp.
+    pub fn moisture(self) -> f32 {
+        match self {
+            Biome::Temperate | Biome::Cold => 0.5,
+            Biome::Arid => 0.2,
+            Biome::Lush => 0.8,
+            Biome::Marsh => 0.85,
+            Biome::Savanna => 0.4,
+            Biome::Blossom => 0.6,
+            Biome::Radiant => 0.7,
+        }
+    }
+
+    /// How readily its plants burn (1.0 = normal).
+    pub fn tinder(self) -> f32 {
+        match self {
+            Biome::Temperate => 1.0,
+            Biome::Arid => 1.3,
+            Biome::Cold => 0.8,
+            Biome::Lush => 0.6,
+            Biome::Marsh => 0.25,
+            Biome::Savanna => 1.5,
+            Biome::Blossom => 0.9,
+            Biome::Radiant => 0.35,
+        }
+    }
+
+    /// How readily trees spread over its grass, and berries sprout.
+    pub fn woods(self) -> f32 {
+        match self {
+            Biome::Savanna => 0.25,
+            Biome::Radiant => 0.6,
+            _ => 1.0,
+        }
+    }
+
+    pub fn berries(self) -> f32 {
+        match self {
+            Biome::Blossom => 3.0,
+            Biome::Radiant => 1.5,
+            _ => 1.0,
         }
     }
 }

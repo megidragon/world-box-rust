@@ -128,6 +128,8 @@ fn land_height(p: f32) -> u8 {
 fn climate(g: &mut Grid, seed: u64) {
     let tn = Noise::new(seed ^ 0x7E3);
     let mn = Noise::new(seed ^ 0x3C1);
+    // where the rarer woods grow: a few patches here and there
+    let pn = Noise::new(seed ^ 0xB10);
     let (wf, hf) = (g.w as f32, g.h as f32);
     for y in 0..g.h {
         for x in 0..g.w {
@@ -139,8 +141,18 @@ fn climate(g: &mut Grid, seed: u64) {
             let temp = (0.85 - lat * 0.6 + tn.fbm(nx * 3.0, ny * 3.0, 3) * 0.55 - elev * 0.5).clamp(0.0, 1.0);
             let moist = (0.5 + mn.fbm(nx * 3.5 + 11.0, ny * 3.5 - 4.0, 4) * 0.9).clamp(0.0, 1.0);
             g.moisture[i] = (moist * 255.0) as u8;
+            let patch = pn.fbm(nx * 5.0 - 7.0, ny * 5.0 + 3.0, 2);
+            let low = g.height[i] < H_LAND + 22;
             g.biome[i] = if temp < 0.3 {
                 Biome::Cold
+            } else if patch > 0.26 && moist > 0.42 {
+                Biome::Blossom
+            } else if patch < -0.31 && moist > 0.42 {
+                Biome::Radiant
+            } else if moist > 0.62 && low && temp > 0.38 {
+                Biome::Marsh
+            } else if temp > 0.55 && (0.45..0.53).contains(&moist) {
+                Biome::Savanna
             } else if temp > 0.62 && moist < 0.45 {
                 Biome::Arid
             } else if moist > 0.64 && temp > 0.45 {
@@ -171,12 +183,16 @@ fn vegetation(g: &mut Grid, seed: u64, rng: &mut Rng) {
                 Biome::Cold => 0.12,
                 Biome::Lush => -0.02,
                 Biome::Temperate => 0.1,
+                Biome::Marsh => 0.2,
+                Biome::Savanna => 0.5,
+                Biome::Blossom => 0.02,
+                Biome::Radiant => 0.08,
             };
             if forest > threshold && rng.chance(0.8) {
                 g.flora[i] = Flora::Tree;
                 g.flora_stage[i] = rng.range(0, 3) as u8;
             } else if rng.chance(0.9 * fert.min(1.0)) {
-                if rng.chance(0.012) {
+                if rng.chance(0.012 * biome.berries()) {
                     g.flora[i] = Flora::Bush;
                     g.flora_stage[i] = 3;
                 } else {
@@ -347,5 +363,23 @@ mod tests {
         assert_eq!(a.grid.height, b.grid.height);
         assert_eq!(a.units.len(), b.units.len());
         assert!(a.units.len() > 10);
+    }
+
+    #[test]
+    fn every_biome_turns_up_and_none_takes_over() {
+        let mut share = [0.0f32; Biome::COUNT];
+        const WORLDS: u64 = 24;
+        for seed in 1..=WORLDS {
+            let w = World::new(&GenParams { width: 256, height: 192, seed, civilizations: false, animals: false, ..Default::default() });
+            let land: Vec<usize> = (0..w.grid.len()).filter(|&i| !w.grid.terrain_i(i).is_water()).collect();
+            for &i in &land {
+                share[w.grid.biome[i] as usize] += 1.0 / land.len() as f32 / WORLDS as f32;
+            }
+        }
+        let shown: Vec<String> = Biome::ALL.iter().map(|b| format!("{} {:.1} %", b.name(), share[*b as usize] * 100.0)).collect();
+        println!("{}", shown.join(", "));
+        assert!(share.iter().all(|&s| s > 0.008), "{shown:?}");
+        assert!(share.iter().all(|&s| s < 0.5), "{shown:?}");
+        assert!(share[Biome::Radiant as usize] < 0.06, "the glowing woods stay rare: {shown:?}");
     }
 }

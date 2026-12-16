@@ -21,7 +21,7 @@ use crate::season;
 use crate::society::{self, Custom};
 use crate::species::{self, Kind, SpeciesDef, SpeciesId};
 use crate::traits::Trait;
-use crate::terrain::{Flora, Surface, Terrain};
+use crate::terrain::{Biome, Flora, Surface, Terrain};
 use crate::unit::*;
 use crate::world::{TICKS_PER_DAY, World};
 
@@ -80,6 +80,13 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
         u.hunger = 0;
     }
     let starving_today = my_hour && w.day() % 12 == 0;
+    if my_hour && u.hp > 0 && u.hp < u.max_hp {
+        // the glowing woods mend whoever rests in them
+        let (x, y) = u.tile();
+        if w.grid.in_bounds(x, y) && w.grid.biome[w.grid.idx(x, y)] == Biome::Radiant {
+            u.hp = (u.hp + 2).min(u.max_hp);
+        }
+    }
     if u.cooldown > 0 {
         u.cooldown -= 1;
     }
@@ -1351,8 +1358,15 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
     let (dx, dy) = (tx - u.x, ty - u.y);
     let d = (dx * dx + dy * dy).sqrt();
     let (cx, cy) = u.tile();
-    let terrain = w.grid.terrain(cx.clamp(0, w.grid.w - 1), cy.clamp(0, w.grid.h - 1));
-    let mul = if flier { 1.0 } else { terrain_pace(u.species, terrain, swimmer) };
+    let here = w.grid.idx(cx.clamp(0, w.grid.w - 1), cy.clamp(0, w.grid.h - 1));
+    let terrain = w.grid.terrain_i(here);
+    let mul = if flier {
+        1.0
+    } else if terrain == Terrain::Land {
+        biome_pace(u.species, w.grid.biome[here])
+    } else {
+        terrain_pace(u.species, terrain, swimmer)
+    };
     let sick = if u.illness > 0 { 0.7 } else { 1.0 };
     let speed = def.speed * u.mods.speed * mul * sick * if u.is_adult() { 1.0 } else { 0.8 };
     if d <= speed {
@@ -1367,6 +1381,17 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
         u.facing_left = dx < 0.0;
     }
     u.moving = true;
+}
+
+/// How fast a creature crosses the open land of a biome.
+pub fn biome_pace(sp: SpeciesId, b: Biome) -> f32 {
+    match (sp, b) {
+        // saurians are at home in the mud
+        (species::SAURIAN | species::CRAB, Biome::Marsh) => 1.0,
+        (_, Biome::Marsh) => 0.65,
+        (_, Biome::Savanna) => 1.1,
+        _ => 1.0,
+    }
 }
 
 /// How fast a creature goes over a kind of ground, against open land.
@@ -1917,6 +1942,33 @@ mod hunting_tests {
         let before = w.units.iter().filter(|u| u.species == species::RABBIT).count();
         w.step_days(600);
         before - w.units.iter().filter(|u| u.species == species::RABBIT).count()
+    }
+
+    #[test]
+    fn marshes_slow_and_glowing_woods_heal() {
+        let walk = |sp: SpeciesId, b: Biome| {
+            let mut w = meadow();
+            w.grid.biome.fill(b);
+            w.grid.flora.fill(Flora::None);
+            let id = w.spawn_unit(sp, 6, 24, 25.0).unwrap();
+            let mut u = w.units.take(id.idx as usize).unwrap();
+            let from = u.x;
+            assert!(matches!(navigate(&mut w, &mut u, 40, 24, 2000), Nav::Ok));
+            for _ in 0..60 {
+                step(&w, &mut u, species::def(sp));
+            }
+            u.x - from
+        };
+        let plain = walk(species::HUMAN, Biome::Temperate);
+        assert!(walk(species::HUMAN, Biome::Marsh) < plain * 0.8);
+        assert!(walk(species::SAURIAN, Biome::Marsh) > walk(species::SAURIAN, Biome::Temperate) * 0.95, "saurians wade happily");
+        assert!(walk(species::HUMAN, Biome::Savanna) > plain);
+        let mut w = meadow();
+        let id = w.spawn_unit(species::BEAR, 20, 20, 5.0).unwrap();
+        w.units.get_mut(id).unwrap().hp = 10;
+        crate::powers::apply(&mut w, crate::powers::Power::Biome(Biome::Radiant), 24, 24, 40);
+        w.step_days(10);
+        assert!(w.units.get(id).unwrap().hp >= 25, "ten days mend it");
     }
 
     #[test]

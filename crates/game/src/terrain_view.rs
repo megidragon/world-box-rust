@@ -47,17 +47,27 @@ const DEEP_LIGHT: u32 = 0x285c96;
 const SHALLOW_DARK: u32 = 0x3478b0;
 const SHALLOW_LIGHT: u32 = 0x5cb2cc;
 const FOAM: u32 = 0xc2eaf0;
-// by biome: temperate, arid, cold, lush
-const SAND: [u32; 4] = [0xe0cf8f, 0xe4c27c, 0xd8d6c0, 0xdccc8a];
-const SOIL: [u32; 4] = [0x8a6a42, 0xc49a5c, 0x8e8a7e, 0x6e5a38];
-const GRASS: [[u32; 3]; 4] = [
+/// Colours by biome, in the order of orbis_sim::terrain::Biome.
+type PerBiome<T> = [T; Biome::COUNT];
+const SAND: PerBiome<u32> = [0xe0cf8f, 0xe4c27c, 0xd8d6c0, 0xdccc8a, 0xb0a274, 0xe0c47e, 0xe6d3a6, 0xb8b8c8];
+const SOIL: PerBiome<u32> = [0x8a6a42, 0xc49a5c, 0x8e8a7e, 0x6e5a38, 0x54482e, 0xa8783e, 0x8a6648, 0x4e4668];
+const GRASS: PerBiome<[u32; 3]> = [
     [0x86b24e, 0x69a440, 0x519236],
     [0xc0b25c, 0xaca852, 0x969c48],
     [0xb0c6ae, 0x98b89c, 0x82a88c],
     [0x64ac44, 0x4e9e3c, 0x3c8e36],
+    [0x7c8a48, 0x66783c, 0x546a36],
+    [0xd2b858, 0xc6a846, 0xb8983a],
+    [0x9cc45e, 0x86b650, 0x74a848],
+    [0x5a9a8c, 0x46877e, 0x3a766f],
 ];
-const HILL_TINT: [u32; 4] = [0x76844a, 0xa8865a, 0xc4ccc8, 0x4c7838];
-const ROCK: [u32; 4] = [0x8a8078, 0x9c806a, 0x9ca2aa, 0x7a786e];
+const HILL_TINT: PerBiome<u32> = [0x76844a, 0xa8865a, 0xc4ccc8, 0x4c7838, 0x5e6a3a, 0xa08040, 0x8a9a5a, 0x4a6a7a];
+const ROCK: PerBiome<u32> = [0x8a8078, 0x9c806a, 0x9ca2aa, 0x7a786e, 0x6e7064, 0x9a7e5e, 0x948a84, 0x64648a];
+/// Standing water between the reeds, fallen petals, and the sparks of the
+/// glowing woods.
+const PUDDLE: [u32; 2] = [0x3e5a50, 0x56786a];
+const PETALS: [u32; 3] = [0xf6c0d4, 0xf0a0c0, 0xfbe4ec];
+const SPARKS: [u32; 2] = [0x8af0f0, 0xb896f4];
 const SNOW: u32 = 0xf0f4f7;
 const SNOW_SHADE: u32 = 0xbac6d6;
 const LAVA: [u32; 4] = [0xf05a1e, 0xff9a2e, 0xffd860, 0x7a2412];
@@ -67,12 +77,12 @@ const FARM_FURROW: u32 = 0x5e3e28;
 const CROP: [u32; 4] = [0x7dbb4a, 0x62a83c, 0xb0b84a, 0xe8c64a];
 const PLAZA: u32 = 0xa08058;
 const FLOWERS: [u32; 4] = [0xf6f2e4, 0xf4d24a, 0xea82aa, 0xa884e4];
-const TREE_TOP: [u32; 4] = [0x2f7430, 0x6a8a30, 0x2e6a4c, 0x2f8a3a];
+const TREE_TOP: PerBiome<u32> = [0x2f7430, 0x6a8a30, 0x2e6a4c, 0x2f8a3a, 0x4e6a34, 0x8a9a3a, 0xe89ab8, 0x58b8cc];
 const ROOF: u32 = 0xa0502e;
 const FIRE: u32 = 0xff7a28;
 // the seasons: autumn grass by biome, winter's sleeping grass, ice
-const AUTUMN_GRASS: [u32; 4] = [0xb89c44, 0xc0b25c, 0xa8a070, 0x8aa040];
-const AUTUMN_AMOUNT: [f32; 4] = [0.55, 0.0, 0.35, 0.15];
+const AUTUMN_GRASS: PerBiome<u32> = [0xb89c44, 0xc0b25c, 0xa8a070, 0x8aa040, 0x8a8044, 0xc0a04a, 0xb8a04c, 0x4a8a84];
+const AUTUMN_AMOUNT: PerBiome<f32> = [0.55, 0.0, 0.35, 0.15, 0.3, 0.2, 0.4, 0.0];
 const DORMANT: u32 = 0x8c8a62;
 const AUTUMN_TREES: u32 = 0xd0782c;
 const ICE: u32 = 0xd4ecf4;
@@ -83,6 +93,11 @@ const ICE_CRACK: u32 = 0x86b4cc;
 const MOUND: [f32; 16] = [1.05, 1.08, 1.05, 1.0, 1.05, 1.06, 1.02, 0.97, 1.0, 1.0, 0.97, 0.94, 0.95, 0.94, 0.93, 0.92];
 /// Mountains get a sharper ridge.
 const RIDGE: [f32; 16] = [1.08, 1.06, 1.0, 0.95, 1.06, 1.0, 0.96, 0.92, 1.0, 0.96, 0.92, 0.9, 0.95, 0.92, 0.9, 0.88];
+
+/// Two tones that stand for a biome in the toolbar.
+pub fn biome_swatch(b: Biome) -> (u32, u32) {
+    (GRASS[b as usize][1], SOIL[b as usize])
+}
 
 fn hillshade(g: &Grid, x: i32, y: i32) -> f32 {
     let h = |dx: i32, dy: i32| {
@@ -259,6 +274,8 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
                 base = mix(base, hex(HILL_TINT[b]), 0.4);
             }
             let base = mul(base, shade);
+            // a marsh tile in four is mostly water
+            let pool = if hash2(x, y, seed ^ 0x9001) % 4 == 0 { 2 } else { 9 };
             let flowery = matches!(g.biome[i], Biome::Temperate | Biome::Lush) && (stage == 3 || stage == 2 && look.bloom > 0.0);
             // spring brings many more flowers
             let rarity = if look.bloom > 0.0 { 97 - (look.bloom * 70.0) as u32 } else { 97 };
@@ -275,6 +292,12 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
                 };
                 if t == Terrain::Hills {
                     c = mul(c, MOUND[k as usize]);
+                }
+                match g.biome[i] {
+                    Biome::Marsh if t == Terrain::Land && n % pool == 0 => c = mul(hex(PUDDLE[(n >> 6) as usize & 1]), shade),
+                    Biome::Blossom if stage > 0 && n % 19 == 0 => c = hex(PETALS[(n >> 6) as usize % 3]),
+                    Biome::Radiant if stage > 0 && n % 31 == 0 => c = hex(SPARKS[(n >> 6) as usize & 1]),
+                    _ => {}
                 }
                 if flowery && n % rarity == 0 {
                     c = hex(FLOWERS[(n / rarity % 4) as usize]);

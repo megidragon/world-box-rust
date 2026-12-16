@@ -16,17 +16,18 @@ use crate::camera::{Camera, ZOOMS};
 
 /// Real seconds in a day at normal speed.
 const DAY_SECS: f32 = 150.0;
-/// Snow starts to settle when the chill passes this, by biome (temperate,
-/// arid, cold, lush).
-const SNOW_FROM: [f32; 4] = [0.8, 0.99, 0.45, 0.94];
-/// The most snow each biome gets: deserts only ever see a dusting.
-const SNOW_MAX: [f32; 4] = [1.0, 0.4, 1.0, 1.0];
+/// Snow starts to settle when the chill passes this, by biome (in the order
+/// of orbis_sim::terrain::Biome).
+const SNOW_FROM: [f32; Biome::COUNT] = [0.8, 0.99, 0.45, 0.94, 0.86, 0.98, 0.82, 0.99];
+/// The most snow each biome gets: deserts only ever see a dusting, and the
+/// glowing woods none.
+const SNOW_MAX: [f32; Biome::COUNT] = [1.0, 0.4, 1.0, 1.0, 0.8, 0.3, 1.0, 0.0];
 
 /// How the season dresses the land, as the terrain and plants show it.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Look {
     /// Snow cover by biome, 0 to 1.
-    pub snow: [f32; 4],
+    pub snow: [f32; Biome::COUNT],
     /// Autumn colours, 0 to 1.
     pub autumn: f32,
     /// Spring flowers, 0 to 1.
@@ -41,8 +42,8 @@ impl Look {
     /// The look of the world at its point of the year.
     pub fn of(world: &World) -> Look {
         let chill = season::chill(world);
-        let mut snow = [0.0; 4];
-        for b in 0..4 {
+        let mut snow = [0.0; Biome::COUNT];
+        for b in 0..Biome::COUNT {
             snow[b] = ((chill - SNOW_FROM[b]) / (1.0 - SNOW_FROM[b])).clamp(0.0, 1.0) * SNOW_MAX[b];
         }
         if !world.laws.get(Law::Seasons) {
@@ -398,6 +399,15 @@ impl Sky {
                 if g.surface[i] == Surface::Lava && g.terrain_i(i) != Terrain::Deep {
                     self.light(cam, x as f32 + 0.5, y as f32 + 0.5, 1.5 * stride as f32, 0xff5a20, 0.22 * d);
                 }
+                if g.biome[i] == Biome::Radiant && g.flora[i] == Flora::Tree {
+                    // the glowing woods breathe light, each tree in its time
+                    let h = hash2(x, y, 0x61);
+                    if h % 3 == 0 {
+                        let pulse = 0.75 + 0.25 * (time as f32 * 0.9 + (h % 628) as f32 / 100.0).sin();
+                        let c = if h & 64 == 0 { 0x58d8e8 } else { 0xa078f4 };
+                        self.light(cam, x as f32 + 0.5, y as f32 - 0.6, 1.9 * stride as f32, c, 0.2 * d * pulse);
+                    }
+                }
             }
         }
         // lanterns on boats and caravans
@@ -459,7 +469,7 @@ mod tests {
             Look::of(w)
         };
         let summer = at(&mut w, 1);
-        assert_eq!(summer.snow, [0.0; 4]);
+        assert_eq!(summer.snow, [0.0; Biome::COUNT]);
         let autumn = at(&mut w, 2);
         assert!(autumn.autumn > 0.9 && autumn.snow[0] == 0.0);
         let winter = at(&mut w, 3);
@@ -474,8 +484,8 @@ mod tests {
 
     #[test]
     fn quantized_looks_change_in_few_steps() {
-        let a = Look { snow: [0.51, 0.0, 0.8, 0.0], autumn: 0.3, bloom: 0.2 }.quantized();
-        let b = Look { snow: [0.52, 0.0, 0.81, 0.0], autumn: 0.32, bloom: 0.24 }.quantized();
+        let a = Look { snow: [0.51, 0.0, 0.8, 0.0, 0.0, 0.0, 0.0, 0.0], autumn: 0.3, bloom: 0.2 }.quantized();
+        let b = Look { snow: [0.52, 0.0, 0.81, 0.0, 0.0, 0.0, 0.0, 0.0], autumn: 0.32, bloom: 0.24 }.quantized();
         assert_eq!(a, b);
     }
 }

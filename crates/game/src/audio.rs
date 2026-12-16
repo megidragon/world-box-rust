@@ -451,7 +451,7 @@ impl Audio {
         let sfx = match p {
             Power::Paint(Terrain::Deep | Terrain::Shallow) | Power::Lower => Sfx::Splash,
             Power::Raise | Power::Paint(_) | Power::Clear => Sfx::Dig,
-            Power::Forest | Power::Fertilize => Sfx::Grow,
+            Power::Forest | Power::Fertilize | Power::Biome(_) => Sfx::Grow,
             Power::Lava => Sfx::Sizzle,
             Power::Spawn(_) => Sfx::Pop,
             Power::Fire => Sfx::Ignite,

@@ -8,7 +8,7 @@ use orbis_sim::events::LogKind;
 use orbis_sim::politics;
 use orbis_sim::powers::{self, Power};
 use orbis_sim::species;
-use orbis_sim::terrain::Terrain;
+use orbis_sim::terrain::{Biome, Terrain};
 use orbis_sim::unit::UnitId;
 use orbis_sim::disasters::{self, Disaster};
 use orbis_sim::era::{self, Era};
@@ -305,6 +305,14 @@ fn action_by_name(n: &str) -> Option<Action> {
         "hills" => Power::Paint(Terrain::Hills),
         "mountain" => Power::Paint(Terrain::Mountain),
         "peak" => Power::Paint(Terrain::Peak),
+        "temperate" => Power::Biome(Biome::Temperate),
+        "arid" => Power::Biome(Biome::Arid),
+        "cold" => Power::Biome(Biome::Cold),
+        "lush" => Power::Biome(Biome::Lush),
+        "marsh" => Power::Biome(Biome::Marsh),
+        "savanna" => Power::Biome(Biome::Savanna),
+        "blossom" => Power::Biome(Biome::Blossom),
+        "radiant" => Power::Biome(Biome::Radiant),
         "lava" => Power::Lava,
         "forest" => Power::Forest,
         "fertilize" => Power::Fertilize,

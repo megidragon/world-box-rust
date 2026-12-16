@@ -18,6 +18,8 @@ pub enum Power {
     Raise,
     Lower,
     Paint(Terrain),
+    /// Turns the land into another biome, whatever grows on it included.
+    Biome(Biome),
     Lava,
     Forest,
     Fertilize,
@@ -59,7 +61,7 @@ impl Power {
     pub fn is_brush(self) -> bool {
         matches!(
             self,
-            Power::Raise | Power::Lower | Power::Paint(_) | Power::Lava | Power::Forest | Power::Fertilize | Power::Clear | Power::Fire
+            Power::Raise | Power::Lower | Power::Paint(_) | Power::Biome(_) | Power::Lava | Power::Forest | Power::Fertilize | Power::Clear | Power::Fire
         )
     }
 }
@@ -87,6 +89,16 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
                 }
             });
         }
+        Power::Biome(b) => for_circle(w, cx, cy, radius, |w, x, y, _| {
+            let i = w.grid.idx(x, y);
+            let g = &mut w.grid;
+            if g.biome[i] != b {
+                g.biome[i] = b;
+                // the soil takes on its damp, so its own woods can grow
+                g.moisture[i] = ((g.moisture[i] as f32 + b.moisture() * 255.0 * 2.0) / 3.0) as u8;
+                g.mark_dirty(x, y);
+            }
+        }),
         Power::Lava => for_circle(w, cx, cy, radius, |w, x, y, _| {
             let i = w.grid.idx(x, y);
             ecology::set_lava(w, i, 0);
@@ -594,5 +606,15 @@ mod tests {
         assert!(!w.grid.terrain(32, 32).is_water());
         w.step_days(6);
         assert!(w.grid.surface.iter().any(|&s| s != Surface::Natural), "it spews lava on its slopes");
+    }
+
+    #[test]
+    fn painted_biomes_take_hold() {
+        let mut w = World::empty(48, 48, 4);
+        w.grid.height.fill(H_LAND + 20);
+        apply(&mut w, Power::Biome(Biome::Marsh), 24, 24, 5);
+        let (inside, outside) = (w.grid.idx(24, 24), w.grid.idx(40, 40));
+        assert_eq!((w.grid.biome[inside], w.grid.biome[outside]), (Biome::Marsh, Biome::Temperate));
+        assert!(w.grid.moisture[inside] > w.grid.moisture[outside], "and the soil gets wetter");
     }
 }

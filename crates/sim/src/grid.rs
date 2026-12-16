@@ -127,6 +127,7 @@ impl Grid {
             Terrain::Sand => 11,
             Terrain::Hills => 16,
             Terrain::Mountain => 40,
+            Terrain::Land if self.biome[i] == crate::terrain::Biome::Marsh => 14,
             _ => 10,
         };
         let veg = if self.flora[i] == Flora::Tree { 3 } else { 0 };

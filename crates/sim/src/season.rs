@@ -80,15 +80,20 @@ pub fn chill(w: &World) -> f32 {
 pub fn growth(s: Option<Season>, biome: Biome) -> f32 {
     match (s, biome) {
         (None, _) => 1.0,
+        // the glowing woods live by their own light
+        (_, Biome::Radiant) => 1.0,
         (Some(Season::Spring), Biome::Arid) => 1.2,
+        (Some(Season::Spring), Biome::Blossom) => 1.7,
         (Some(Season::Spring), _) => 1.4,
         (Some(Season::Summer), Biome::Arid) => 0.7,
+        (Some(Season::Summer), Biome::Savanna) => 0.8,
         (Some(Season::Summer), _) => 1.05,
         (Some(Season::Autumn), _) => 0.8,
         (Some(Season::Winter), Biome::Cold) => 0.1,
-        (Some(Season::Winter), Biome::Temperate) => 0.35,
+        (Some(Season::Winter), Biome::Temperate | Biome::Blossom) => 0.35,
+        (Some(Season::Winter), Biome::Marsh) => 0.5,
         (Some(Season::Winter), Biome::Lush) => 0.85,
-        (Some(Season::Winter), Biome::Arid) => 0.95,
+        (Some(Season::Winter), Biome::Arid | Biome::Savanna) => 0.95,
     }
 }
 
@@ -97,7 +102,7 @@ pub fn growth(s: Option<Season>, biome: Biome) -> f32 {
 pub fn fieldwork(s: Option<Season>, biome: Biome) -> f32 {
     match (s, biome) {
         (Some(Season::Winter), Biome::Cold) => 0.2,
-        (Some(Season::Winter), Biome::Temperate) => 0.5,
+        (Some(Season::Winter), Biome::Temperate | Biome::Blossom | Biome::Marsh) => 0.5,
         _ => 1.0,
     }
 }

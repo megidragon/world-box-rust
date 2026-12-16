@@ -3,7 +3,7 @@
 use orbis_sim::disasters::Disaster;
 use orbis_sim::powers::Power;
 use orbis_sim::species::{self, SpeciesId};
-use orbis_sim::terrain::Terrain;
+use orbis_sim::terrain::{Biome, Terrain};
 
 use crate::art::{Art, Spr};
 
@@ -25,6 +25,7 @@ pub enum Icon {
     Sprite(Spr),
     Terrain(Terrain),
     Species(SpeciesId),
+    Biome(Biome),
 }
 
 pub struct Tool {
@@ -87,6 +88,25 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                 paint(Terrain::Peak, "Cumbre", "Picos nevados e infranqueables."),
                 tool("Lava", "Roca fundida que fluye ladera abajo y lo quema todo.", Action::Power(Power::Lava), Icon::Sprite(i.lava)),
             ],
+        },
+        Category {
+            name: "Biomas",
+            tools: Biome::ALL
+                .iter()
+                .map(|&b| {
+                    let desc = match b {
+                        Biome::Temperate => "Praderas y bosques de hoja ancha, dorados en otoño y nevados en invierno.",
+                        Biome::Arid => "Tierra seca donde poco crece y todo arde. El hogar de los dromedarios.",
+                        Biome::Cold => "Pinares y tundra de largos inviernos, con los mares helados.",
+                        Biome::Lush => "Selva espesa y fértil, que apenas nota el invierno.",
+                        Biome::Marsh => "Tierra encharcada que frena a quien la cruza, salvo a los saurios, y casi no arde.",
+                        Biome::Savanna => "Pasto dorado con pocos árboles: se cruza deprisa, pero prende con una chispa.",
+                        Biome::Blossom => "Bosques siempre en flor, con el triple de bayas.",
+                        Biome::Radiant => "Un bosque que brilla de noche, no conoce el invierno y sana a quien lo pisa.",
+                    };
+                    tool(b.name(), desc, Action::Power(Power::Biome(b)), Icon::Biome(b))
+                })
+                .collect(),
         },
         Category {
             name: "Naturaleza",

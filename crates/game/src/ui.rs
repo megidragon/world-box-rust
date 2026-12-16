@@ -303,6 +303,16 @@ fn draw_icon(game: &Game, icon: Icon, r: Rect, s: f32) {
             draw_rectangle(x + 2.0 * s, y + 2.0 * s, 2.0 * s, s, col(0xffffff));
             outline(Rect::new(x, y, z, z), s, col(ui::SHADOW));
         }
+        Icon::Biome(b) => {
+            let (grass, soil) = crate::terrain_view::biome_swatch(b);
+            let (x, y, z) = (r.x + 4.0 * s, r.y + 4.0 * s, r.w - 8.0 * s);
+            draw_rectangle(x, y, z, z, col(grass));
+            draw_rectangle(x, y + z - 3.0 * s, z, 3.0 * s, col(soil));
+            outline(Rect::new(x, y, z, z), s, col(ui::SHADOW));
+            let tree = art.trees[b as usize][2];
+            let (w, h) = art.size(tree);
+            art.draw(tree, x + ((z - w * s) / 2.0).floor(), y + z - (h + 2.0) * s, s, false, WHITE);
+        }
         Icon::Species(sp) => {
             let ua = art.unit(sp);
             let k = 2.0 * s;

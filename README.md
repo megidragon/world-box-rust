@@ -11,8 +11,16 @@ fuente e interfaz son propios.
 ## Qué hay en el mundo
 
 - **Mundos procedurales**: continentes, pangea o archipiélago, en tres tamaños, con
-  relieve, costas, colinas, montañas nevadas y cuatro biomas (templado, árido,
-  frío y frondoso).
+  relieve, costas, colinas y montañas nevadas.
+- **Ocho biomas**, que reparte el clima y que se pueden pintar:
+  - *Templado*, *Árido*, *Frío* y *Frondoso*: praderas, desierto, tundra y selva.
+  - *Pantano*: tierra encharcada que frena a quien la cruza, salvo a los
+    saurios. Casi no arde.
+  - *Sabana*: pasto dorado con pocos árboles. Se cruza deprisa, pero prende
+    con una chispa.
+  - *Florido*: bosques siempre en flor, con el triple de bayas.
+  - *Luminoso*: un bosque raro que brilla de noche, no conoce el invierno y
+    sana a quien lo pisa.
 - **El terreno pesa**:
   - *Barreras*: el agua y las cumbres nevadas no se pueden pisar.
   - *Ritmo*: por las montañas se avanza a un tercio del paso, por las colinas
@@ -328,6 +336,8 @@ fuente e interfaz son propios.
 - **Poderes divinos**:
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
     montaña o cumbre, y lava.
+  - *Biomas*: un pincel para cada uno de los ocho. Lo que crece en la tierra
+    cambia con ella.
   - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
   - *Criaturas*: generar cualquiera de las 23 especies, monstruos incluidos
     (los que envían los dioses llegan despiertos).
