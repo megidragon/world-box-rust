@@ -16,6 +16,8 @@ use orbis_sim::save::SaveMeta;
 use orbis_sim::{GenParams, MapShape, World};
 
 use crate::achievements::{self, Achievements};
+use crate::audio::Audio;
+use crate::sounds::Sfx;
 use crate::art::Art;
 use crate::camera::Camera;
 use crate::fx::Fx;
@@ -53,6 +55,11 @@ pub struct Options {
     pub saves_dialog: bool,
     pub lineages_dialog: bool,
     pub stats_dialog: bool,
+    pub sound_dialog: bool,
+    /// Sound in test screenshots too.
+    pub audio: bool,
+    /// Master volume for this session, 0-100.
+    pub volume: Option<f32>,
     pub select_ruler: bool,
     pub select_boat: bool,
     pub quicksave: bool,
@@ -83,6 +90,9 @@ impl Default for Options {
             saves_dialog: false,
             lineages_dialog: false,
             stats_dialog: false,
+            sound_dialog: false,
+            audio: false,
+            volume: None,
             select_ruler: false,
             select_boat: false,
             quicksave: false,
@@ -142,6 +152,9 @@ impl Options {
                 "--saves" => o.saves_dialog = true,
                 "--lineages" => o.lineages_dialog = true,
                 "--stats" => o.stats_dialog = true,
+                "--sound" => o.sound_dialog = true,
+                "--audio" => o.audio = true,
+                "--volume" => o.volume = Some(val("--volume")?.parse::<f32>().map_err(|_| "volumen inválido")?.clamp(0.0, 100.0)),
                 "--select-ruler" => o.select_ruler = true,
                 "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
@@ -301,6 +314,10 @@ pub struct Game {
     pub show_minimap: bool,
     pub show_achievements: bool,
     pub achievements: Achievements,
+    pub audio: Audio,
+    pub show_sound: bool,
+    /// Volume slider being dragged in the sound dialog.
+    pub sound_drag: Option<usize>,
     /// Save slot summaries, refreshed when the saves dialog opens.
     pub slots: Vec<Option<Result<SaveMeta, String>>>,
     pub new_shape: MapShape,
@@ -376,6 +393,9 @@ impl Game {
             show_achievements: false,
             // test screenshots never touch the player's achievements
             achievements: Achievements::load(opts.screenshot.is_none()),
+            audio: Audio::new(opts.screenshot.is_none() || opts.audio, opts.screenshot.is_none(), opts.volume),
+            show_sound: opts.sound_dialog,
+            sound_drag: None,
             slots: Vec::new(),
             new_shape: opts.shape,
             new_size: opts.size.min(2),
@@ -452,7 +472,10 @@ impl Game {
         let view = (self.cam.x, self.cam.y, self.cam.level as u8);
         let meta = SaveMeta::describe(&self.world, &self.params, view, saves::now());
         match saves::write(slot, &self.world, &meta) {
-            Ok(_) => self.toast(format!("Mundo guardado en la ranura {}", slot + 1)),
+            Ok(_) => {
+                self.audio.play(Sfx::Chime);
+                self.toast(format!("Mundo guardado en la ranura {}", slot + 1));
+            }
             Err(e) => self.toast(format!("No se pudo guardar: {e}")),
         }
         if self.show_saves {
@@ -473,6 +496,7 @@ impl Game {
                 self.toasts.clear();
                 self.log_seen = self.world.log_seq;
                 self.show_saves = false;
+                self.audio.play(Sfx::Chime);
                 self.toast(format!("Partida de la ranura {} cargada: año {}", slot + 1, self.world.year()));
             }
             Err(e) => self.toast(format!("No se pudo cargar la ranura {}: {e}", slot + 1)),
@@ -497,6 +521,7 @@ impl Game {
         self.follow = false;
         self.toasts.clear();
         self.log_seen = self.world.log_seq;
+        self.audio.play(Sfx::Chime);
     }
 
     fn select_tool_by_name(&mut self, name: &str) {
@@ -553,9 +578,12 @@ impl Game {
         self.cam.clamp(self.world.grid.w, self.world.grid.h);
         self.simulate(dt);
         for e in self.world.events.drain(..) {
+            self.audio.event(&e, &self.cam);
             self.fx.event(&e);
         }
         self.collect_toasts();
+        let mouse_down = self.interactive() && is_mouse_button_down(MouseButton::Left);
+        self.audio.update(dt, &self.world, &self.cam, mouse_down);
         self.fx.update(dt, &self.world, &mut self.cam);
 
         clear_background(col(0x10243e));
@@ -595,6 +623,9 @@ impl Game {
             if self.frames >= self.opts.frames {
                 get_screen_data().export_png(&path);
                 println!("captura guardada en {path} ({:.0} fps de media)", self.frames as f64 / self.time.max(1e-3));
+                if let Some(report) = self.audio.report() {
+                    println!("{report}");
+                }
                 return false;
             }
         }
@@ -627,6 +658,7 @@ impl Game {
         for e in self.world.chronicle.iter().filter(|e| e.seq > self.log_seen) {
             self.toasts.push(Toast { text: e.text.clone(), kind: e.kind, x: e.x, y: e.y, born: self.time });
             self.achievements.on_log(&e.text);
+            self.audio.chronicle(e.kind, &e.text, e.x, e.y, &self.cam);
         }
         self.log_seen = self.world.log_seq;
         if self.frames % 30 == 0 {
@@ -635,6 +667,7 @@ impl Game {
         for i in std::mem::take(&mut self.achievements.fresh) {
             let name = achievements::ALL[i].name;
             self.toasts.push(Toast { text: format!("¡Logro: {name}!"), kind: LogKind::Faith, x: 0, y: 0, born: self.time });
+            self.audio.play(Sfx::Fanfare);
         }
         let now = self.time;
         self.toasts.retain(|t| now - t.born < 12.0);
@@ -742,6 +775,10 @@ impl Game {
         if is_key_pressed(KeyCode::O) {
             self.show_achievements = !self.show_achievements;
         }
+        if is_key_pressed(KeyCode::V) {
+            self.audio.toggle_mute();
+            self.toast(if self.audio.settings.muted { "Sonido silenciado (V para activarlo)" } else { "Sonido activado" }.into());
+        }
         if is_key_pressed(KeyCode::F5) {
             self.save_slot(0);
         }
@@ -762,8 +799,17 @@ impl Game {
             self.cat = (self.cat + 1) % self.cats.len();
         }
         if is_key_pressed(KeyCode::Escape) {
-            if self.show_help || self.show_new_world || self.show_laws || self.show_saves || self.show_lineages || self.show_stats || self.show_achievements {
+            if self.show_help
+                || self.show_new_world
+                || self.show_laws
+                || self.show_saves
+                || self.show_lineages
+                || self.show_stats
+                || self.show_achievements
+                || self.show_sound
+            {
                 self.show_achievements = false;
+                self.show_sound = false;
                 self.show_help = false;
                 self.show_new_world = false;
                 self.show_laws = false;
@@ -886,6 +932,7 @@ impl Game {
                     _ => brush - 1,
                 };
                 powers::apply(&mut self.world, p, x, y, r);
+                self.audio.power(p);
             }
             Action::War => self.sow_discord(x, y),
             Action::Peace => self.broker_peace(x, y),

@@ -2,13 +2,17 @@
 
 mod achievements;
 mod art;
+mod audio;
 mod camera;
 mod font_data;
 mod fx;
 mod game;
+mod music;
 mod palette;
 mod saves;
 mod scene;
+mod sounds;
+mod synth;
 mod terrain_view;
 mod text;
 mod tools;
@@ -49,6 +53,9 @@ const USAGE: &str = "Uso: orbis [opciones]
   --laws / --saves      abre el diálogo de leyes o el de partidas
   --lineages            abre el árbol de linajes
   --stats               abre la historia en gráficas
+  --sound               abre el diálogo de sonido
+  --volume N            volumen general de esta sesión (0-100)
+  --audio               con --screenshot, carga y reproduce el sonido
   --select-ruler        selecciona al soberano del reino más poblado
   --select-boat         selecciona un barco (una nave, si hay alguna)
   --screenshot RUTA     guarda una captura y sale (tras --frames N)";

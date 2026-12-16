@@ -149,7 +149,7 @@ impl Fx {
                     self.spawn(x, y, 0.6, 0.6, 1.0, 0.6, 1.0, 0xfff0a0, 0.0);
                 }
             }
-            Event::Hit { x, y } => {
+            Event::Hit { x, y, .. } => {
                 for _ in 0..3 {
                     self.spawn(x, y, 0.4, 2.0, 2.0, 0.25, 1.0, 0xffffff, 6.0);
                 }

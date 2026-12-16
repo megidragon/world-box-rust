@@ -6,4 +6,8 @@ edition.workspace = true
 
 [dependencies]
 orbis-sim = { path = "../sim" }
-macroquad = { version = "0.4.16", default-features = false }
+macroquad = { version = "0.4.16", default-features = false, features = ["audio"] }
+
+[dev-dependencies]
+# the decoder the mixer uses, to check that every synthesized sound loads
+audrey = { version = "0.3", default-features = false, features = ["wav"] }

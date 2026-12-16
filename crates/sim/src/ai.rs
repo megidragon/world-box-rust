@@ -361,7 +361,7 @@ fn rampage(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32, until: u64)
         Some((b, x, y)) => {
             u.facing_left = x < ux;
             civ::damage_building(w, b, 35);
-            w.push_event(Event::Hit { x: x as f32 + 0.5, y: y as f32 + 0.5 });
+            w.push_event(Event::Hit { x: x as f32 + 0.5, y: y as f32 + 0.5, battle: true });
         }
         None => {
             let (x, y) = (cx + w.rng.range(-4, 5), cy + w.rng.range(-4, 5));
@@ -1265,7 +1265,8 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
         t.dead = true;
     }
     let (tx, ty, killed, prey) = (t.x, t.y, t.dead, t.species);
-    w.push_event(Event::Hit { x: tx, y: ty });
+    let fighter = |s| species::is_sapient(s) || species::def(s).kind == species::Kind::Monster;
+    w.push_event(Event::Hit { x: tx, y: ty, battle: fighter(u.species) && fighter(prey) });
     if !killed {
         return;
     }

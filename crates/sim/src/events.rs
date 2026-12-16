@@ -24,7 +24,9 @@ pub enum LogKind {
 pub enum Event {
     Died { x: f32, y: f32, species: SpeciesId },
     Born { x: f32, y: f32 },
-    Hit { x: f32, y: f32 },
+    /// A blow landed. `battle`: between peoples, against a building or a
+    /// monster (not a hunt).
+    Hit { x: f32, y: f32, battle: bool },
     Explosion { x: f32, y: f32, radius: f32 },
     Lightning { x: f32, y: f32 },
     Rain { x: f32, y: f32, radius: f32 },

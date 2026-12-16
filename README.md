@@ -168,12 +168,34 @@ fuente e interfaz son propios.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
   - *Zoom pixel-perfect*: con vista general del mapa al alejarse.
+- **Sonido y música**, sintetizados en el momento a partir de osciladores,
+  ruido y filtros, sin un solo archivo de audio:
+  - *Efectos de mundo*: espadas, flechas, obras, derrumbes, truenos,
+    meteoritos, terremotos, erupciones y lluvia. Suenan solo si ocurren a la
+    vista, más flojos hacia los bordes y al alejar la cámara.
+  - *Efectos de poderes*: cada poder suena distinto: pintar tierra o agua,
+    sembrar, lava, fuego, criaturas, bendición, maldición, mutación, peste y
+    sanación.
+  - *Crónica*: avisos breves para lo importante: una ciudad fundada, una
+    guerra declarada, una conquista, una paz, la muerte de un soberano, una
+    era nueva, un desastre, una religión, un linaje o un monstruo.
+  - *Ambiente*: mar, viento, pájaros, fuego, lluvia y enjambres, según lo que
+    muestre la cámara, la altura y la era.
+  - *Música generativa*: arpa, colchones, bajo, campanas y tambores. Un
+    compositor escribe la partitura nota a nota con motivos y progresiones de
+    acordes, y cambia de ánimo con el mundo: calma en paz, tensión cuando hay
+    combates a la vista, pesar en eras duras y tras los desastres. Entre pieza
+    y pieza deja silencios.
+  - *Mezcla*: volumen general, de música, de efectos y de ambiente desde el
+    altavoz de la barra superior. `V` lo silencia todo. Se guarda en
+    `~/.local/share/orbis/sonido.txt`.
 
 ## Cómo jugar
 
 Necesitas Rust estable (1.85 o superior; el proyecto usa la edición 2024). En
 Linux hacen falta las bibliotecas de X11 y OpenGL (`libGL`, `libX11`, `libXi`),
-presentes en cualquier escritorio.
+presentes en cualquier escritorio, y la de sonido ALSA para enlazar
+(`sudo apt install libasound2-dev` en Debian y Ubuntu).
 
 ```bash
 cargo run --release
@@ -191,10 +213,13 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--load N` | Carga la partida de la ranura N |
 | `--lineages` | Abre el árbol de linajes |
 | `--stats` | Abre la historia en gráficas |
+| `--sound` | Abre el diálogo de sonido |
+| `--volume N` | Volumen general de esta sesión (0 a 100) |
 | `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
+| `--audio` | Con `--screenshot`, carga y reproduce el sonido e imprime su estado |
 
 ### Controles
 
@@ -212,6 +237,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `T` | Historia en gráficas |
 | `M` | Mostrar u ocultar el minimapa |
 | `O` | Logros |
+| `V` | Silenciar o activar el sonido |
 | `F5` / `F9` | Guardado y carga rápidos (ranura 1) |
 | `[` / `]` | Tamaño del pincel |
 | `Tab` | Siguiente categoría de poderes |
@@ -272,6 +298,15 @@ texto, empaquetados en un único atlas:
 - *Objetos*: se dibujan fila a fila para que lo cercano tape a lo lejano.
 - *Interfaz*: es de modo inmediato, con una fuente bitmap propia de 5×7 con
   tildes y eñes.
+- *Sonido*: `synth` es un sintetizador fuera de línea (osciladores, cuerdas
+  pulsadas Karplus-Strong afinadas con un paso todo, campanas FM, filtros de
+  variable de estado, reverberación Schroeder y bucles sin costura). `sounds`
+  describe cada efecto, ambiente y nota. `music` es el compositor generativo, y
+  `audio` lo conecta con el mezclador de macroquad: sintetiza los efectos en un
+  hilo aparte, en un cuarto de segundo, y los carga poco a poco sin frenar el
+  arranque. La música la mezcla otro hilo compás a compás, con cada nota en su
+  muestra exacta. Cada compás dura un número entero de búferes del mezclador,
+  así que empieza justo donde acaba el anterior.
 
 ### Tests y herramientas
 
@@ -290,7 +325,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 ## Hoja de ruta
 
-- Sonido y música.
 - Ciclo de día y noche y estaciones.
 - Más edificios (templos, mercados, graneros) y progreso por eras.
 - Más criaturas y monstruos (de bioma, voladores, no-muertos).

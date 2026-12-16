@@ -33,6 +33,8 @@ struct Ctx {
     mouse: Vec2,
     pressed: bool,
     over: bool,
+    /// A button was clicked this frame (for the click sound).
+    clicked: std::cell::Cell<bool>,
 }
 
 impl Ctx {
@@ -80,7 +82,11 @@ fn button(cx: &Ctx, r: Rect, active: bool) -> (bool, bool) {
         ui::BORDER
     };
     outline(r, cx.s, col(border));
-    (hovered, hovered && cx.pressed)
+    let clicked = hovered && cx.pressed;
+    if clicked {
+        cx.clicked.set(true);
+    }
+    (hovered, clicked)
 }
 
 fn text_button(cx: &Ctx, art: &Art, label: &str, x: f32, y: f32, h: f32, active: bool) -> (Rect, bool) {
@@ -300,13 +306,35 @@ fn draw_icon(game: &Game, icon: Icon, r: Rect, s: f32) {
     }
 }
 
+/// A 7x7 pixel speaker, with sound waves or, when muted, a cross.
+fn speaker_icon(x: f32, y: f32, s: f32, muted: bool) {
+    const BODY: [&str; 7] = ["...#...", "..##...", "####...", "####...", "####...", "..##...", "...#..."];
+    const WAVES: [&str; 7] = [".......", ".....#.", "......#", "......#", "......#", ".....#.", "......."];
+    const CROSS: [&str; 7] = [".......", ".......", "....#.#", ".....#.", "....#.#", ".......", "......."];
+    let put = |rows: &[&str; 7], c: Color| {
+        for (j, row) in rows.iter().enumerate() {
+            for (i, ch) in row.chars().enumerate() {
+                if ch == '#' {
+                    draw_rectangle(x + i as f32 * s, y + j as f32 * s, s, s, c);
+                }
+            }
+        }
+    };
+    put(&BODY, col(ui::TEXT));
+    if muted {
+        put(&CROSS, col(ui::RED));
+    } else {
+        put(&WAVES, col(ui::DIM));
+    }
+}
+
 impl Game {
     pub fn draw_ui(&mut self) {
         let s = self.ui_scale;
         let live = self.interactive();
         let (mx, my) = if live { mouse_position() } else { (-1000.0, -1000.0) };
         let pressed = live && is_mouse_button_pressed(MouseButton::Left);
-        let mut cx = Ctx { s, mouse: vec2(mx, my), pressed, over: false };
+        let mut cx = Ctx { s, mouse: vec2(mx, my), pressed, over: false, clicked: std::cell::Cell::new(false) };
         self.city_labels(&cx);
         self.toasts_ui(&mut cx);
         self.top_bar(&mut cx);
@@ -335,6 +363,9 @@ impl Game {
         if self.show_achievements {
             self.achievements_dialog(&mut cx);
         }
+        if self.show_sound {
+            self.sound_dialog(&mut cx);
+        }
         if self.show_help {
             self.help(&mut cx);
         }
@@ -342,6 +373,9 @@ impl Game {
             self.new_world_dialog(&mut cx);
         }
         self.mouse_over_ui = cx.over;
+        if cx.clicked.get() {
+            self.audio.play(crate::sounds::Sfx::Click);
+        }
     }
 
     fn city_labels(&self, cx: &Ctx) {
@@ -404,6 +438,15 @@ impl Game {
         ];
         let mut rx = screen_width() - 4.0 * s;
         let mut clicked: Option<usize> = None;
+        // the speaker opens the sound dialog
+        rx -= 13.0 * s;
+        let speaker = Rect::new(rx, by, 13.0 * s, h);
+        let (_, c) = button(cx, speaker, self.show_sound);
+        speaker_icon(speaker.x + 3.0 * s, speaker.y + 2.5 * s, s, self.audio.settings.muted || self.audio.settings.master == 0.0);
+        if c {
+            clicked = Some(labels.len());
+        }
+        rx -= s;
         for (i, (label, active)) in labels.iter().enumerate() {
             let w = text::width(art, label, s) + 6.0 * s;
             rx -= w;
@@ -462,6 +505,7 @@ impl Game {
             Some(6) => self.toggle_lineages(),
             Some(7) => self.show_stats = !self.show_stats,
             Some(8) => self.show_achievements = !self.show_achievements,
+            Some(9) => self.show_sound = !self.show_sound,
             _ => {}
         }
     }
@@ -1392,6 +1436,101 @@ impl Game {
         }
     }
 
+    fn sound_dialog(&mut self, cx: &mut Ctx) {
+        use crate::music::Mood;
+        let s = cx.s;
+        let (w, row_h) = (230.0 * s, 16.0 * s);
+        let h = 22.0 * s + 4.0 * row_h + 14.0 * s + 2.0 * 9.0 * s + 22.0 * s;
+        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
+        cx.over = true;
+        panel(r, s);
+        let art = &self.art;
+        text::draw(art, "Sonido", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        let live = self.interactive();
+        let down = live && is_mouse_button_down(MouseButton::Left);
+        if !down {
+            self.sound_drag = None;
+        }
+        let set = self.audio.settings;
+        let rows = [("General", set.master), ("Música", set.music), ("Efectos", set.effects), ("Ambiente", set.ambience)];
+        let label_w = rows.iter().map(|r| text::width(art, r.0, s)).fold(0.0, f32::max);
+        let mut changed = None;
+        for (i, (label, value)) in rows.iter().enumerate() {
+            let y = r.y + 22.0 * s + i as f32 * row_h;
+            text::draw(art, label, r.x + 8.0 * s, y + 2.0 * s, s, col(ui::TEXT));
+            let track = Rect::new(r.x + 14.0 * s + label_w, y + s, w - label_w - 52.0 * s, 9.0 * s);
+            let grab = Rect::new(track.x - 3.0 * s, track.y - 3.0 * s, track.w + 6.0 * s, track.h + 6.0 * s);
+            if cx.pressed && cx.hit(grab) {
+                self.sound_drag = Some(i);
+            }
+            let mut v = *value;
+            if self.sound_drag == Some(i) {
+                v = ((cx.mouse.x - track.x) / track.w).clamp(0.0, 1.0);
+                // snap to whole fives
+                v = (v * 20.0).round() / 20.0;
+                if v != *value {
+                    changed = Some((i, v));
+                }
+            }
+            draw_rectangle(track.x, track.y + 3.0 * s, track.w, 3.0 * s, col(ui::BG3));
+            draw_rectangle(track.x, track.y + 3.0 * s, track.w * v, 3.0 * s, col(if set.muted { ui::DIM } else { ui::ACCENT }));
+            let knob = Rect::new((track.x + track.w * v - 2.0 * s).round(), track.y, 4.0 * s, 9.0 * s);
+            let hot = self.sound_drag == Some(i) || cx.hit(grab);
+            draw_rectangle(knob.x, knob.y, knob.w, knob.h, col(if hot { ui::HILITE } else { ui::TEXT }));
+            outline(knob, s, col(ui::SHADOW));
+            let pct = format!("{}%", (v * 100.0).round() as u32);
+            text::draw(art, &pct, track.x + track.w + 6.0 * s, y + 2.0 * s, s, col(ui::DIM));
+        }
+        if let Some((i, v)) = changed {
+            let st = &mut self.audio.settings;
+            match i {
+                0 => st.master = v,
+                1 => st.music = v,
+                2 => st.effects = v,
+                _ => st.ambience = v,
+            }
+            self.audio.changed();
+            if i == 0 || i == 2 {
+                self.audio.play(crate::sounds::Sfx::Click);
+            }
+        }
+        // mute switch
+        let y = r.y + 22.0 * s + 4.0 * row_h + 2.0 * s;
+        let box_r = Rect::new(r.x + 8.0 * s, y, 9.0 * s, 9.0 * s);
+        let (_, toggle) = button(cx, box_r, set.muted);
+        if set.muted {
+            draw_rectangle(box_r.x + 2.0 * s, box_r.y + 2.0 * s, 5.0 * s, 5.0 * s, col(ui::ACCENT));
+        }
+        text::draw(art, "Silenciar todo (tecla V)", box_r.x + box_r.w + 5.0 * s, y + s, s, col(ui::TEXT));
+        if toggle {
+            self.audio.toggle_mute();
+        }
+        // what is playing
+        let fy = y + 14.0 * s;
+        draw_rectangle(r.x + 6.0 * s, fy - 2.0 * s, w - 12.0 * s, s, col(ui::BORDER));
+        let status = if !self.audio.is_enabled() {
+            "Sin sonido en las capturas de prueba.".to_string()
+        } else if self.audio.progress() < 1.0 {
+            format!("Afinando instrumentos... {}%", (self.audio.progress() * 100.0) as u32)
+        } else if self.audio.resting() {
+            "La música calla un rato; volverá.".to_string()
+        } else {
+            let mood = match self.audio.mood() {
+                Mood::Calm => "calma",
+                Mood::Tense => "tensión: hay combates a la vista",
+                Mood::Somber => "pesar: tiempos duros",
+            };
+            format!("Música en {mood}")
+        };
+        text::draw(art, &status, r.x + 8.0 * s, fy + 2.0 * s, s, col(ui::DIM));
+        text::draw(art, "Todo el sonido se sintetiza en el momento.", r.x + 8.0 * s, fy + 11.0 * s, s, col_a(ui::DIM, 0.7));
+        let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + h - 16.0 * s, 12.0 * s, false);
+        if close || (cx.pressed && !cx.hit(r) && self.sound_drag.is_none()) {
+            self.show_sound = false;
+            self.audio.save();
+        }
+    }
+
     fn saves_dialog(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let art = &self.art;
@@ -1490,6 +1629,7 @@ impl Game {
             ("T", "historia en gráficas"),
             ("M", "mostrar u ocultar el minimapa"),
             ("O", "logros"),
+            ("V", "silenciar o activar el sonido"),
             ("F5 / F9", "guardado y carga rápidos"),
             ("N", "nuevo mundo"),
             ("Esc", "inspeccionar / cerrar"),
