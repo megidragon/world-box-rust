@@ -121,6 +121,18 @@ fuente e interfaz son propios.
   - *Complots*: los nobles ambiciosos de otras casas conspiran contra los
     soberanos débiles, cobardes o malditos. Si triunfan, se ciñen la corona; si
     fracasan, son ajusticiados.
+- **Graneros y talleres**:
+  - *Graneros*: las aldeas con campos que llenan la despensa levantan un
+    granero de madera (las ciudades grandes, dos). Cada uno guarda mucha más
+    comida sin que se eche a perder, así que una buena cosecha de otoño da
+    para pasar el invierno. El inspector muestra la comida que cabe.
+  - *Talleres*: los pueblos que crecen montan un taller, con chimenea
+    humeante. Sus herramientas hacen que leñadores, mineros, campesinos y
+    constructores trabajen un 25 % más deprisa.
+  - *Forja*: el hierro solo se trabaja en la forja de un taller. Sin él no
+    hay espadas de hierro ni cotas de malla, por mucho mineral que haya.
+    Cada arma forjada suena a yunque y suelta chispas, y de noche la fragua
+    brilla.
 - **Comercio y mercados**:
   - *Mercados*: las aldeas que crecen levantan un mercado, cuyo toldo lleva el
     color del reino. Cada mes recauda oro de la gente.
@@ -151,7 +163,7 @@ fuente e interfaz son propios.
     al ayuntamiento.
   - *Armas*: las ciudades arman a sus guerreros y a su soberano con lo que hay
     en sus almacenes: lanzas de madera, hachas de piedra y espadas de hierro;
-    escudos y cotas de malla.
+    escudos y cotas de malla. El hierro necesita la forja de un taller.
   - *Mineral de hierro*: los mineros lo sacan sobre todo de las montañas.
 - **Puertos y barcos**: las ciudades costeras levantan un puerto en la orilla
   de un mar abierto (los lagos no cuentan).
@@ -227,10 +239,11 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 31 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 33 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
-    las especies de animales a la vez, los muertos alzados...). Se anuncian al conseguirse y se guardan
+    las especies de animales a la vez, los muertos alzados, una despensa a
+    rebosar, diez talleres...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -350,6 +363,8 @@ crates/
 - `society`: casas, dinastías, culturas y sus costumbres.
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
+- `crafts`: graneros (capacidad de la despensa) y talleres (herramientas y
+  forja).
 - `trade`: mercados, oro, rutas comerciales, caravanas y barcos mercantes
   (con su propio A* por tierra o por mar) y saqueos.
 - `history`: el anuario del mundo, una instantánea por año para las gráficas.
@@ -402,6 +417,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
+# CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 # GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
 # TRAIT=Albino dice dónde hay criaturas con ese rasgo
@@ -410,6 +426,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 ## Hoja de ruta
 
-- Más edificios (graneros, talleres) y progreso por eras.
+- Progreso por eras: saberes que los pueblos descubren con el tiempo.
 - Más monstruos y criaturas del mar.
 - Versión web (WASM), que macroquad ya soporta.

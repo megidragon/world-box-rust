@@ -356,6 +356,8 @@ impl Sky {
                 BuildingKind::Port => (1.6, 0xffd080, 0.4, 0.0),
                 BuildingKind::House => (1.6, 0xffb060, 0.36, 0.0),
                 BuildingKind::Market => (1.8, 0xffc878, 0.4, 0.0),
+                BuildingKind::Granary => (1.2, 0xffc070, 0.25, 0.0),
+                BuildingKind::Workshop => (2.4, 0xff7a28, 0.6, 0.0),
             };
             // not every window is lit
             if b.kind == BuildingKind::House && hash2(b.x, b.y, 0x11) % 5 == 0 {

@@ -38,6 +38,8 @@ pub enum Sfx {
     Eruption,
     /// Coins changing hands at a market.
     Coins,
+    /// Hammer on anvil at a workshop's forge.
+    Anvil,
     // the chronicle
     Founding,
     WarHorn,
@@ -52,7 +54,7 @@ pub enum Sfx {
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 36] = [
+    pub const ALL: [Sfx; 37] = [
         Sfx::Click,
         Sfx::Chime,
         Sfx::Fanfare,
@@ -79,6 +81,7 @@ impl Sfx {
         Sfx::Shower,
         Sfx::Eruption,
         Sfx::Coins,
+        Sfx::Anvil,
         Sfx::Founding,
         Sfx::WarHorn,
         Sfx::Drums,
@@ -96,7 +99,7 @@ impl Sfx {
         match self {
             Sfx::Hit => 4,
             Sfx::Build | Sfx::Dig | Sfx::Pop | Sfx::Death | Sfx::Arrow => 3,
-            Sfx::Splash | Sfx::Birth | Sfx::Thunder | Sfx::Coins => 2,
+            Sfx::Splash | Sfx::Birth | Sfx::Thunder | Sfx::Coins | Sfx::Anvil => 2,
             _ => 1,
         }
     }
@@ -492,6 +495,20 @@ fn sfx(s: Sfx, v: u8, seed: u32) -> Buf {
                 b.tone(at, 0.09, Wave::Sine, f * 1.47, f * 1.46, 0.3, 0.0008);
                 b.hiss(at, 0.015, 5000.0, 4500.0, 2.0, 0.4, 0.0004, seed + k);
             }
+            b.normalize(0.32);
+            b
+        }
+        Sfx::Anvil => {
+            // three ringing blows on hot iron
+            let mut b = Buf::new(0.9);
+            let k = 1.0 + 0.05 * vf;
+            for (n, at) in [0.0f32, 0.22, 0.44].into_iter().enumerate() {
+                let f = 1250.0 * k * if n == 2 { 0.94 } else { 1.0 };
+                b.tone(at, 0.4, Wave::Sine, f, f, 0.6, 0.0005);
+                b.tone(at, 0.3, Wave::Sine, f * 2.76, f * 2.76, 0.25, 0.0005);
+                b.hiss(at, 0.02, 3500.0, 3000.0, 1.5, 0.8, 0.0003, seed + n as u32);
+            }
+            b.reverb(0.2, 0.9);
             b.normalize(0.32);
             b
         }

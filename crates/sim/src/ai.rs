@@ -4,6 +4,7 @@
 //! picks a new task when idle and then advances its current task.
 
 use crate::civ;
+use crate::crafts;
 use crate::defense;
 use crate::era;
 use crate::events::Event;
@@ -1169,7 +1170,10 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         return;
     }
     let p = progress + 1;
-    let needed = if work == Work::Graze { work.duration() } else { (work.duration() as f32 / u.mods.work).round() as u16 };
+    // a workshop's tools speed up the trades that use them
+    let tools = matches!(work, Work::Chop | Work::Mine | Work::Farm | Work::Build) && u.city.and_then(|c| w.city(c)).is_some_and(|c| c.workshop);
+    let speed = u.mods.work * if tools { crafts::TOOLS } else { 1.0 };
+    let needed = if work == Work::Graze { work.duration() } else { (work.duration() as f32 / speed).round() as u16 };
     if p >= needed.max(1) {
         complete_work(w, u, def, work, t);
     } else {

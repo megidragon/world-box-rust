@@ -876,7 +876,15 @@ impl Game {
                     lines.push(Line::Pair("Linaje", name, col(LIFE)));
                 }
                 lines.push(Line::Pair("Viviendas", format!("{} plazas", c.housing), col(ui::TEXT)));
-                lines.push(Line::Pair("Comida", c.food.to_string(), col(if c.food < c.pop as i32 { ui::RED } else { ui::TEXT })));
+                let cap = orbis_sim::crafts::food_cap(c);
+                lines.push(Line::Pair("Comida", format!("{} de {cap}", c.food), col(if c.food < c.pop as i32 { ui::RED } else { ui::TEXT })));
+                if c.granaries > 0 {
+                    let g = if c.granaries == 1 { "1 granero".to_string() } else { format!("{} graneros", c.granaries) };
+                    lines.push(Line::Pair("Despensa", g, col(0xe8c860)));
+                }
+                if c.workshop {
+                    lines.push(Line::Pair("Taller", "con forja".to_string(), col(0xff9a40)));
+                }
                 lines.push(Line::Pair("Madera", c.wood.to_string(), col(ui::TEXT)));
                 lines.push(Line::Pair("Piedra", c.stone.to_string(), col(ui::TEXT)));
                 if c.ore > 0 {

@@ -144,6 +144,12 @@ impl Fx {
                     });
                 }
             }
+            Event::Forge { x, y } => {
+                // sparks off the anvil
+                for _ in 0..10 {
+                    self.spawn(x, y, 0.6, 1.6, 2.4, 0.5, 1.0, 0xffb040, 7.0);
+                }
+            }
             Event::Trade { x, y } => {
                 // a glint of coins changing hands
                 for _ in 0..6 {

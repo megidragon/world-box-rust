@@ -92,6 +92,8 @@ pub struct Art {
     pub temple_mask: Option<Spr>,
     pub market: Spr,
     pub market_mask: Option<Spr>,
+    pub granary: Spr,
+    pub workshop: Spr,
     /// Two walking frames of a caravan, with the realm's pennant.
     pub caravan: [Spr; 2],
     pub caravan_mask: Option<Spr>,
@@ -351,6 +353,12 @@ const MARKET_PAL: Pal = &[
     ('u', 0x9a6a3a),
     ('U', 0x6a4426),
 ];
+/// A barn with its loft door open on the sacks of grain.
+const GRANARY: Rows = &["...rr...", "..rRRr..", ".rRRRRr.", "rRRRRRRr", ".wwwwww.", ".wGGGGw.", ".wGddGw.", ".wGddGw.", "ssssssss"];
+const GRANARY_PAL: Pal = &[('r', 0x9a4a2a), ('R', 0xb85a32), ('w', 0xc89a5a), ('G', 0xe8c860), ('d', 0x5a3a20), ('s', 0x8a8478)];
+/// A smithy: slate roof, a chimney and the glow of the forge.
+const WORKSHOP: Rows = &["......kk", "......kk", "rrrrrrkk", "RRRRRRRR", "wwwwwwww", "wddwwoow", "wddwwoow", "wddwwwww", "ssssssss"];
+const WORKSHOP_PAL: Pal = &[('k', 0x5a5a62), ('r', 0x6a6a7a), ('R', 0x50505e), ('w', 0xb08a60), ('d', 0x4a2e1a), ('o', 0xff9030), ('s', 0x7a7470)];
 /// A covered wagon drawn by an ox, flying the realm's pennant.
 const CARAVAN: [Rows; 2] = [
     &["T........", "Twwww....", "wwwwww..h", "ccccccbbh", "cccccbbb.", ".o..o.b.b"],
@@ -901,6 +909,8 @@ impl Art {
         let temple_mask = b.mask_ex(TEMPLE, true);
         let market = b.outlined(MARKET, MARKET_PAL);
         let market_mask = b.mask_ex(MARKET, true);
+        let granary = b.outlined(GRANARY, GRANARY_PAL);
+        let workshop = b.outlined(WORKSHOP, WORKSHOP_PAL);
         let caravan = [b.outlined(CARAVAN[0], CARAVAN_PAL), b.outlined(CARAVAN[1], CARAVAN_PAL)];
         let caravan_mask = b.mask_ex(CARAVAN[0], true);
         let merchant = b.outlined(MERCHANT, MERCHANT_PAL);
@@ -977,6 +987,8 @@ impl Art {
             temple_mask,
             market,
             market_mask,
+            granary,
+            workshop,
             caravan,
             caravan_mask,
             merchant,

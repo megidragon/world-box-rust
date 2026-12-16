@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 31] = [
+pub const ALL: [Achievement; 33] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -52,6 +52,8 @@ pub const ALL: [Achievement; 31] = [
     a("salteadores", "Salteadores", "Que unos soldados saqueen una caravana o un barco mercante."),
     a("difuntos", "Noche de difuntos", "Que los muertos se alcen de un campo de batalla."),
     a("fauna", "Arca llena", "Que vivan a la vez todas las especies de animales."),
+    a("despensa", "Despensa a rebosar", "Que una ciudad guarde 600 de comida."),
+    a("gremios", "Tierra de gremios", "Que haya diez talleres en el mundo a la vez."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
@@ -202,6 +204,12 @@ impl Achievements {
         }
         if w.diseases.iter().any(|d| d.cases >= 50) {
             self.unlock("epidemia");
+        }
+        if w.living_cities().any(|c| c.food >= 600) {
+            self.unlock("despensa");
+        }
+        if w.living_cities().filter(|c| c.workshop).count() >= 10 {
+            self.unlock("gremios");
         }
         if species::ANIMALS.iter().all(|&s| w.census.species[s as usize] > 0) {
             self.unlock("fauna");

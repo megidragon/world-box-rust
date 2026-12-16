@@ -109,15 +109,16 @@ fn equip(w: &mut World, cid: u32) {
         if handed >= per_review {
             break;
         }
-        let Some((wood, stone, ore)) = w.city(cid).map(|c| (c.wood, c.stone, c.ore)) else { return };
+        let Some((wood, stone, ore, forge)) = w.city(cid).map(|c| (c.wood, c.stone, c.ore, c.workshop)) else { return };
         let Some(u) = w.units.get_idx(idx) else { continue };
         if u.city != Some(cid) || !u.is_adult() || !(u.job == Job::Warrior || u.is_king()) {
             continue;
         }
         // (weapon, armour, wood, stone, ore)
-        let upgrade = if u.weapon < 3 && ore >= 3 {
+        // iron needs a workshop's forge
+        let upgrade = if forge && u.weapon < 3 && ore >= 3 {
             Some((3, u.armour, 0, 0, 3))
-        } else if u.armour < 2 && ore >= 4 {
+        } else if forge && u.armour < 2 && ore >= 4 {
             Some((u.weapon, 2, 0, 0, 4))
         } else if u.weapon < 2 && stone >= 25 && wood >= 10 {
             Some((2, u.armour, 1, 3, 0))
@@ -139,7 +140,20 @@ fn equip(w: &mut World, cid: u32) {
         c.stone -= ds;
         c.ore -= dore;
         handed += 1;
+        if dore > 0 {
+            let at = w.city(cid).and_then(|c| {
+                c.buildings.iter().filter_map(|&b| w.building(b)).find(|b| b.kind == BuildingKind::Workshop).map(|b| b.door())
+            });
+            if let Some((x, y)) = at {
+                w.push_event(Event::Forge { x: x as f32 + 0.5, y: y as f32 - 0.5 });
+            }
+        }
     }
+}
+
+#[cfg(test)]
+pub fn equip_for_tests(w: &mut World, cid: u32) {
+    equip(w, cid);
 }
 
 /// What gets through a target's armour, and its town's walls when it
@@ -314,7 +328,9 @@ mod tests {
         (c.wood, c.stone, c.ore) = (100, 0, 0);
         equip(&mut w, a);
         assert_eq!(w.units.get(id).unwrap().weapon, 1, "a wooden spear");
-        w.city_mut(a).unwrap().ore = 10;
+        // iron wants a forge
+        let c = w.city_mut(a).unwrap();
+        (c.ore, c.workshop) = (10, true);
         equip(&mut w, a);
         equip(&mut w, a);
         let u = w.units.get(id).unwrap();

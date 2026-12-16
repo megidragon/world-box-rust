@@ -89,6 +89,14 @@ fn main() {
     if std::env::var("TRADE").is_ok() {
         trade_report(&w);
     }
+    if std::env::var("CRAFTS").is_ok() {
+        let cities: Vec<_> = w.living_cities().collect();
+        let granaries: u32 = cities.iter().map(|c| c.granaries as u32).sum();
+        let workshops = cities.iter().filter(|c| c.workshop).count();
+        let food: i32 = cities.iter().map(|c| c.food).sum();
+        let iron = w.units.iter().filter(|u| u.weapon >= 3).count();
+        println!("crafts: {granaries} granaries, {workshops}/{} workshops, {food} food stored, {iron} iron swords", cities.len());
+    }
     if std::env::var("SOCIETY").is_ok() {
         print_society(&w);
     }

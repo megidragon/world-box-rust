@@ -4,6 +4,7 @@
 
 pub mod ai;
 pub mod civ;
+pub mod crafts;
 pub mod defense;
 pub mod disasters;
 pub mod ecology;

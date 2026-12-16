@@ -13,6 +13,7 @@ use crate::politics;
 use crate::religion::{self, Tenet};
 use crate::sea;
 use crate::trade;
+use crate::crafts;
 use crate::season;
 use crate::society::{self, Custom};
 use crate::species::{self, STONEBORN, SpeciesId};
@@ -42,6 +43,10 @@ pub enum BuildingKind {
     Temple,
     /// Stalls where the town's trade is done.
     Market,
+    /// Keeps the harvest from spoiling.
+    Granary,
+    /// Tools for the workers and a forge for iron.
+    Workshop,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -92,6 +97,9 @@ pub struct City {
     pub ore: i32,
     /// The treasury, filled by the market and by trade.
     pub gold: i32,
+    /// Finished granaries, and whether there is a finished workshop.
+    pub granaries: u8,
+    pub workshop: bool,
     /// Goods bought and sold this year, and last year.
     pub traded: u32,
     pub traded_last: u32,
@@ -249,7 +257,7 @@ fn city_think(w: &mut World, cid: u32) {
     }
     if let Some(c) = w.city_mut(cid) {
         // Storehouses are finite: surplus spoils.
-        c.food = c.food.min(40 + c.pop as i32 * 6);
+        c.food = c.food.min(crafts::food_cap(c));
         c.wood = c.wood.min(150 + c.pop as i32 * 4);
         c.stone = c.stone.min(150 + c.pop as i32 * 4);
         c.ore = c.ore.min(60 + c.pop as i32 * 2);
@@ -264,6 +272,7 @@ fn city_think(w: &mut World, cid: u32) {
     defense::city_think(w, cid);
     religion::city_think(w, cid);
     trade::city_think(w, cid);
+    crafts::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
     expansion(w, cid);
@@ -282,6 +291,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
     let Some(c) = cities[cid as usize].as_mut() else { return };
     c.buildings.retain(|&b| matches!(buildings.get(b as usize), Some(Some(_))));
     let (mut housing, mut sites) = (0, 0);
+    let (mut granaries, mut workshop) = (0u8, false);
     for &b in &c.buildings {
         let Some(b) = buildings[b as usize].as_mut() else { continue };
         if b.done() {
@@ -289,6 +299,14 @@ fn refresh_buildings(w: &mut World, cid: u32) {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
                 BuildingKind::House => 4,
                 BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market => 0,
+                BuildingKind::Granary => {
+                    granaries += 1;
+                    0
+                }
+                BuildingKind::Workshop => {
+                    workshop = true;
+                    0
+                }
             };
             if b.hp < b.max_hp {
                 b.hp = (b.hp + 4).min(b.max_hp);
@@ -299,6 +317,13 @@ fn refresh_buildings(w: &mut World, cid: u32) {
     }
     c.housing = housing;
     c.sites = sites;
+    c.granaries = granaries;
+    c.workshop = workshop;
+}
+
+#[cfg(test)]
+pub fn refresh_buildings_for_tests(w: &mut World, cid: u32) {
+    refresh_buildings(w, cid);
 }
 
 fn survey_land(w: &mut World, cid: u32) {
@@ -519,6 +544,18 @@ pub fn place_market(w: &mut World, cid: u32) -> bool {
     true
 }
 
+/// Lays out a granary, a workshop or the like somewhere in town, paying
+/// for it; false if there is no room.
+pub fn place_civic(w: &mut World, cid: u32, kind: BuildingKind, wood: i32, stone: i32, work: u16) -> bool {
+    let Some((x, y)) = find_site(w, cid, 2, 2, true) else { return false };
+    let Some(c) = w.city_mut(cid) else { return false };
+    c.wood -= wood;
+    c.stone -= stone;
+    c.sites += 1;
+    place_building(w, cid, kind, x, y, 2, 2, work);
+    true
+}
+
 /// Lays out a watchtower at (x, y).
 pub fn place_tower(w: &mut World, cid: u32, x: i32, y: i32) -> u32 {
     if let Some(c) = w.city_mut(cid) {
@@ -601,7 +638,8 @@ pub(crate) fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32
         BuildingKind::House => 60,
         BuildingKind::Port => 120,
         BuildingKind::Tower | BuildingKind::Temple => 150,
-        BuildingKind::Market => 100,
+        BuildingKind::Market | BuildingKind::Granary => 100,
+        BuildingKind::Workshop => 130,
     };
     w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
     if let Some(c) = w.city_mut(cid) {
@@ -901,6 +939,8 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         stone: if species == STONEBORN { 10 } else { 0 },
         ore: 0,
         gold: 0,
+        granaries: 0,
+        workshop: false,
         traded: 0,
         traded_last: 0,
         walls: 0,

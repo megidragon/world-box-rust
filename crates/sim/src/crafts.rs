@@ -1,0 +1,135 @@
+//! Granaries and workshops. A granary keeps far more food from spoiling,
+//! so a good harvest carries the town through the winter. A workshop
+//! gives woodcutters, miners, farmers and builders better tools, and its
+//! forge is what lets a town work iron into swords and mail.
+
+use crate::civ::{self, BuildingKind, City};
+use crate::world::World;
+
+pub const GRANARY_WOOD: i32 = 35;
+pub const GRANARY_STONE: i32 = 0;
+pub const WORKSHOP_WOOD: i32 = 40;
+pub const WORKSHOP_STONE: i32 = 20;
+/// How much faster work goes with a workshop's tools.
+pub const TOOLS: f32 = 1.25;
+
+/// Food a town can keep before the surplus spoils.
+pub fn food_cap(c: &City) -> i32 {
+    let pop = c.pop as i32;
+    40 + pop * 6 + c.granaries as i32 * (100 + pop * 4)
+}
+
+/// Granaries a town wants as it grows.
+pub fn most_granaries(tier: u8) -> u8 {
+    match tier {
+        0 => 0,
+        1 | 2 => 1,
+        _ => 2,
+    }
+}
+
+fn planned(w: &World, c: &City, kind: BuildingKind) -> usize {
+    c.buildings.iter().filter(|&&b| w.building(b).is_some_and(|b| b.kind == kind)).count()
+}
+
+/// Raises a granary when the stores overflow, and a workshop once the
+/// town is big enough to keep craftsmen.
+pub fn city_think(w: &mut World, cid: u32) {
+    let Some(c) = w.city(cid) else { return };
+    if c.sites > 0 {
+        return;
+    }
+    let granaries = planned(w, c, BuildingKind::Granary);
+    let full = c.food * 5 >= food_cap(c) * 4;
+    if granaries < most_granaries(c.tier) as usize && full && c.farms >= 4 && c.wood >= GRANARY_WOOD + 15 && c.stone >= GRANARY_STONE {
+        civ::place_civic(w, cid, BuildingKind::Granary, GRANARY_WOOD, GRANARY_STONE, 80);
+        return;
+    }
+    let Some(c) = w.city(cid) else { return };
+    if planned(w, c, BuildingKind::Workshop) == 0 && c.tier >= 2 && c.wood >= WORKSHOP_WOOD + 20 && c.stone >= WORKSHOP_STONE {
+        civ::place_civic(w, cid, BuildingKind::Workshop, WORKSHOP_WOOD, WORKSHOP_STONE, 100);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::species;
+    use crate::terrain::H_LAND;
+    use crate::unit::Job;
+
+    fn town() -> (World, u32) {
+        let mut w = World::empty(64, 48, 4);
+        w.grid.height.fill(H_LAND + 20);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        let id = w.spawn_unit(species::HUMAN, 30, 24, 30.0).unwrap();
+        let mut founder = w.units.take(id.idx as usize).unwrap();
+        let cid = civ::found_city(&mut w, &mut founder, 30, 24, None).unwrap();
+        w.units.put_back(id.idx as usize, founder);
+        // its land, so there is room to build
+        for y in 16..33 {
+            for x in 22..39 {
+                let i = w.grid.idx(x, y);
+                if w.grid.owner[i] == 0 {
+                    w.grid.owner[i] = cid + 1;
+                }
+            }
+        }
+        (w, cid)
+    }
+
+    fn finish(w: &mut World, cid: u32) {
+        let ids: Vec<u32> = w.city(cid).unwrap().buildings.clone();
+        for b in ids {
+            let b = w.buildings[b as usize].as_mut().unwrap();
+            b.progress = b.needed;
+        }
+        civ::refresh_buildings_for_tests(w, cid);
+    }
+
+    #[test]
+    fn full_stores_build_a_granary_that_holds_more() {
+        let (mut w, cid) = town();
+        {
+            let c = w.city_mut(cid).unwrap();
+            (c.pop, c.tier, c.farms, c.wood, c.stone) = (20, 1, 6, 200, 50);
+            c.food = food_cap(c);
+        }
+        let before = food_cap(w.city(cid).unwrap());
+        city_think(&mut w, cid);
+        assert!(w.buildings.iter().flatten().any(|b| b.kind == BuildingKind::Granary), "a granary is planned");
+        w.city_mut(cid).unwrap().sites = 0;
+        finish(&mut w, cid);
+        let c = w.city(cid).unwrap();
+        assert_eq!(c.granaries, 1);
+        assert!(food_cap(c) > before + 100);
+    }
+
+    #[test]
+    fn only_a_workshop_forges_iron() {
+        let (mut w, cid) = town();
+        for k in w.cultures.iter_mut() {
+            k.customs = 0;
+        }
+        let soldier = w.spawn_unit(species::HUMAN, 31, 25, 25.0).unwrap();
+        {
+            let u = w.units.get_mut(soldier).unwrap();
+            (u.city, u.job, u.weapon, u.armour) = (Some(cid), Job::Warrior, 2, 1);
+        }
+        civ::census(&mut w);
+        w.city_mut(cid).unwrap().ore = 50;
+        crate::defense::equip_for_tests(&mut w, cid);
+        assert_eq!(w.units.get(soldier).unwrap().weapon, 2, "no forge, no iron");
+        {
+            let c = w.city_mut(cid).unwrap();
+            (c.pop, c.tier, c.wood, c.stone) = (30, 2, 200, 80);
+        }
+        city_think(&mut w, cid);
+        w.city_mut(cid).unwrap().sites = 0;
+        finish(&mut w, cid);
+        assert!(w.city(cid).unwrap().workshop);
+        crate::defense::equip_for_tests(&mut w, cid);
+        assert_eq!(w.units.get(soldier).unwrap().weapon, 3, "the forge makes a sword");
+    }
+}

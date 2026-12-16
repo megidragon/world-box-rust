@@ -229,7 +229,15 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         BuildingKind::Tower if b.done() => (art.tower, art.tower_mask),
         BuildingKind::Temple if b.done() => (art.temple, art.temple_mask),
         BuildingKind::Market if b.done() => (art.market, art.market_mask),
-        BuildingKind::House | BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market => (art.scaffold, None),
+        BuildingKind::Granary if b.done() => (art.granary, None),
+        BuildingKind::Workshop if b.done() => (art.workshop, None),
+        BuildingKind::House
+        | BuildingKind::Port
+        | BuildingKind::Tower
+        | BuildingKind::Temple
+        | BuildingKind::Market
+        | BuildingKind::Granary
+        | BuildingKind::Workshop => (art.scaffold, None),
     };
     let (sw, sh) = art.size(spr);
     let (fx, fy) = ctx.cam.world_to_screen(b.x as f32, (b.y + b.h) as f32);
@@ -243,6 +251,16 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         let faith = (b.kind == BuildingKind::Temple).then(|| city.and_then(|c| c.religion).and_then(|r| w.religions.get(r as usize))).flatten();
         let c = faith.map_or_else(|| team_color(w, city.map(|c| c.kingdom)), |r| col(r.color));
         art.draw(m, sx, sy, s, false, c);
+    }
+    if b.kind == BuildingKind::Workshop && b.done() && !ruined {
+        // smoke curling up from the chimney
+        let chimney = (sx + (sw - 1.5) * s, sy);
+        for k in 0..3u32 {
+            let t = ((ctx.time * 0.6 + k as f64 / 3.0 + b.id as f64 * 0.31) % 1.0) as f32;
+            let drift = (t * 3.0 + k as f32).sin() * 1.5 * s;
+            let size = (1.0 + t * 2.0).round() * s;
+            draw_rectangle(chimney.0 + drift, chimney.1 - t * 9.0 * s - size, size, size, col_a(0xb8b4b0, 0.55 * (1.0 - t)));
+        }
     }
     if !b.done() {
         let p = b.progress as f32 / b.needed.max(1) as f32;

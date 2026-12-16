@@ -382,6 +382,7 @@ impl Audio {
             Event::Explosion { x, y, .. } => (Sfx::Boom, x, y, true, 1.0),
             Event::Eruption { x, y } => (Sfx::Eruption, x, y, true, 1.0),
             Event::Trade { x, y } => (Sfx::Coins, x, y, false, 0.8),
+            Event::Forge { x, y } => (Sfx::Anvil, x, y, false, 0.8),
             Event::Rain { x, y, .. } => {
                 if Self::spatial(cam, x, y, true).is_some() {
                     self.rain = 1.0;
