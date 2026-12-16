@@ -447,7 +447,19 @@ pub struct TerrainView {
     seed: u32,
     /// The season's look the chunks are baked with.
     look: Look,
+    /// When each chunk was last baked, in seconds since `clock`.
+    baked: Vec<f32>,
+    clock: std::time::Instant,
+    /// Bake every dirty chunk on the next update, however fresh.
+    rush: bool,
 }
+
+/// How often a chunk in view may be baked again. Plants grow somewhere in
+/// nearly every chunk every day, so baking each change at once would keep
+/// redrawing the whole map; nobody notices grass that is a moment late.
+const FRESH_IN_VIEW: f32 = 0.4;
+/// The same for chunks out of view, which only feed the minimap.
+const FRESH_AWAY: f32 = 2.0;
 
 impl TerrainView {
     /// Bakes the whole map, dressed for the world's point of the year.
@@ -477,6 +489,9 @@ impl TerrainView {
             scratch_ov: blank,
             seed: world.seed as u32 ^ 0x7A11,
             look,
+            baked: vec![f32::NEG_INFINITY; n],
+            clock: std::time::Instant::now(),
+            rush: true,
         };
         world.grid.mark_all_dirty();
         view.update(world, usize::MAX, None);
@@ -492,9 +507,29 @@ impl TerrainView {
         }
     }
 
-    /// Re-bakes dirty chunks, nearest to the camera first, at most `budget` per call.
+    /// Shows the player's own changes on the next frame instead of waiting
+    /// for their chunks' turn.
+    pub fn rush(&mut self) {
+        self.rush = true;
+    }
+
+    /// Re-bakes dirty chunks, nearest to the camera first, at most `budget`
+    /// per call; a chunk baked moments ago waits a little (see FRESH_IN_VIEW).
     pub fn update(&mut self, world: &mut World, budget: usize, cam: Option<&Camera>) {
-        let mut dirty: Vec<usize> = (0..world.grid.dirty.len()).filter(|&c| world.grid.dirty[c]).collect();
+        let now = self.clock.elapsed().as_secs_f32();
+        let rush = std::mem::take(&mut self.rush) || cam.is_none();
+        // chunks on screen; zoomed out, the whole map is
+        let view = cam.filter(|c| c.detailed()).map(|c| {
+            let (x0, y0, x1, y1) = c.view_tiles(0);
+            (x0.div_euclid(CHUNK), y0.div_euclid(CHUNK), x1.div_euclid(CHUNK), y1.div_euclid(CHUNK))
+        });
+        let cw = self.chunks_x;
+        let ripe = |c: usize| {
+            let (x, y) = (c as i32 % cw, c as i32 / cw);
+            let seen = view.is_none_or(|(x0, y0, x1, y1)| (x0..=x1).contains(&x) && (y0..=y1).contains(&y));
+            now - self.baked[c] >= if seen { FRESH_IN_VIEW } else { FRESH_AWAY }
+        };
+        let mut dirty: Vec<usize> = (0..world.grid.dirty.len()).filter(|&c| world.grid.dirty[c] && (rush || ripe(c))).collect();
         if dirty.is_empty() {
             return;
         }
@@ -509,6 +544,7 @@ impl TerrainView {
         let realms = Realms::new(world);
         for &c in dirty.iter().take(budget) {
             world.grid.dirty[c] = false;
+            self.baked[c] = now;
             self.bake(&world.grid, &realms, c);
         }
         self.overview.update(&self.overview_img);

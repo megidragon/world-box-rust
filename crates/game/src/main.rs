@@ -50,6 +50,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --season NOMBRE       avanza hasta mediados de una estación (primavera, verano, otono, invierno)
   --hour H              hora del día al empezar (0-24; 22 es de noche)
   --paused              empieza en pausa
+  --fps N               fotogramas por segundo como máximo en esta sesión (0 = sin límite)
   --era NOMBRE          empieza en una era (calma, bonanza, sequia, tormentas, escarcha, ignea, discordia)
   --disaster NOMBRE     desata un desastre (storm, meteors, quake, wildfire, eruption, locusts, golem, serpent, undead, embers, ogre)
   --load N              carga la partida de la ranura N
@@ -57,7 +58,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --laws / --saves      abre el diálogo de leyes o el de partidas
   --lineages            abre el árbol de linajes
   --stats               abre la historia en gráficas
-  --sound               abre el diálogo de sonido
+  --sound               abre el diálogo de sonido y rendimiento
   --volume N            volumen general de esta sesión (0-100)
   --audio               con --screenshot, carga y reproduce el sonido
   --select-ruler        selecciona al soberano del reino más poblado
@@ -80,7 +81,22 @@ async fn main() {
         }
     };
     let mut game = game::Game::new(opts);
+    // frames are paced against a steady clock, so the cap holds on average
+    // and a slow frame is not made up for with a burst of quick ones
+    let mut deadline = std::time::Instant::now();
     while game.frame() {
+        let now = std::time::Instant::now();
+        match game.frame_budget() {
+            Some(budget) => {
+                deadline += budget;
+                if deadline > now {
+                    std::thread::sleep(deadline - now);
+                } else {
+                    deadline = now;
+                }
+            }
+            None => deadline = now,
+        }
         next_frame().await;
     }
 }

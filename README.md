@@ -357,6 +357,19 @@ fuente e interfaz son propios.
   - *Mezcla*: volumen general, de música, de efectos y de ambiente desde el
     altavoz de la barra superior. `V` lo silencia todo. Se guarda en
     `~/.local/share/orbis/sonido.txt`.
+- **Ligero con el ordenador**:
+  - *Fotogramas*: el diálogo del altavoz (Sonido y rendimiento) limita la
+    imagen a 30 o 60 fotogramas por segundo (60 de serie) o la deja sin límite.
+    Entre fotograma y fotograma el juego duerme en lugar de dibujar de más.
+  - *Reposo*: en pausa y sin tocar nada durante un segundo, baja a 15
+    fotogramas por segundo; vuelve al ritmo normal en cuanto se mueve el
+    ratón o se pulsa una tecla.
+  - *Simulación acotada*: el mundo dispone de unos milisegundos por
+    fotograma; a velocidad x32 en un mundo muy poblado avanza algo más
+    despacio de lo pedido en lugar de acaparar el procesador.
+  - *Terreno sin prisas*: la hierba que crece se redibuja como mucho un par
+    de veces por segundo en pantalla y cada dos segundos fuera de ella; lo
+    que pinta el jugador aparece al instante.
 
 ## Cómo jugar
 
@@ -381,7 +394,8 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--load N` | Carga la partida de la ranura N |
 | `--lineages` | Abre el árbol de linajes |
 | `--stats` | Abre la historia en gráficas (con las rutas comerciales) |
-| `--sound` | Abre el diálogo de sonido |
+| `--sound` | Abre el diálogo de sonido y rendimiento |
+| `--fps N` | Fotogramas por segundo como máximo en esta sesión (0 = sin límite) |
 | `--volume N` | Volumen general de esta sesión (0 a 100) |
 | `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
 | `--season NOMBRE` | Avanza hasta mediados de una estación (`primavera`, `verano`, `otono`, `invierno`) |

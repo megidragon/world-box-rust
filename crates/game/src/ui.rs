@@ -1594,12 +1594,12 @@ impl Game {
         use crate::music::Mood;
         let s = cx.s;
         let (w, row_h) = (230.0 * s, 16.0 * s);
-        let h = 22.0 * s + 4.0 * row_h + 14.0 * s + 2.0 * 9.0 * s + 22.0 * s;
+        let h = 22.0 * s + 4.0 * row_h + 14.0 * s + 16.0 * s + 2.0 * 9.0 * s + 22.0 * s;
         let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
         cx.over = true;
         panel(r, s);
         let art = &self.art;
-        text::draw(art, "Sonido", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
+        text::draw(art, "Sonido y rendimiento", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
         let live = self.interactive();
         let down = live && is_mouse_button_down(MouseButton::Left);
         if !down {
@@ -1659,8 +1659,22 @@ impl Game {
         if toggle {
             self.audio.toggle_mute();
         }
+        // frame cap: fewer frames, less work for the computer
+        let y = y + 14.0 * s;
+        text::draw(art, "Fotogramas", r.x + 8.0 * s, y + 2.0 * s, s, col(ui::TEXT));
+        let mut bx = r.x + 14.0 * s + text::width(art, "Fotogramas", s);
+        for fps in crate::audio::FPS_CHOICES {
+            let label = if fps == 0 { "Sin límite".to_string() } else { fps.to_string() };
+            let (b, hit) = text_button(cx, art, &label, bx, y, 11.0 * s, set.fps == fps);
+            bx += b.w + 3.0 * s;
+            if hit && set.fps != fps {
+                self.audio.settings.fps = fps;
+                self.audio.changed();
+                self.audio.play(crate::sounds::Sfx::Click);
+            }
+        }
         // what is playing
-        let fy = y + 14.0 * s;
+        let fy = y + 16.0 * s;
         draw_rectangle(r.x + 6.0 * s, fy - 2.0 * s, w - 12.0 * s, s, col(ui::BORDER));
         let status = if !self.audio.is_enabled() {
             "Sin sonido en las capturas de prueba.".to_string()

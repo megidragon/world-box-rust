@@ -30,6 +30,11 @@ use crate::tools::{self, Action, Category, Tool};
 
 /// Simulation speeds: label and ticks (days) per second.
 pub const SPEEDS: [(&str, f32); 6] = [("x1", 20.0), ("x2", 40.0), ("x4", 80.0), ("x8", 160.0), ("x16", 320.0), ("x32", 640.0)];
+/// Most time the simulation may take in one frame.
+const SIM_BUDGET: std::time::Duration = std::time::Duration::from_millis(7);
+/// Frames per second while paused with nobody touching anything.
+const IDLE_FPS: u32 = 15;
+
 pub const SIZES: [(&str, i32, i32); 3] = [("Pequeño", 160, 120), ("Mediano", 256, 192), ("Grande", 384, 256)];
 
 #[derive(Clone, Debug)]
@@ -73,6 +78,8 @@ pub struct Options {
     pub select_boat: bool,
     pub quicksave: bool,
     pub load: Option<usize>,
+    /// Frame cap for this session (0 = none).
+    pub fps: Option<u32>,
 }
 
 impl Default for Options {
@@ -112,6 +119,7 @@ impl Default for Options {
             select_boat: false,
             quicksave: false,
             load: None,
+            fps: None,
         }
     }
 }
@@ -173,6 +181,7 @@ impl Options {
                 "--select-wonder" => o.select_wonder = true,
                 "--audio" => o.audio = true,
                 "--paused" => o.paused = true,
+                "--fps" => o.fps = Some(val("--fps")?.parse().map_err(|_| "fotogramas inválidos")?),
                 "--hour" => o.hour = Some(val("--hour")?.parse::<f32>().map_err(|_| "hora inválida")?),
                 "--season" => {
                     use orbis_sim::season::Season;
@@ -363,6 +372,9 @@ pub struct Game {
     pub achievements: Achievements,
     pub audio: Audio,
     pub sky: Sky,
+    /// When the player last touched anything, and where the mouse was.
+    last_input: f64,
+    last_mouse: (f32, f32),
     pub show_sound: bool,
     /// Trade routes drawn over the map.
     pub show_routes: bool,
@@ -452,6 +464,8 @@ impl Game {
             achievements: Achievements::load(opts.screenshot.is_none()),
             audio: Audio::new(opts.screenshot.is_none() || opts.audio, opts.screenshot.is_none(), opts.volume),
             sky: Sky::new(opts.hour.unwrap_or(9.0), random_seed() as u32),
+            last_input: 0.0,
+            last_mouse: (0.0, 0.0),
             show_sound: opts.sound_dialog,
             show_routes: opts.routes,
             sound_drag: None,
@@ -616,6 +630,33 @@ impl Game {
         }
     }
 
+    /// Notes input, to know when the player is just watching a paused world.
+    fn watch_input(&mut self) {
+        let m = mouse_position();
+        let busy = m != self.last_mouse
+            || mouse_wheel().1 != 0.0
+            || is_mouse_button_down(MouseButton::Left)
+            || is_mouse_button_down(MouseButton::Right)
+            || is_mouse_button_down(MouseButton::Middle)
+            || !get_keys_down().is_empty();
+        self.last_mouse = m;
+        if busy {
+            self.last_input = self.time;
+        }
+    }
+
+    /// Shortest time a frame should take: the player's cap, or far fewer
+    /// frames while the world is paused and nobody is touching anything.
+    /// None draws as fast as the screen allows (and in test screenshots).
+    pub fn frame_budget(&self) -> Option<std::time::Duration> {
+        if !self.interactive() {
+            return None;
+        }
+        let idle = self.paused && self.time - self.last_input > 1.0 && self.toasts.is_empty();
+        let fps = if idle { IDLE_FPS } else { self.opts.fps.unwrap_or(self.audio.settings.fps) };
+        (fps > 0).then(|| std::time::Duration::from_secs_f64(1.0 / fps as f64))
+    }
+
     /// Screenshot runs ignore the keyboard and mouse entirely.
     pub fn interactive(&self) -> bool {
         self.opts.screenshot.is_none()
@@ -654,6 +695,7 @@ impl Game {
         }
 
         if self.interactive() {
+            self.watch_input();
             self.keyboard(dt);
         }
         self.cam.update(dt);
@@ -672,6 +714,10 @@ impl Game {
         self.fx.update(dt, &self.world, &mut self.cam);
 
         clear_background(col(0x10243e));
+        if !self.interactive() {
+            // test screenshots show the land exactly as it is
+            self.terrain.rush();
+        }
         self.terrain.update(&mut self.world, 12, Some(&self.cam));
         self.terrain.draw(&self.cam, self.world.grid.w, self.world.grid.h, self.show_territory);
         let (selected_unit, selected_city, selected_boat) = match self.selection {
@@ -736,11 +782,16 @@ impl Game {
         let t0 = Instant::now();
         let mut steps = 0;
         while self.acc >= 1.0 && steps < 64 {
+            // the world gets a slice of each frame; at top speeds on a busy
+            // world it simply runs a little slower than asked
+            if steps > 0 && t0.elapsed() >= SIM_BUDGET {
+                break;
+            }
             self.world.step();
             self.acc -= 1.0;
             steps += 1;
         }
-        if steps == 64 {
+        if self.acc >= 1.0 {
             self.acc = self.acc.min(1.0);
         }
         if steps > 0 {
@@ -1025,6 +1076,8 @@ impl Game {
         if !self.world.grid.in_bounds(x, y) {
             return;
         }
+        // the player's own strokes show at once
+        self.terrain.rush();
         if let Some((cat, _)) = self.tool {
             let reach = brush as f32 - 0.5;
             let touched = self.world.units.iter().filter(|u| u.dist2(x as f32 + 0.5, y as f32 + 0.5) <= reach * reach).count();
