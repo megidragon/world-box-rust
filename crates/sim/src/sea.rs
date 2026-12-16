@@ -653,8 +653,10 @@ fn release(w: &mut World, b: &mut Boat, drown: bool, wrecked: bool) {
     }
 }
 
-/// Lightning, meteors and the like sink the boats they hit.
+/// Lightning, meteors and the like sink the boats they hit (and wreck the
+/// convoys of the trade routes).
 pub fn sink_near(w: &mut World, x: f32, y: f32, r: f32) {
+    crate::trade::wreck_near(w, x, y, r);
     for id in 0..w.boats.len() {
         let hit = w.boats[id].as_ref().is_some_and(|b| (b.x - x).powi(2) + (b.y - y).powi(2) <= r * r);
         if hit {

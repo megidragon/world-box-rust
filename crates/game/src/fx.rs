@@ -144,6 +144,12 @@ impl Fx {
                     });
                 }
             }
+            Event::Trade { x, y } => {
+                // a glint of coins changing hands
+                for _ in 0..6 {
+                    self.spawn(x, y, 0.8, 0.5, 1.4, 0.8, 1.0, 0xffd040, 2.0);
+                }
+            }
             Event::Born { x, y } => {
                 for _ in 0..4 {
                     self.spawn(x, y, 0.6, 0.6, 1.0, 0.6, 1.0, 0xfff0a0, 0.0);

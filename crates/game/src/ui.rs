@@ -10,6 +10,7 @@ use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
 use orbis_sim::defense::{ARMOURS, WALLS, WEAPONS};
 use orbis_sim::sea::{self, Mission, Voyage};
 use orbis_sim::politics;
+use orbis_sim::trade;
 use orbis_sim::religion::{self, Tenet};
 use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
@@ -123,6 +124,7 @@ fn kind_color(k: LogKind) -> u32 {
 const LIFE: u32 = 0x6ad0b0;
 /// Colour of faiths in the chronicle and their dogmas.
 const FAITH: u32 = 0xf0d070;
+const GOLD: u32 = 0xf2c84a;
 
 fn tone_color(t: Tone) -> u32 {
     match t {
@@ -894,6 +896,27 @@ impl Game {
                     };
                     lines.push(Line::Pair("Puerto", v, col(ui::BLUE)));
                 }
+                // the market and its trade
+                let market = c.buildings.iter().filter_map(|&b| w.building(b)).find(|b| b.kind == BuildingKind::Market);
+                if market.is_some() || c.gold > 0 {
+                    lines.push(Line::Pair("Oro", c.gold.to_string(), col(GOLD)));
+                }
+                if let Some(m) = market {
+                    let v = if !m.done() {
+                        "en obras".to_string()
+                    } else if c.traded_last > 0 {
+                        format!("{} mercancías al año", c.traded_last)
+                    } else {
+                        "abierto".to_string()
+                    };
+                    lines.push(Line::Pair("Mercado", v, col(ui::TEXT)));
+                    for r in trade::routes_of(w, cid) {
+                        let other = if r.a == cid { r.b } else { r.a };
+                        let Some(o) = w.city(other) else { continue };
+                        let by = if r.sea { " por mar" } else { "" };
+                        lines.push(Line::Text(format!("Comercia con {}{by}", o.name), col(GOLD)));
+                    }
+                }
                 lines.push(Line::Gap);
                 for j in [Job::Farmer, Job::Gatherer, Job::Woodcutter, Job::Miner, Job::Builder, Job::Warrior] {
                     let n = c.jobs[j as usize];
@@ -916,6 +939,10 @@ impl Game {
                     }
                     lines.push(Line::Pair("Ciudades", k.cities.to_string(), col(ui::TEXT)));
                     lines.push(Line::Pair("Ejército", k.army.to_string(), col(ui::TEXT)));
+                    let treasury: i32 = w.living_cities().filter(|t| t.kingdom == k.id).map(|t| t.gold).sum();
+                    if treasury > 0 {
+                        lines.push(Line::Pair("Tesoro", treasury.to_string(), col(GOLD)));
+                    }
                     if let Some(lord) = k.overlord.and_then(|l| w.kingdom(l)) {
                         lines.push(Line::Pair("Vasallo de", lord.name.clone(), crate::palette::kingdom(lord.color)));
                     }
@@ -970,6 +997,30 @@ impl Game {
                 }
                 if b.catch > 0 {
                     lines.push(Line::Pair("Pesca", format!("{} de comida", b.catch), col(ui::TEXT)));
+                }
+                follow_button = true;
+            }
+            Selection::Caravan(id) => {
+                let Some(c) = w.caravans.get(id as usize).and_then(|c| c.as_ref()) else {
+                    self.selection = Selection::None;
+                    return;
+                };
+                lines.push(Line::Title(c.name().to_string(), col(ui::TEXT)));
+                if let Some(k) = w.kingdom(c.kingdom) {
+                    lines.push(Line::Text(k.name.clone(), crate::palette::kingdom(k.color)));
+                }
+                lines.push(Line::Gap);
+                let name = |t: u32| w.city(t).map_or("?".to_string(), |t| t.name.clone());
+                lines.push(Line::Pair("Sale de", name(c.from), col(ui::TEXT)));
+                lines.push(Line::Pair("Rumbo a", name(c.to), col(ui::TEXT)));
+                let cargo = match c.cargo {
+                    Some((r, n)) => format!("{n} de {}", trade::resource_name(r)),
+                    None => "baratijas".to_string(),
+                };
+                lines.push(Line::Pair("Carga", cargo, col(GOLD)));
+                if let Some(r) = w.routes.get(c.route as usize).and_then(|r| r.as_ref()) {
+                    lines.push(Line::Pair("Viajes", r.trips.to_string(), col(ui::DIM)));
+                    lines.push(Line::Pair("Desde", format!("el año {}", r.founded / TICKS_PER_YEAR), col(ui::DIM)));
                 }
                 follow_button = true;
             }
@@ -1356,6 +1407,7 @@ impl Game {
                     Series { name: "Guerras".into(), color: col(ui::RED), values: pick(|y| y.wars) },
                     Series { name: "Barcos".into(), color: col(0x8ad0e0), values: pick(|y| y.boats) },
                     Series { name: "Religiones".into(), color: col(FAITH), values: pick(|y| y.faiths) },
+                    Series { name: "Rutas comerciales".into(), color: col(GOLD), values: pick(|y| y.routes) },
                 ]
             }
         };
@@ -1651,6 +1703,7 @@ impl Game {
             ("M", "mostrar u ocultar el minimapa"),
             ("O", "logros"),
             ("V", "silenciar o activar el sonido"),
+            ("C", "mostrar u ocultar las rutas comerciales"),
             ("F5 / F9", "guardado y carga rápidos"),
             ("N", "nuevo mundo"),
             ("Esc", "inspeccionar / cerrar"),

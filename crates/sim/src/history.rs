@@ -22,6 +22,9 @@ pub struct YearStats {
     pub wars: u16,
     pub boats: u16,
     pub faiths: u16,
+    /// Open trade routes and gold in all treasuries.
+    pub routes: u16,
+    pub gold: u32,
     /// The most populous realms: (kingdom id, population).
     pub realms: Vec<(u32, u32)>,
 }
@@ -53,6 +56,8 @@ pub fn update(w: &mut World) {
         wars: w.wars.len() as u16,
         boats: w.boats.iter().flatten().filter(|b| b.kind == BoatKind::Fishing || b.kind == BoatKind::Transport).count() as u16,
         faiths: w.religions.iter().filter(|r| r.cities > 0).count() as u16,
+        routes: crate::trade::open_routes(w).count() as u16,
+        gold: w.living_cities().map(|c| c.gold.max(0) as u32).sum(),
         realms,
     };
     w.history.push(stats);

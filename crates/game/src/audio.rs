@@ -381,6 +381,7 @@ impl Audio {
             Event::Explosion { x, y, radius } if radius <= 0.0 => (Sfx::Quake, x, y, true, 1.0),
             Event::Explosion { x, y, .. } => (Sfx::Boom, x, y, true, 1.0),
             Event::Eruption { x, y } => (Sfx::Eruption, x, y, true, 1.0),
+            Event::Trade { x, y } => (Sfx::Coins, x, y, false, 0.8),
             Event::Rain { x, y, .. } => {
                 if Self::spatial(cam, x, y, true).is_some() {
                     self.rain = 1.0;
@@ -438,6 +439,7 @@ impl Audio {
             match kind {
                 LogKind::War if text.starts_with("¡Guerra!") => Sfx::WarHorn,
                 LogKind::War if text.contains("conquista") || text.contains("ha caído") || text.contains("derroca") => Sfx::Drums,
+                LogKind::Peace if text.starts_with("Comercio entre") => Sfx::Coins,
                 LogKind::Peace => Sfx::Accord,
                 LogKind::Civ if text.contains(" funda ") => Sfx::Founding,
                 LogKind::Death => Sfx::Toll,

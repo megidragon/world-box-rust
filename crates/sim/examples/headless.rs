@@ -86,6 +86,9 @@ fn main() {
     if std::env::var("GENES").is_ok() {
         print_genetics(&w);
     }
+    if std::env::var("TRADE").is_ok() {
+        trade_report(&w);
+    }
     if std::env::var("SOCIETY").is_ok() {
         print_society(&w);
     }
@@ -205,4 +208,27 @@ fn print_cities(w: &World) {
             c.jobs
         );
     }
+}
+
+/// Markets, routes, convoys and treasuries at the end of the run.
+fn trade_report(w: &World) {
+    use orbis_sim::trade;
+    let cities: Vec<_> = w.living_cities().collect();
+    let markets = cities.iter().filter(|c| trade::has_market(w, c.id)).count();
+    let open: Vec<_> = trade::open_routes(w).collect();
+    let sea = open.iter().filter(|r| r.sea).count();
+    let closed = w.routes.iter().flatten().filter(|r| r.closed.is_some()).count();
+    let convoys = w.caravans.iter().flatten().count();
+    let trips: u32 = w.routes.iter().flatten().map(|r| r.trips).sum();
+    let goods: u32 = w.routes.iter().flatten().map(|r| r.goods).sum();
+    let gold: i32 = cities.iter().map(|c| c.gold).sum();
+    let traded: u32 = cities.iter().map(|c| c.traded_last).sum();
+    let foreign = open.iter().filter(|r| w.city(r.a).map(|c| c.kingdom) != w.city(r.b).map(|c| c.kingdom)).count();
+    let raids = w.chronicle.iter().filter(|e| e.text.contains("saquea") || e.text.contains("destroza") || e.text.contains("hunde un barco mercante")).count();
+    println!(
+        "trade: {markets}/{} markets, {} open routes ({sea} by sea, {foreign} between realms), {closed} closed, {convoys} convoys, \
+         {trips} trips, {goods} goods, {traded} traded last year, {gold} gold, {raids} raids in the chronicle",
+        cities.len(),
+        open.len()
+    );
 }

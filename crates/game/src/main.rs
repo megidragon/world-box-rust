@@ -62,6 +62,8 @@ const USAGE: &str = "Uso: orbis [opciones]
   --audio               con --screenshot, carga y reproduce el sonido
   --select-ruler        selecciona al soberano del reino más poblado
   --select-boat         selecciona un barco (una nave, si hay alguna)
+  --select-caravan      selecciona una caravana o un barco mercante
+  --routes              muestra las rutas comerciales
   --screenshot RUTA     guarda una captura y sale (tras --frames N)";
 
 #[macroquad::main(window_conf)]

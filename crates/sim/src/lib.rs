@@ -28,6 +28,7 @@ pub mod society;
 pub mod spatial;
 pub mod species;
 pub mod terrain;
+pub mod trade;
 pub mod traits;
 pub mod unit;
 pub mod world;

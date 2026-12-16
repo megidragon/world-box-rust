@@ -22,7 +22,7 @@ use crate::sounds::Sfx;
 use crate::art::Art;
 use crate::camera::Camera;
 use crate::fx::Fx;
-use crate::palette::{col, ui};
+use crate::palette::{col, col_a, ui};
 use crate::scene::{Scene, SceneCtx};
 use crate::saves;
 use crate::terrain_view::TerrainView;
@@ -57,6 +57,8 @@ pub struct Options {
     pub lineages_dialog: bool,
     pub stats_dialog: bool,
     pub sound_dialog: bool,
+    pub routes: bool,
+    pub select_caravan: bool,
     /// Sound in test screenshots too.
     pub audio: bool,
     /// Master volume for this session, 0-100.
@@ -97,6 +99,8 @@ impl Default for Options {
             lineages_dialog: false,
             stats_dialog: false,
             sound_dialog: false,
+            routes: false,
+            select_caravan: false,
             audio: false,
             volume: None,
             season: None,
@@ -162,6 +166,8 @@ impl Options {
                 "--lineages" => o.lineages_dialog = true,
                 "--stats" => o.stats_dialog = true,
                 "--sound" => o.sound_dialog = true,
+                "--routes" => o.routes = true,
+                "--select-caravan" => o.select_caravan = true,
                 "--audio" => o.audio = true,
                 "--paused" => o.paused = true,
                 "--hour" => o.hour = Some(val("--hour")?.parse::<f32>().map_err(|_| "hora inválida")?),
@@ -290,6 +296,7 @@ pub enum Selection {
     Unit(UnitId),
     City(u32),
     Boat(u32),
+    Caravan(u32),
 }
 
 pub struct Toast {
@@ -338,6 +345,8 @@ pub struct Game {
     pub audio: Audio,
     pub sky: Sky,
     pub show_sound: bool,
+    /// Trade routes drawn over the map.
+    pub show_routes: bool,
     /// Volume slider being dragged in the sound dialog.
     pub sound_drag: Option<usize>,
     /// Save slot summaries, refreshed when the saves dialog opens.
@@ -425,6 +434,7 @@ impl Game {
             audio: Audio::new(opts.screenshot.is_none() || opts.audio, opts.screenshot.is_none(), opts.volume),
             sky: Sky::new(opts.hour.unwrap_or(9.0), random_seed() as u32),
             show_sound: opts.sound_dialog,
+            show_routes: opts.routes,
             sound_drag: None,
             slots: Vec::new(),
             new_shape: opts.shape,
@@ -462,6 +472,17 @@ impl Game {
             let pick = boats().find(|b| b.kind == orbis_sim::sea::BoatKind::Transport).or_else(|| boats().find(|b| b.moving)).or_else(|| boats().next());
             if let Some((id, x, y)) = pick.map(|b| (b.id, b.x, b.y)) {
                 game.selection = Selection::Boat(id);
+                if game.opts.at.is_none() {
+                    game.cam.center_on(x, y);
+                }
+            }
+        }
+        if game.opts.select_caravan {
+            let all = || game.world.caravans.iter().flatten();
+            // a caravan on the road if there is one, else a ship
+            let pick = all().find(|c| !c.sea && c.moving).or_else(|| all().find(|c| c.moving)).or_else(|| all().next());
+            if let Some((id, x, y)) = pick.map(|c| (c.id, c.x, c.y)) {
+                game.selection = Selection::Caravan(id);
                 if game.opts.at.is_none() {
                     game.cam.center_on(x, y);
                 }
@@ -625,7 +646,11 @@ impl Game {
             Selection::Unit(id) => (Some(id), None, None),
             Selection::City(c) => (None, Some(c), None),
             Selection::Boat(b) => (None, None, Some(b)),
-            Selection::None => (None, None, None),
+            Selection::Caravan(_) | Selection::None => (None, None, None),
+        };
+        let selected_caravan = match self.selection {
+            Selection::Caravan(c) => Some(c),
+            _ => None,
         };
         let ctx = SceneCtx {
             world: &self.world,
@@ -636,6 +661,7 @@ impl Game {
             selected_unit,
             selected_city,
             selected_boat,
+            selected_caravan,
             look: self.sky.look,
         };
         self.scene.draw(&ctx);
@@ -648,6 +674,7 @@ impl Game {
         self.sky.draw_weather(&self.cam);
         // lightning lights up the night too
         self.fx.draw_flash();
+        self.draw_routes();
         self.draw_brush();
         self.draw_ui();
         if self.interactive() {
@@ -734,6 +761,13 @@ impl Game {
                 }
                 None => self.follow = false,
             },
+            Selection::Caravan(id) => match self.world.caravans.get(id as usize).and_then(|c| c.as_ref()) {
+                Some(c) => {
+                    let (x, y) = (c.px + (c.x - c.px) * self.alpha, c.py + (c.y - c.py) * self.alpha);
+                    self.cam.center_on(x, y);
+                }
+                None => self.follow = false,
+            },
             _ => self.follow = false,
         }
     }
@@ -811,6 +845,9 @@ impl Game {
         if is_key_pressed(KeyCode::O) {
             self.show_achievements = !self.show_achievements;
         }
+        if is_key_pressed(KeyCode::C) {
+            self.show_routes = !self.show_routes;
+        }
         if is_key_pressed(KeyCode::V) {
             self.audio.toggle_mute();
             self.toast(if self.audio.settings.muted { "Sonido silenciado (V para activarlo)" } else { "Sonido activado" }.into());
@@ -829,7 +866,7 @@ impl Game {
             self.show_new_world = !self.show_new_world;
         }
         if is_key_pressed(KeyCode::F) {
-            self.follow = matches!(self.selection, Selection::Unit(_) | Selection::Boat(_)) && !self.follow;
+            self.follow = matches!(self.selection, Selection::Unit(_) | Selection::Boat(_) | Selection::Caravan(_)) && !self.follow;
         }
         if is_key_pressed(KeyCode::Tab) {
             self.cat = (self.cat + 1) % self.cats.len();
@@ -932,6 +969,8 @@ impl Game {
             let reach = 0.8 + 6.0 / self.cam.tile_px;
             self.selection = if let Some(b) = self.world.boat_near(wx, wy, reach + 0.3) {
                 Selection::Boat(b)
+            } else if let Some(c) = self.world.caravan_near(wx, wy, reach + 0.3) {
+                Selection::Caravan(c)
             } else if let Some(id) = self.world.unit_near(wx, wy, reach) {
                 Selection::Unit(id)
             } else if let Some(c) = self.world.city_at(tile.0, tile.1) {
@@ -1039,6 +1078,41 @@ impl Game {
         }
         for e in enemies {
             civ::make_peace(&mut self.world, k, e);
+        }
+    }
+
+    /// Trade routes as dashed lines between their towns: all of them when
+    /// asked for, and always those of the selected town.
+    fn draw_routes(&self) {
+        let w = &self.world;
+        for r in orbis_sim::trade::open_routes(w) {
+            let picked = matches!(self.selection, Selection::City(c) if c == r.a || c == r.b);
+            if !self.show_routes && !picked {
+                continue;
+            }
+            let (Some(a), Some(b)) = (w.city(r.a), w.city(r.b)) else { continue };
+            let (ax, ay) = self.cam.world_to_screen(a.cx as f32 + 0.5, a.cy as f32 + 0.5);
+            let (bx, by) = self.cam.world_to_screen(b.cx as f32 + 0.5, b.cy as f32 + 0.5);
+            let (dx, dy) = (bx - ax, by - ay);
+            let len = (dx * dx + dy * dy).sqrt();
+            if len < 1.0 {
+                continue;
+            }
+            let thick = if picked { 3.0 } else { 2.0 } * (self.ui_scale / 2.0).max(1.0);
+            let shadow = col_a(ui::SHADOW, 0.7);
+            let c = col_a(if r.sea { 0x9ad8f0 } else { 0xf2c84a }, if picked { 0.95 } else { 0.7 });
+            // dashes that drift slowly from a to b, as the goods go
+            let (dash, gap) = (8.0 * thick, 6.0 * thick);
+            let mut t = ((self.time as f32 * 12.0) % (dash + gap)) - (dash + gap);
+            while t < len {
+                let (t0, t1) = (t.max(0.0), (t + dash).min(len));
+                if t1 > t0 {
+                    let (x0, y0, x1, y1) = (ax + dx * t0 / len, ay + dy * t0 / len, ax + dx * t1 / len, ay + dy * t1 / len);
+                    draw_line(x0, y0, x1, y1, thick + 2.0, shadow);
+                    draw_line(x0, y0, x1, y1, thick, c);
+                }
+                t += dash + gap;
+            }
         }
     }
 

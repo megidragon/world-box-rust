@@ -101,6 +101,28 @@ fuente e interfaz son propios.
   - *Complots*: los nobles ambiciosos de otras casas conspiran contra los
     soberanos débiles, cobardes o malditos. Si triunfan, se ciñen la corona; si
     fracasan, son ajusticiados.
+- **Comercio y mercados**:
+  - *Mercados*: las aldeas que crecen levantan un mercado, cuyo toldo lleva el
+    color del reino. Cada mes recauda oro de la gente.
+  - *Uso del oro*: compra fuera, y caro, lo que falta: comida en tiempos de
+    hambre y madera y piedra para las obras. Con las arcas llenas paga a los
+    canteros.
+  - *Rutas comerciales*: cada año, las ciudades con mercado buscan socios en
+    paz cerca: por tierra si están en la misma tierra, por mar si sus puertos
+    dan al mismo mar. Por ellas van y vienen caravanas tiradas por bueyes y
+    barcos mercantes con la vela a rayas.
+  - *Cargamentos*: cada convoy lleva lo que su ciudad puede ceder (comida,
+    madera, piedra o mineral) a la que lo necesita, y cobra en oro. Si no hay
+    nada que llevar, el trato también deja algo de oro.
+  - *Diplomacia*: los socios comerciales se aprecian más y se declaran menos
+    la guerra. Una guerra o la pérdida del mercado o del puerto cierra la ruta.
+  - *Saqueos*: los soldados enemigos en guerra saquean las caravanas y se
+    llevan la carga a su ciudad, los gólems las destrozan, las sierpes hunden
+    los barcos mercantes, y los rayos y meteoritos acaban con unas y otros.
+    Tras un saqueo, la ruta vuelve a enviar un convoy pasado medio año.
+  - *Inspección*: las caravanas y los barcos se pueden seleccionar y seguir.
+    `C` dibuja todas las rutas (doradas por tierra, azules por mar), y las de
+    la ciudad elegida se ven siempre.
 - **Defensas y armas**:
   - *Torres de vigía*: las aldeas levantan torres (más cuanto más crecen) que
     disparan flechas a los soldados enemigos y a las fieras que atacan.
@@ -154,8 +176,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan y sierpes
   marinas que aparecen. Son más o menos frecuentes según la era (con 10 años
   de gracia al principio).
-- **Leyes del mundo**: 30 interruptores para permitir o prohibir
-  asentamientos, colonias, navegación, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
+- **Leyes del mundo**: 31 interruptores para permitir o prohibir
+  asentamientos, colonias, navegación, comercio, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -185,9 +207,9 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 26 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 29 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
-    triunfa, un mundo diverso...). Se anuncian al conseguirse y se guardan
+    triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -236,13 +258,15 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--years N` | Simula N años antes de empezar |
 | `--load N` | Carga la partida de la ranura N |
 | `--lineages` | Abre el árbol de linajes |
-| `--stats` | Abre la historia en gráficas |
+| `--stats` | Abre la historia en gráficas (con las rutas comerciales) |
 | `--sound` | Abre el diálogo de sonido |
 | `--volume N` | Volumen general de esta sesión (0 a 100) |
 | `--era NOMBRE` | Empieza en una era (`calma`, `sequia`, `tormentas`...) |
 | `--season NOMBRE` | Avanza hasta mediados de una estación (`primavera`, `verano`, `otono`, `invierno`) |
 | `--hour H` | Hora del día al empezar (de 0 a 24; `22` es de noche) |
 | `--paused` | Empieza en pausa |
+| `--routes` | Muestra las rutas comerciales |
+| `--select-caravan` | Selecciona una caravana o un barco mercante |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
 | `--screenshot RUTA --frames N` | Guarda una captura tras N fotogramas y sale |
@@ -265,6 +289,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `M` | Mostrar u ocultar el minimapa |
 | `O` | Logros |
 | `V` | Silenciar o activar el sonido |
+| `C` | Mostrar u ocultar las rutas comerciales |
 | `F5` / `F9` | Guardado y carga rápidos (ranura 1) |
 | `[` / `]` | Tamaño del pincel |
 | `Tab` | Siguiente categoría de poderes |
@@ -304,6 +329,8 @@ crates/
 - `society`: casas, dinastías, culturas y sus costumbres.
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
+- `trade`: mercados, oro, rutas comerciales, caravanas y barcos mercantes
+  (con su propio A* por tierra o por mar) y saqueos.
 - `history`: el anuario del mundo, una instantánea por año para las gráficas.
 - `health`: enfermedades, contagio, letalidad e inmunidad.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
@@ -353,6 +380,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
 # NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
+# TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
 # GENES=1 imprime el árbol de linajes y la frecuencia de cada rasgo;
 # TRAIT=Albino dice dónde hay criaturas con ese rasgo
@@ -361,7 +389,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 ## Hoja de ruta
 
-- Más edificios (templos, mercados, graneros) y progreso por eras.
+- Más edificios (graneros, talleres) y progreso por eras.
 - Más criaturas y monstruos (de bioma, voladores, no-muertos).
-- Comercio entre ciudades y rutas mercantes.
 - Versión web (WASM), que macroquad ya soporta.

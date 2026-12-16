@@ -355,6 +355,7 @@ impl Sky {
                 BuildingKind::Tower => (2.2, 0xffa040, 0.55, -1.2),
                 BuildingKind::Port => (1.6, 0xffd080, 0.4, 0.0),
                 BuildingKind::House => (1.6, 0xffb060, 0.36, 0.0),
+                BuildingKind::Market => (1.8, 0xffc878, 0.4, 0.0),
             };
             // not every window is lit
             if b.kind == BuildingKind::House && hash2(b.x, b.y, 0x11) % 5 == 0 {
@@ -381,10 +382,15 @@ impl Sky {
                 }
             }
         }
-        // lanterns on boats
+        // lanterns on boats and caravans
         for b in world.boats.iter().flatten() {
             if seen(b.x as i32, b.y as i32) {
                 self.light(cam, b.x, b.y - 0.3, 1.3, 0xffd890, 0.45 * d);
+            }
+        }
+        for c in world.caravans.iter().flatten() {
+            if seen(c.x as i32, c.y as i32) {
+                self.light(cam, c.x, c.y - 0.3, 1.1, 0xffd890, 0.4 * d);
             }
         }
     }

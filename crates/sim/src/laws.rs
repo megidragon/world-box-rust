@@ -35,9 +35,10 @@ pub enum Law {
     Plots,
     Seasons,
     DayNight,
+    Trade,
 }
 
-pub const LAW_COUNT: usize = 30;
+pub const LAW_COUNT: usize = 31;
 
 pub struct LawInfo {
     pub law: Law,
@@ -137,6 +138,13 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         true,
     ),
     law(Law::DayNight, "Naturaleza", "Día y noche", "El cielo se oscurece de noche y se encienden las luces. Solo cambia el aspecto del mundo.", true),
+    law(
+        Law::Trade,
+        "Civilización",
+        "Comercio",
+        "Las ciudades con mercado abren rutas con sus vecinos y envían caravanas y barcos mercantes.",
+        true,
+    ),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

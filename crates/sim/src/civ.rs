@@ -12,6 +12,7 @@ use crate::rng::hash2;
 use crate::politics;
 use crate::religion::{self, Tenet};
 use crate::sea;
+use crate::trade;
 use crate::season;
 use crate::society::{self, Custom};
 use crate::species::{self, STONEBORN, SpeciesId};
@@ -39,6 +40,8 @@ pub enum BuildingKind {
     Tower,
     /// House of worship: spreads the town's faith and guards it.
     Temple,
+    /// Stalls where the town's trade is done.
+    Market,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -87,6 +90,11 @@ pub struct City {
     pub wood: i32,
     pub stone: i32,
     pub ore: i32,
+    /// The treasury, filled by the market and by trade.
+    pub gold: i32,
+    /// Goods bought and sold this year, and last year.
+    pub traded: u32,
+    pub traded_last: u32,
     /// 0 none, 1 palisade, 2 stone walls (see `defense::WALLS`).
     pub walls: u8,
     /// Its way of life (index into `World::cultures`).
@@ -255,6 +263,7 @@ fn city_think(w: &mut World, cid: u32) {
     sea::city_think(w, cid);
     defense::city_think(w, cid);
     religion::city_think(w, cid);
+    trade::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
     expansion(w, cid);
@@ -279,7 +288,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
             housing += match b.kind {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
                 BuildingKind::House => 4,
-                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple => 0,
+                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market => 0,
             };
             if b.hp < b.max_hp {
                 b.hp = (b.hp + 4).min(b.max_hp);
@@ -499,6 +508,17 @@ pub fn place_temple(w: &mut World, cid: u32) -> bool {
     true
 }
 
+/// Lays out a market somewhere in town; false if there is no room.
+pub fn place_market(w: &mut World, cid: u32) -> bool {
+    let Some((x, y)) = find_site(w, cid, 2, 2, false) else { return false };
+    let Some(c) = w.city_mut(cid) else { return false };
+    c.wood -= trade::MARKET_WOOD;
+    c.stone -= trade::MARKET_STONE;
+    c.sites += 1;
+    place_building(w, cid, BuildingKind::Market, x, y, 2, 2, 90);
+    true
+}
+
 /// Lays out a watchtower at (x, y).
 pub fn place_tower(w: &mut World, cid: u32, x: i32, y: i32) -> u32 {
     if let Some(c) = w.city_mut(cid) {
@@ -564,7 +584,7 @@ pub fn footprint_ok(g: &Grid, x: i32, y: i32, bw: i32, bh: i32, hills: bool, own
 }
 
 #[allow(clippy::too_many_arguments)]
-fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32, y: i32, bw: i32, bh: i32, needed: u16) -> u32 {
+pub(crate) fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32, y: i32, bw: i32, bh: i32, needed: u16) -> u32 {
     let id = w.buildings.len() as u32;
     let species = w.city(cid).map(|c| c.species).unwrap_or(0);
     for yy in y..y + bh {
@@ -581,6 +601,7 @@ fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32, y: i32, b
         BuildingKind::House => 60,
         BuildingKind::Port => 120,
         BuildingKind::Tower | BuildingKind::Temple => 150,
+        BuildingKind::Market => 100,
     };
     w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
     if let Some(c) = w.city_mut(cid) {
@@ -879,6 +900,9 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         wood: 12,
         stone: if species == STONEBORN { 10 } else { 0 },
         ore: 0,
+        gold: 0,
+        traded: 0,
+        traded_last: 0,
         walls: 0,
         culture: 0,
         religion: None,

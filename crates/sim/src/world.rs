@@ -24,6 +24,7 @@ use crate::religion::{self, Religion};
 use crate::sea::{self, Boat};
 use crate::society::{self, Clan, Culture, NO_CLAN};
 use crate::spatial::SpatialGrid;
+use crate::trade::{self, Caravan, Route};
 use crate::species::{self, Kind, SpeciesId};
 use crate::unit::{Unit, UnitId, UnitStore};
 use crate::worldgen::{self, GenParams};
@@ -87,6 +88,9 @@ pub struct World {
     pub alliances: Vec<Alliance>,
     /// One snapshot per year, for the history charts.
     pub history: Vec<YearStats>,
+    /// Trade routes and the convoys that travel them, by id.
+    pub routes: Vec<Option<Route>>,
+    pub caravans: Vec<Option<Caravan>>,
 }
 
 impl World {
@@ -131,6 +135,8 @@ impl World {
             diseases: Vec::new(),
             alliances: Vec::new(),
             history: Vec::new(),
+            routes: Vec::new(),
+            caravans: Vec::new(),
         }
     }
 
@@ -170,6 +176,7 @@ impl World {
             self.units.put_back(idx, u);
         }
         sea::update(self);
+        trade::update(self);
         defense::update(self);
         ecology::update(self);
         civ::update(self);
@@ -343,6 +350,17 @@ impl World {
             .iter()
             .flatten()
             .map(|b| (b.id, (b.x - x).powi(2) + (b.y - y).powi(2)))
+            .filter(|&(_, d)| d <= r * r)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id)
+    }
+
+    /// The caravan or merchant ship closest to (x, y) within `r`.
+    pub fn caravan_near(&self, x: f32, y: f32, r: f32) -> Option<u32> {
+        self.caravans
+            .iter()
+            .flatten()
+            .map(|c| (c.id, (c.x - x).powi(2) + (c.y - y).powi(2)))
             .filter(|&(_, d)| d <= r * r)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(id, _)| id)

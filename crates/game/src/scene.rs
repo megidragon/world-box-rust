@@ -8,6 +8,7 @@ use orbis_sim::rng::hash2;
 use orbis_sim::sea::{Boat, BoatKind};
 use orbis_sim::species::{self, Kind};
 use orbis_sim::terrain::{Biome, Flora};
+use orbis_sim::trade::Caravan;
 use orbis_sim::traits::Trait;
 use orbis_sim::unit::{Resource, Unit, UnitId};
 
@@ -26,6 +27,7 @@ pub struct SceneCtx<'a> {
     pub selected_unit: Option<UnitId>,
     pub selected_city: Option<u32>,
     pub selected_boat: Option<u32>,
+    pub selected_caravan: Option<u32>,
     /// The season's look.
     pub look: Look,
 }
@@ -35,6 +37,7 @@ pub struct Scene {
     unit_rows: Vec<Vec<u32>>,
     building_rows: Vec<Vec<u32>>,
     boat_rows: Vec<Vec<u32>>,
+    caravan_rows: Vec<Vec<u32>>,
     /// Wall segments per row: (tile x, wall level).
     wall_rows: Vec<Vec<(i32, u8)>>,
 }
@@ -61,7 +64,7 @@ impl Scene {
             return;
         }
         let rows = (y1 - y0 + 1) as usize;
-        for v in [&mut self.unit_rows, &mut self.building_rows, &mut self.boat_rows] {
+        for v in [&mut self.unit_rows, &mut self.building_rows, &mut self.boat_rows, &mut self.caravan_rows] {
             if v.len() < rows {
                 v.resize_with(rows, Vec::new);
             }
@@ -109,6 +112,13 @@ impl Scene {
                 self.boat_rows[(ty - y0) as usize].push(b.id);
             }
         }
+        for c in ctx.world.caravans.iter().flatten() {
+            let (cx, cy) = caravan_pos(c, ctx.alpha);
+            let (tx, ty) = (cx.floor() as i32, cy.floor() as i32);
+            if tx >= x0 - 2 && tx <= x1 + 2 && ty >= y0 && ty <= y1 {
+                self.caravan_rows[(ty - y0) as usize].push(c.id);
+            }
+        }
         let s = ctx.cam.tile_px / 4.0;
         let mut row_units: Vec<&Unit> = Vec::new();
         for row in 0..rows {
@@ -137,6 +147,11 @@ impl Scene {
             for &id in &self.boat_rows[row] {
                 if let Some(b) = ctx.world.boats.get(id as usize).and_then(|b| b.as_ref()) {
                     draw_boat(ctx, b, s);
+                }
+            }
+            for &id in &self.caravan_rows[row] {
+                if let Some(c) = ctx.world.caravans.get(id as usize).and_then(|c| c.as_ref()) {
+                    draw_caravan(ctx, c, s);
                 }
             }
             row_units.clear();
@@ -213,7 +228,8 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         BuildingKind::Port if b.done() => (art.port, art.port_mask),
         BuildingKind::Tower if b.done() => (art.tower, art.tower_mask),
         BuildingKind::Temple if b.done() => (art.temple, art.temple_mask),
-        BuildingKind::House | BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple => (art.scaffold, None),
+        BuildingKind::Market if b.done() => (art.market, art.market_mask),
+        BuildingKind::House | BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market => (art.scaffold, None),
     };
     let (sw, sh) = art.size(spr);
     let (fx, fy) = ctx.cam.world_to_screen(b.x as f32, (b.y + b.h) as f32);
@@ -284,6 +300,40 @@ fn draw_boat(ctx: &SceneCtx, b: &Boat, s: f32) {
                 draw_rectangle(side + dir * k as f32 * 2.0 * s, water + s, s, s, col(0xf0d070));
             }
         }
+    }
+}
+
+#[inline]
+fn caravan_pos(c: &Caravan, alpha: f32) -> (f32, f32) {
+    (c.px + (c.x - c.px) * alpha, c.py + (c.y - c.py) * alpha)
+}
+
+/// A caravan trundling along, or a merchant ship riding the swell.
+fn draw_caravan(ctx: &SceneCtx, c: &Caravan, s: f32) {
+    let art = ctx.art;
+    let (x, y) = caravan_pos(c, ctx.alpha);
+    let (bx, by) = ctx.cam.world_to_screen(x, y);
+    let step = c.moving && ((ctx.time * 5.0) as u32).wrapping_add(c.id) % 2 == 1;
+    let (spr, mask) = if c.sea { (art.merchant, art.merchant_mask) } else { (art.caravan[step as usize], art.caravan_mask) };
+    let (w, h) = art.size(spr);
+    let bob = if c.sea && (ctx.time * 2.0 + c.id as f64 * 0.9).sin() > 0.3 { s } else { 0.0 };
+    let sx = (bx - (w / 2.0).floor() * s).round();
+    let sy = if c.sea { (by - (h - 3.0) * s + bob).round() } else { (by - (h - 1.0) * s).round() };
+    // the drawings face right
+    let flip = c.facing_left;
+    if Some(c.id) == ctx.selected_caravan {
+        let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;
+        draw_ellipse_lines(bx, by + s, (w * 0.5 + 1.5) * s, 2.0 * s, 0.0, s.max(1.0), col_a(ui::ACCENT, 0.5 + 0.5 * pulse));
+    }
+    art.draw(spr, sx, sy, s, flip, WHITE);
+    if let Some(m) = mask {
+        art.draw(m, sx, sy, s, flip, team_color(ctx.world, Some(c.kingdom)));
+    }
+    if c.sea && c.moving {
+        let water = sy + (h - 2.0) * s;
+        let back = if flip { sx + w * s } else { sx - s };
+        let phase = ((ctx.time * 8.0) as u32).wrapping_add(c.id) % 2;
+        draw_rectangle(back, water - phase as f32 * s, s, s, col_a(0xffffff, 0.75));
     }
 }
 
@@ -393,6 +443,16 @@ fn draw_far(ctx: &SceneCtx) {
         let d = dot + 1.0;
         draw_rectangle((sx - d / 2.0).round() - 1.0, (sy - d / 2.0).round() - 1.0, d + 2.0, d + 2.0, col(0xeee8da));
         draw_rectangle((sx - d / 2.0).round(), (sy - d / 2.0).round(), d, d, team_color(ctx.world, Some(b.kingdom)));
+    }
+    for c in ctx.world.caravans.iter().flatten() {
+        let (cx, cy) = caravan_pos(c, ctx.alpha);
+        if (cx as i32) < x0 || (cx as i32) > x1 || (cy as i32) < y0 || (cy as i32) > y1 {
+            continue;
+        }
+        let (sx, sy) = cam.world_to_screen(cx, cy);
+        let d = dot + 1.0;
+        draw_rectangle((sx - d / 2.0).round() - 1.0, (sy - d / 2.0).round() - 1.0, d + 2.0, d + 2.0, col(0xf0c040));
+        draw_rectangle((sx - d / 2.0).round(), (sy - d / 2.0).round(), d, d, team_color(ctx.world, Some(c.kingdom)));
     }
     for u in ctx.world.units.iter().filter(|u| !u.aboard()) {
         let (ux, uy) = unit_pos(u, ctx.alpha);

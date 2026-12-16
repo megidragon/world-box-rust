@@ -81,6 +81,10 @@ pub fn opinion(w: &World, a: u32, b: u32) -> f32 {
     if allied(w, a, b) {
         o += 0.2;
     }
+    // trading partners value the peace
+    if crate::trade::partners(w, a, b) {
+        o += 0.25;
+    }
     o.clamp(-1.0, 1.0)
 }
 

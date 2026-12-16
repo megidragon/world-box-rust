@@ -39,6 +39,8 @@ pub enum Event {
     Arrow { x0: f32, y0: f32, x1: f32, y1: f32 },
     /// A locust swarm buzzing over (x, y).
     Swarm { x: f32, y: f32 },
+    /// A caravan or merchant ship sold its goods at (x, y).
+    Trade { x: f32, y: f32 },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

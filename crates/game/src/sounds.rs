@@ -36,6 +36,8 @@ pub enum Sfx {
     Quake,
     Shower,
     Eruption,
+    /// Coins changing hands at a market.
+    Coins,
     // the chronicle
     Founding,
     WarHorn,
@@ -50,7 +52,7 @@ pub enum Sfx {
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 35] = [
+    pub const ALL: [Sfx; 36] = [
         Sfx::Click,
         Sfx::Chime,
         Sfx::Fanfare,
@@ -76,6 +78,7 @@ impl Sfx {
         Sfx::Quake,
         Sfx::Shower,
         Sfx::Eruption,
+        Sfx::Coins,
         Sfx::Founding,
         Sfx::WarHorn,
         Sfx::Drums,
@@ -93,7 +96,7 @@ impl Sfx {
         match self {
             Sfx::Hit => 4,
             Sfx::Build | Sfx::Dig | Sfx::Pop | Sfx::Death | Sfx::Arrow => 3,
-            Sfx::Splash | Sfx::Birth | Sfx::Thunder => 2,
+            Sfx::Splash | Sfx::Birth | Sfx::Thunder | Sfx::Coins => 2,
             _ => 1,
         }
     }
@@ -476,6 +479,20 @@ fn sfx(s: Sfx, v: u8, seed: u32) -> Buf {
             grains(&mut b, 0.2, 2.6, 35.0, 1800.0, 0.5, seed + 2);
             b.reverb(0.3, 1.3);
             b.normalize(0.7);
+            b
+        }
+        Sfx::Coins => {
+            // a handful of small metal discs clinking together
+            let mut b = Buf::new(0.45);
+            let mut n = Noise::new(seed);
+            for k in 0..5 {
+                let at = k as f32 * n.range(0.04, 0.07) + n.range(0.0, 0.02);
+                let f = n.range(2600.0, 3600.0) * (1.0 + 0.06 * vf);
+                b.tone(at, 0.12, Wave::Sine, f, f * 0.99, 0.5, 0.0008);
+                b.tone(at, 0.09, Wave::Sine, f * 1.47, f * 1.46, 0.3, 0.0008);
+                b.hiss(at, 0.015, 5000.0, 4500.0, 2.0, 0.4, 0.0004, seed + k);
+            }
+            b.normalize(0.32);
             b
         }
         Sfx::Founding => {

@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 26] = [
+pub const ALL: [Achievement; 29] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -47,10 +47,14 @@ pub const ALL: [Achievement; 26] = [
     a("genes", "Jardinero de genes", "Muta diez criaturas con tu poder."),
     a("ira", "Ira de los dioses", "Lanza veinte meteoritos."),
     a("sanador", "Sanador", "Cura a cincuenta criaturas con tu poder."),
+    a("mercader", "Mundo de mercaderes", "Que haya diez rutas comerciales abiertas a la vez."),
+    a("arcas", "Arcas llenas", "Que una ciudad reúna 250 monedas de oro."),
+    a("salteadores", "Salteadores", "Que unos soldados saqueen una caravana o un barco mercante."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
-const PHRASES: [(&str, &str); 9] = [
+const PHRASES: [(&str, &str); 10] = [
+    ("saquea un", "salteadores"),
     ("predica en", "profeta"),
     ("Cisma en", "cisma"),
     ("derroca a", "complot"),
@@ -195,6 +199,12 @@ impl Achievements {
         }
         if w.diseases.iter().any(|d| d.cases >= 50) {
             self.unlock("epidemia");
+        }
+        if orbis_sim::trade::open_routes(w).count() >= 10 {
+            self.unlock("mercader");
+        }
+        if w.living_cities().any(|c| c.gold >= 250) {
+            self.unlock("arcas");
         }
     }
 }
