@@ -48,12 +48,17 @@ subió sin terminar de comprobar.
 | 17-12 | Guerra | Ejércitos, generales, estandartes, máquinas de asedio y batallas con nombre | `21f574a` |
 | 17-12 | Reinos | Ruinas con oro y libros enterrados, y expediciones que las excavan | `9ce18a2` |
 | 17-12 | Reinos | Reliquias con historia: armas legendarias, coronas, reliquias de profetas y trofeos que pasan de mano en mano | `9ce18a2` |
+| 17-12 | Vida | Cansancio y sueño, y catorce estados pasajeros (aturdido, en llamas, envenenado, asustado, enfurecido, inspirado...) | sin subir |
+| 17-12 | Vida | Naturalezas de linaje: doce, heredadas y ganadas según la tierra donde nace cada rama | sin subir |
+| 17-12 | Vida | Bestias que despiertan como pueblos: aullantes, hirsutos, madrigueros y raposos | sin subir |
+| 17-12 | Vida | Males que transforman: el mal de luna (lobizones) y la brasa viva (ascuas) | sin subir |
+| 17-12 | Guerra | Armas y defensas forjadas, con material, calidad, desgaste y obras maestras que se vuelven leyenda | sin subir |
+| 17-12 | Criaturas | Tragatierras, avisperos, tronadores y bestias de leyenda con nombre | sin subir |
+| 17-12 | Reinos | Siete complots que maduran en secreto | sin subir |
+| 17-12 | Poderes | Poseer una criatura, despertar un linaje y editar culturas, fes, lenguas, casas, naturalezas y nombres | sin subir |
+| 17-12 | Interfaz | Capas del mapa por reino, cultura, fe, lengua, casa y pueblo, y ventana de crónicas | sin subir |
 
 ## Pendiente
-
-### Ideas propuestas
-
-- **Controlar una criatura** directamente.
 
 ### Lo que aún separa a Orbis del género
 
@@ -63,12 +68,9 @@ Solo se reutilizan mecánicas, nunca nombres, criaturas ni arte.
 - **Dibujo del mapa:** muros y fosos que se pintan a mano, copiar trozos de
   terreno, borrado selectivo y mover fronteras.
 - **Ecología:** agua que se congela y biomas que compiten por el terreno.
-- **Enfermedades:** infecciones que transforman a quien las sufre.
-- **Vida diaria:** sueño y cansancio.
-- **Evolución:** que un animal llegue a ser un pueblo.
-- **Equipo:** objetos con nombre, calidades y más materiales.
-- **Edición:** cambiar a mano culturas, religiones, idiomas y casas.
-- **Observación:** capas del mapa por cultura, fe o idioma, y comparar reinos.
+- **Observación:** comparar reinos lado a lado.
+- **Necesidades:** sed, higiene u ocio, más allá del hambre y el sueño.
+- **Equipo:** objetos que no son armas (herramientas, joyas, ropa).
 - **Compartir:** exportar e importar mundos.
 
 ### Descartado
@@ -90,3 +92,4 @@ que las diferencias pequeñas no se distinguen del azar.
 | Ejércitos | A 80 años hay menos gente, 610 habitantes en vez de 695 en 12 continentes (−86 ± 81) y 529 en vez de 586 en 6 archipiélagos (−57 ± 86), con los mismos pueblos o más: puede ser azar o que las batallas maten de más |
 | Ruinas y expediciones | No cuestan gente: +59 ± 50 habitantes en 12 continentes y −31 ± 55 en 6 archipiélagos a 80 años. Pero de 296 expediciones no se perdió ninguna y los muertos casi nunca se alzan: el peligro existe, pero apenas se ve |
 | Reliquias | No cuestan gente: +3 ± 49 habitantes en 12 continentes y −6 ± 63 en 6 archipiélagos a 80 años, con 7 a 25 reliquias por mundo. No se midió si las coronas cambian de verdad las revueltas y los complots, ni si las reliquias de profetas extienden su fe |
+| Sueño, estados, naturalezas, despertares, forjas, males y bestias de leyenda | A 80 años hay algo menos de gente: −49 ± 62 habitantes en 12 continentes y −87 ± 62 en 6 archipiélagos, con las mismas ciudades (+1,4 ± 2,1 y −1,8 ± 1,4). Puede ser azar o el precio de los peligros nuevos. La primera versión costaba la mitad de la población: una prueba con cada ley apagada por separado señaló al mal de luna (+72 ± 13 habitantes sin él, a 40 años) y a las bestias de leyenda (+53 ± 9), y un linaje entero de conejos despertaba de golpe con 500 miembros. Se rebajaron, pero tras el ajuste no se repitió la prueba ley a ley. Los complots nuevos iban en las dos versiones, así que de ellos esta prueba no dice nada |

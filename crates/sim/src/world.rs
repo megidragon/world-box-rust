@@ -55,13 +55,18 @@ pub const PATH_BUDGET: u32 = 30_000;
 const MAX_EVENTS: usize = 6_000;
 const MAX_LOG: usize = 300;
 
-#[derive(Default)]
 pub struct Census {
     pub species: [u32; species::COUNT],
     /// Slot indices of the citizens of each city, refreshed every 30 days.
     pub city_members: Vec<Vec<u32>>,
     /// Mean mood of the people of each city.
     pub city_mood: Vec<i8>,
+}
+
+impl Default for Census {
+    fn default() -> Self {
+        Census { species: [0; species::COUNT], city_members: Vec::new(), city_mood: Vec::new() }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -132,6 +137,19 @@ pub struct World {
     /// What fallen towns left behind, and those who go to dig it up.
     pub ruins: ruins::Ruins,
     pub relics: relics::Relics,
+    /// How tired everyone is, and the passing states they are in.
+    pub bodies: crate::body::Bodies,
+    /// The nature of each lineage, and how near beasts are to waking.
+    pub natures: crate::nature::Natures,
+    /// Arms made by hand, and the star iron the towns keep.
+    pub armoury: crate::smithy::Armoury,
+    pub blights: crate::blight::Blights,
+    /// Great beasts with a name.
+    pub bestiary: crate::bestiary::Bestiary,
+    pub plots: crate::plots::Plots,
+    /// The creature a god is driving, if any: not saved.
+    #[serde(skip)]
+    pub possession: crate::possess::Possession,
 }
 
 impl World {
@@ -189,6 +207,13 @@ impl World {
             warfare: Default::default(),
             ruins: Default::default(),
             relics: Default::default(),
+            bodies: Default::default(),
+            natures: Default::default(),
+            armoury: Default::default(),
+            blights: Default::default(),
+            bestiary: Default::default(),
+            plots: Default::default(),
+            possession: Default::default(),
         }
     }
 
@@ -210,6 +235,10 @@ impl World {
             geology::survey(self);
         }
         genetics::graft(&mut self.lineages);
+        crate::nature::fill(self);
+        if self.possession.who.is_none() {
+            crate::body::unhand_all(self);
+        }
         for u in self.units.iter_mut() {
             u.refresh_mods();
         }
@@ -242,6 +271,7 @@ impl World {
         magic::update(self);
         ecology::update(self);
         disasters::update(self);
+        crate::possess::update(self);
         if self.new_day() {
             ecology::update_day(self);
             geology::update_day(self);
@@ -260,6 +290,15 @@ impl World {
             magic::update_day(self);
             ruins::update_day(self);
             relics::update_day(self);
+            crate::blight::update_day(self);
+            crate::bestiary::update_day(self);
+            crate::plots::update(self);
+            if self.day() % DAYS_PER_YEAR == 200 {
+                crate::awakening::yearly(self);
+            }
+            if self.day() % DAYS_PER_MONTH == 3 {
+                crate::blight::monthly(self);
+            }
             era::update(self);
             disasters::update_day(self);
         }
@@ -525,8 +564,9 @@ impl World {
         (o != 0).then(|| o - 1).filter(|&c| self.city(c).is_some())
     }
 
+    /// People of every thinking species, the awakened included.
     pub fn sapient_population(&self) -> u32 {
-        species::SAPIENTS.iter().map(|&s| self.census.species[s as usize]).sum()
+        species::all_peoples().map(|s| self.census.species[s as usize]).sum()
     }
 
     pub fn living_kingdoms(&self) -> impl Iterator<Item = &Kingdom> {

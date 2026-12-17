@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 61] = [
+pub const ALL: [Achievement; 67] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -82,6 +82,12 @@ pub const ALL: [Achievement; 61] = [
     a("tesoros", "Cazatesoros", "Que las expediciones traigan de las ruinas 500 monedas de oro."),
     a("leyenda", "Leyenda", "Que una reliquia pase por diez manos."),
     a("usurpada", "Corona usurpada", "Que un reino conquiste la capital de otro y se quede con su corona."),
+    a("despertar", "El despertar", "Que un linaje de bestias despierte como pueblo."),
+    a("lobizon", "Noche de lobizón", "Que alguien se vuelva lobizón bajo la luna llena."),
+    a("ascua", "De sus cenizas", "Que se alce un ascua de las cenizas de alguien."),
+    a("matabestias", "Cazador de leyendas", "Que alguien abata a una bestia de leyenda."),
+    a("forjada", "Forjada en sangre", "Que una obra maestra de las forjas se vuelva arma de leyenda."),
+    a("posesion", "La mano del dios", "Abate a cinco criaturas con una que lleves tú."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
@@ -295,6 +301,24 @@ impl Achievements {
         }
         if w.living_cities().any(|c| c.gold >= 250) {
             self.unlock("arcas");
+        }
+        if w.natures.awakened > 0 {
+            self.unlock("despertar");
+        }
+        if w.blights.turned > 0 {
+            self.unlock("lobizon");
+        }
+        if w.census.species[species::CINDER as usize] > 0 {
+            self.unlock("ascua");
+        }
+        if w.bestiary.lords.iter().any(|l| l.slayer.is_some()) {
+            self.unlock("matabestias");
+        }
+        if w.armoury.legends > 0 {
+            self.unlock("forjada");
+        }
+        if w.possession.kills >= 5 {
+            self.unlock("posesion");
         }
         if w.ruins.gold >= 500 {
             self.unlock("tesoros");

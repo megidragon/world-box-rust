@@ -19,6 +19,8 @@ pub enum Action {
     Hand,
     /// Opens the trait editor on a creature.
     Traits,
+    /// Opens the editor of peoples on a town or a lineage.
+    Edit,
 }
 
 #[derive(Clone, Copy)]
@@ -150,7 +152,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
         },
         Category {
             name: "Pueblos",
-            tools: species::SAPIENTS.iter().map(|&s| creature(s)).collect(),
+            tools: species::all_peoples().map(creature).collect(),
         },
         Category {
             name: "Criaturas",
@@ -233,6 +235,24 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Icon::Sprite(i.hand),
                 ),
                 tool("Rasgos", "Haz clic en una criatura para darle o quitarle rasgos. Los hereditarios pasan a sus crías.", Action::Traits, Icon::Sprite(i.traits)),
+                tool(
+                    "Poseer",
+                    "Haz clic en una criatura para llevarla tú: WASD la mueve, un clic la manda ir o atacar, X ataca al más cercano y Esc la suelta.",
+                    Action::Power(Power::Possess),
+                    Icon::Sprite(i.possess),
+                ),
+                tool(
+                    "Despertar",
+                    "Haz clic en lobos, osos, conejos o zorros: su linaje gana ingenio, y si son bastantes despiertan como un pueblo que funda ciudades.",
+                    Action::Power(Power::Awaken),
+                    Icon::Sprite(i.awaken),
+                ),
+                tool(
+                    "Editar pueblos",
+                    "Haz clic en una ciudad para cambiar su cultura, su fe, su lengua, su casa reinante o sus nombres; o en una criatura para cambiar la naturaleza de su linaje.",
+                    Action::Edit,
+                    Icon::Sprite(i.edit),
+                ),
             ],
         },
         Category {
@@ -254,6 +274,24 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Icon::Sprite(i.powder),
                 ),
                 tool("Cataclismo", "Una explosión que arrasa una región entera y abre un mar en su lugar.", Action::Power(Power::Cataclysm), Icon::Sprite(i.cataclysm)),
+                tool(
+                    "Mal de luna",
+                    "Maldice a quien toques: cada luna llena se volverá lobizón y atacará a quien encuentre. Su mordisco contagia.",
+                    Action::Power(Power::Moon),
+                    Icon::Sprite(i.moon),
+                ),
+                tool(
+                    "Brasa viva",
+                    "Prende una brasa dentro de quien toques: en unos días arderá por dentro y de sus cenizas saldrá un ascua. El agua puede apagarla a tiempo.",
+                    Action::Power(Power::Ember),
+                    Icon::Sprite(i.ember),
+                ),
+                tool(
+                    "Bestia de leyenda",
+                    "Haz clic en un monstruo: recibe un nombre, más del doble de vida y más fuerza, y su leyenda crece con cada víctima.",
+                    Action::Power(Power::Legend),
+                    Icon::Sprite(i.legend),
+                ),
             ],
         },
         Category {
@@ -274,7 +312,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                 ),
                 tool(
                     "Complot",
-                    "Haz clic en una ciudad: un noble de su reino conspira para arrebatar el trono. Puede salir bien o mal.",
+                    "Haz clic en una ciudad y elige qué tramará su gente: usurpar el trono, separarse, la guerra, la paz, un magnicidio, un cisma o un rito prohibido. Puede salir bien o mal.",
                     Action::Plot,
                     Icon::Sprite(i.plot),
                 ),

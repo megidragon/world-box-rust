@@ -394,6 +394,7 @@ pub fn outlook(w: &World, u: &Unit) -> f32 {
             v -= 8.0;
         }
     }
+    v -= crate::body::weariness(w, u.id);
     let hunger = u.hunger as f32 / u.eat_every() as f32;
     if hunger > 1.3 {
         v -= (hunger * 15.0).min(40.0);
@@ -711,6 +712,7 @@ pub fn rally(w: &mut World, victim: UnitId, attacker: UnitId) {
             o.path.clear();
             o.task = Task::Attack { target: attacker };
         }
+        crate::body::give(w, id, crate::body::State::Enraged, 120);
         emote(w, id, Emote::Anger);
     }
 }

@@ -1324,6 +1324,7 @@ pub fn rouse(w: &mut World, cx: i32, cy: i32, r: i32) {
         u.hp = u.max_hp;
         let (x, y, realm) = (u.x, u.y, u.kingdom);
         w.push_event(Event::Magic { x, y, color: 0xffa040 });
+        crate::body::give(w, id, crate::body::State::Inspired, 30 * TICKS_PER_DAY);
         heart::remember(w, id, Cause::Roused);
         if let Some(a) = w.warfare.armies.iter_mut().find(|a| Some(a.realm) == realm) {
             (a.roused, a.shaken) = (now + 30 * TICKS_PER_DAY, 0);

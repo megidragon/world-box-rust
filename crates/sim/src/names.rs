@@ -1,7 +1,7 @@
 //! Procedural names for people, settlements and realms.
 
 use crate::rng::Rng;
-use crate::species::{HUMAN, NIVAL, SAURIAN, STONEBORN, SYLVAN, SpeciesId, TIDEFOLK};
+use crate::species::{BURROWER, HOWLER, HUMAN, NIVAL, SAURIAN, SHAGGY, STONEBORN, SYLVAN, SpeciesId, TIDEFOLK, VIXEN};
 
 struct Syllables {
     start: &'static [&'static str],
@@ -59,6 +59,40 @@ const TIDE_S: Syllables = Syllables {
     realm: &["Marea de {}", "Atolón de {}", "Liga de {}", "Señorío de {}"],
 };
 
+// The awakened peoples: their names still sound like what they were.
+
+const HOWLER_S: Syllables = Syllables {
+    start: &["Aru", "Ow", "Ral", "Gra", "Wol", "Hau", "Uur", "Vrel", "Ska", "Fen", "Rho", "Kaw"],
+    mid: &["", "", "u", "a", "uu", "o"],
+    end: &["wul", "rau", "ghan", "ruk", "hul", "vara", "ka", "ren", "llo", "gar"],
+    town: &["aullido", "cubil", "manada", "hondo", "luna", "rastro"],
+    realm: &["Manada de {}", "Coro de {}", "Jauría de {}", "Luna de {}"],
+};
+
+const SHAGGY_S: Syllables = Syllables {
+    start: &["Bru", "Mum", "Hon", "Ur", "Bram", "Mol", "Grob", "Dun", "Ho", "Bal", "Mau", "Ols"],
+    mid: &["", "o", "u", "um", "ol"],
+    end: &["bo", "mo", "rud", "dum", "nok", "bur", "gu", "ho", "lum", "rob"],
+    town: &["madriguera", "colmenar", "zarzal", "cueva", "hondón", "miel"],
+    realm: &["Clan de {}", "Guarida de {}", "Comarca de {}", "Sueño Largo de {}"],
+};
+
+const BURROWER_S: Syllables = Syllables {
+    start: &["Pip", "Tim", "Nib", "Fil", "Mim", "Tup", "Bib", "Lili", "Pem", "Rit", "Nuz", "Tib"],
+    mid: &["", "i", "e", "pi", "li", ""],
+    end: &["pin", "kin", "bel", "li", "mo", "net", "si", "pa", "rin", "wick"],
+    town: &["agujero", "trébol", "huerta", "túnel", "loma", "brote"],
+    realm: &["Conejar de {}", "Huertas de {}", "Galerías de {}", "Camada de {}"],
+};
+
+const VIXEN_S: Syllables = Syllables {
+    start: &["Ren", "Vix", "Ros", "Zor", "Fal", "Ral", "Sir", "Mir", "Cal", "Tav", "Lis", "Rux"],
+    mid: &["", "a", "e", "i", "ar"],
+    end: &["ard", "ina", "ix", "elle", "ot", "aine", "ic", "ette", "an", "uy"],
+    town: &["raposera", "zorrera", "mercado", "vado", "trato", "atajo"],
+    realm: &["Gremio de {}", "Compañía de {}", "Mesa de {}", "Señorío de {}"],
+};
+
 fn table(species: SpeciesId) -> &'static Syllables {
     match species {
         HUMAN => &HUMAN_S,
@@ -67,6 +101,10 @@ fn table(species: SpeciesId) -> &'static Syllables {
         SAURIAN => &SAURIAN_S,
         NIVAL => &NIVAL_S,
         TIDEFOLK => &TIDE_S,
+        HOWLER => &HOWLER_S,
+        SHAGGY => &SHAGGY_S,
+        BURROWER => &BURROWER_S,
+        VIXEN => &VIXEN_S,
         _ => &HUMAN_S,
     }
 }
@@ -112,7 +150,7 @@ mod tests {
     #[test]
     fn names_are_not_empty() {
         let mut rng = Rng::new(3);
-        for sp in crate::species::SAPIENTS {
+        for sp in crate::species::all_peoples() {
             for _ in 0..50 {
                 assert!(!person_name(&mut rng, sp).is_empty());
                 let c = city_name(&mut rng, sp);

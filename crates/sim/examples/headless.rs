@@ -53,6 +53,26 @@ fn main() {
     if std::env::var("NORELICS").is_ok() {
         w.laws.set(Law::Relics, false);
     }
+    for (flag, law) in [
+        ("NONEEDS", Law::Needs),
+        ("NOSTATES", Law::States),
+        ("NONATURES", Law::Natures),
+        ("NOAWAKENING", Law::Awakening),
+        ("NOSMITHING", Law::Smithing),
+        ("NOBLIGHTS", Law::Blights),
+        ("NOLEGENDS", Law::Legends),
+        ("NOPLOTS", Law::Plots),
+    ] {
+        if std::env::var(flag).is_ok() {
+            w.laws.set(law, false);
+        }
+    }
+    if std::env::var("NONEW").is_ok() {
+        // everything this round of work added, off at once
+        for law in [Law::Needs, Law::States, Law::Natures, Law::Awakening, Law::Smithing, Law::Blights, Law::Legends] {
+            w.laws.set(law, false);
+        }
+    }
     if std::env::var("NOEROSION").is_ok() {
         w.laws.set(Law::Erosion, false);
     }
@@ -251,6 +271,9 @@ fn main() {
     }
     if std::env::var("MAGIC").is_ok() {
         arcane(&w);
+    }
+    if std::env::var("TALES").is_ok() {
+        tales(&w);
     }
     if std::env::var("CRAFTS").is_ok() {
         let cities: Vec<_> = w.living_cities().collect();
@@ -480,6 +503,26 @@ fn trade_report(w: &World) {
         cities.len(),
         open.len()
     );
+}
+
+/// Plots, great beasts, forges, blights and awakenings: one line each.
+fn tales(w: &World) {
+    let p = &w.plots;
+    println!("plots: {} hatched, {} done, {} uncovered, {} active", p.hatched, p.done, p.uncovered, p.list.iter().filter(|p| p.active()).count());
+    let b = &w.bestiary;
+    let lords_alive = b.lords.iter().filter(|l| l.died.is_none()).count();
+    println!("beasts: {} lords ({lords_alive} alive), {} worms, {} hives, {} thunderers, {} chasms", b.lords.len(), b.worms, b.hives, b.thunderers, b.chasms);
+    let a = &w.armoury;
+    println!(
+        "forges: {} made {:?}, {} broken, {} masterpieces, {} legends",
+        a.made, a.by_material, a.broken, a.masterpieces, a.legends
+    );
+    let bl = &w.blights;
+    println!("blights: moon {} cursed, {} turnings; ember {}, cured {}", bl.cursed, bl.turned, bl.burnt, bl.cured);
+    let woke: u32 = w.lineages.iter().filter(|l| orbis_sim::species::AWAKENED.contains(&l.species)).map(|l| l.alive).sum();
+    println!("awakened: {} lineages, {woke} alive; natures gained {} lost {}", w.natures.awakened, w.natures.gained, w.natures.lost);
+    let tired = w.units.iter().filter(|u| orbis_sim::body::has(w, u.id, orbis_sim::body::State::Asleep)).count();
+    println!("asleep now: {tired} of {}", w.units.iter().count());
 }
 
 /// How the peoples with a life of their own fare: the herders and those who

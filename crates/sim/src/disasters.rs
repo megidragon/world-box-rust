@@ -164,6 +164,7 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
             let r = w.rng.range(6, 11);
             announce(w, kind, x, y);
             powers::apply(w, Power::Earthquake, x, y, r);
+            crate::bestiary::quake(w, x, y);
         }
         Disaster::Wildfire => {
             let Some((x, y)) = target(w, |w, i| w.grid.flora[i] == Flora::Tree && w.grid.fire[i] == 0) else { return false };
@@ -190,13 +191,13 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
                 u.flags |= FLAG_AWAKE;
             }
             announce(w, kind, x, y);
+            crate::bestiary::maybe_crown(w, id);
         }
         Disaster::Serpent => {
             let Some((x, y)) = open_sea(w) else { return false };
-            if w.spawn_unit(species::SERPENT, x, y, 0.0).is_none() {
-                return false;
-            }
+            let Some(id) = w.spawn_unit(species::SERPENT, x, y, 0.0) else { return false };
             announce(w, kind, x, y);
+            crate::bestiary::maybe_crown(w, id);
         }
         Disaster::Undead => {
             let Some((x, y, n)) = battlefield(w) else { return false };
@@ -239,10 +240,9 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
         Disaster::Ogre => {
             let hills = |w: &World, i: usize| w.grid.terrain_i(i) == Terrain::Hills && w.grid.walkable_i(i);
             let Some((x, y)) = target(w, hills) else { return false };
-            if w.spawn_unit(species::OGRE, x, y, 0.0).is_none() {
-                return false;
-            }
+            let Some(id) = w.spawn_unit(species::OGRE, x, y, 0.0) else { return false };
             announce(w, kind, x, y);
+            crate::bestiary::maybe_crown(w, id);
         }
         Disaster::Eruption => {
             let vent = |w: &World, i: usize| {
@@ -254,6 +254,7 @@ pub fn start(w: &mut World, kind: Disaster) -> bool {
             let Some((x, y)) = target(w, vent) else { return false };
             begin(w, kind, x, y);
             announce(w, kind, x, y);
+            crate::blight::eruption(w, x, y, 9);
         }
         Disaster::Tornado => {
             // born over open country, not against a mountainside
@@ -416,6 +417,7 @@ fn run_ongoing(w: &mut World) {
                     powers::strike(w, x, y, 1.5, 25);
                     ecology::ignite(&mut w.grid, &mut w.fires, i);
                     w.remove_dead();
+                    crate::bestiary::thunder(w, x, y);
                 }
                 // thunderstorms bring real rain, which keeps their fires in check
                 if w.rng.chance(0.45) {

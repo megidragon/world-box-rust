@@ -29,11 +29,28 @@ pub const EMBERBIRD: SpeciesId = 21;
 pub const OGRE: SpeciesId = 22;
 pub const NIVAL: SpeciesId = 23;
 pub const TIDEFOLK: SpeciesId = 24;
-pub const COUNT: usize = 25;
+/// Peoples woken from the beasts (see `awakening`).
+pub const HOWLER: SpeciesId = 25;
+pub const SHAGGY: SpeciesId = 26;
+pub const BURROWER: SpeciesId = 27;
+pub const VIXEN: SpeciesId = 28;
+/// What rises from those the living ember burns out (see `blight`).
+pub const CINDER: SpeciesId = 29;
+/// The great beasts (see `bestiary`).
+pub const WORM: SpeciesId = 30;
+pub const HIVE: SpeciesId = 31;
+pub const HORNET: SpeciesId = 32;
+pub const THUNDERER: SpeciesId = 33;
+pub const COUNT: usize = 34;
 
+/// The peoples a world may begin with.
 pub const SAPIENTS: [SpeciesId; 6] = [HUMAN, SYLVAN, STONEBORN, SAURIAN, NIVAL, TIDEFOLK];
+/// The peoples that wake from the beasts, in the order of [`WOKEN_FROM`].
+pub const AWAKENED: [SpeciesId; 4] = [HOWLER, SHAGGY, BURROWER, VIXEN];
+/// The beasts each of them wakes from.
+pub const WOKEN_FROM: [SpeciesId; 4] = [WOLF, BEAR, RABBIT, FOX];
 pub const ANIMALS: [SpeciesId; 13] = [SHEEP, RABBIT, DEER, GOAT, CAMEL, CRAB, WOLF, FOX, BEAR, EAGLE, FISH, WHALE, SHARK];
-pub const MONSTERS: [SpeciesId; 6] = [GOLEM, SERPENT, SKELETON, GUARDIAN, EMBERBIRD, OGRE];
+pub const MONSTERS: [SpeciesId; 11] = [GOLEM, SERPENT, SKELETON, GUARDIAN, EMBERBIRD, OGRE, WORM, HIVE, HORNET, THUNDERER, CINDER];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -749,6 +766,240 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         fem: false,
         genes: &[(Trait::Small, 1.5), (Trait::KeenEyed, 1.4), (Trait::Fecund, 1.2), (Trait::Melanic, 1.5)],
     },
+    SpeciesDef {
+        name: "Aullante",
+        plural: "Aullantes",
+        description: "Lobos que despertaron. Cazan en partidas, se defienden en manada y aúllan sus leyes a coro.",
+        kind: Kind::Sapient,
+        hp: 28,
+        damage: 6,
+        attack_cooldown: 17,
+        speed: 0.12,
+        lifespan: (40, 60),
+        adult_age: 12,
+        eat_every: 210,
+        breed: 0.34,
+        aggression: 0.6,
+        sight: 10,
+        habitat: Habitat::Forest,
+        base_cap: 0,
+        farms: true,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 8,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[(Trait::KeenEyed, 1.8), (Trait::Swift, 1.4), (Trait::Melanic, 2.0)],
+    },
+    SpeciesDef {
+        name: "Hirsuto",
+        plural: "Hirsutos",
+        description: "Osos que despertaron. Lentos y enormes, cuidan huertos de bayas y duermen mucho, sobre todo en invierno.",
+        kind: Kind::Sapient,
+        hp: 44,
+        damage: 8,
+        attack_cooldown: 22,
+        speed: 0.09,
+        lifespan: (50, 75),
+        adult_age: 14,
+        eat_every: 230,
+        breed: 0.3,
+        aggression: 0.35,
+        sight: 8,
+        habitat: Habitat::Forest,
+        base_cap: 0,
+        farms: false,
+        orchards: true,
+        plants_trees: false,
+        house_wood: 9,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[(Trait::Giant, 1.8), (Trait::Robust, 1.5), (Trait::Sluggish, 1.3)],
+    },
+    SpeciesDef {
+        name: "Madriguero",
+        plural: "Madrigueros",
+        description: "Conejos que despertaron. Pequeños, prolíficos y asustadizos, viven en casas medio enterradas entre sus huertas.",
+        kind: Kind::Sapient,
+        hp: 20,
+        damage: 3,
+        attack_cooldown: 15,
+        speed: 0.12,
+        lifespan: (35, 55),
+        adult_age: 12,
+        eat_every: 180,
+        breed: 0.4,
+        aggression: 0.1,
+        sight: 9,
+        habitat: Habitat::Lowland,
+        base_cap: 0,
+        farms: true,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 4,
+        house_stone: 2,
+        food_value: 0,
+        fem: false,
+        genes: &[(Trait::Small, 2.0), (Trait::Fecund, 1.6), (Trait::Swift, 1.3)],
+    },
+    SpeciesDef {
+        name: "Raposo",
+        plural: "Raposos",
+        description: "Zorros que despertaron. Astutos y comerciantes, prefieren el trato a la pelea.",
+        kind: Kind::Sapient,
+        hp: 24,
+        damage: 5,
+        attack_cooldown: 16,
+        speed: 0.12,
+        lifespan: (45, 65),
+        adult_age: 13,
+        eat_every: 200,
+        breed: 0.35,
+        aggression: 0.3,
+        sight: 10,
+        habitat: Habitat::Forest,
+        base_cap: 0,
+        farms: true,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 8,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[(Trait::KeenEyed, 1.6), (Trait::Swift, 1.3), (Trait::Small, 1.3)],
+    },
+    SpeciesDef {
+        name: "Ascua",
+        plural: "Ascuas",
+        description: "Lo que queda de quien se consume por la brasa viva: un cuerpo de rescoldo que prende lo que pisa y contagia su fuego. El agua las apaga.",
+        kind: Kind::Monster,
+        hp: 26,
+        damage: 6,
+        attack_cooldown: 20,
+        speed: 0.1,
+        lifespan: (2, 4),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 0.8,
+        sight: 8,
+        habitat: Habitat::Lowland,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: true,
+        genes: &[],
+    },
+    SpeciesDef {
+        name: "Tragatierras",
+        plural: "Tragatierras",
+        description: "Un gusano colosal que despiertan los terremotos. Avanza bajo el suelo, abre simas a su paso y sale a tragarse pueblos enteros.",
+        kind: Kind::Monster,
+        hp: 240,
+        damage: 15,
+        attack_cooldown: 30,
+        speed: 0.07,
+        lifespan: (6, 12),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 0.9,
+        sight: 10,
+        habitat: Habitat::Lowland,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[],
+    },
+    SpeciesDef {
+        name: "Avispero",
+        plural: "Avisperos",
+        description: "Un nido del tamaño de una casa, colgado en lo hondo del bosque. Mientras siga en pie no dejará de soltar avispones.",
+        kind: Kind::Monster,
+        hp: 140,
+        damage: 0,
+        attack_cooldown: 999,
+        speed: 0.0,
+        lifespan: (8, 14),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 0.0,
+        sight: 9,
+        habitat: Habitat::Forest,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[],
+    },
+    SpeciesDef {
+        name: "Avispón gigante",
+        plural: "Avispones gigantes",
+        description: "Insectos del tamaño de un perro. Defienden su avispero y su picadura envenena.",
+        kind: Kind::Monster,
+        hp: 9,
+        damage: 3,
+        attack_cooldown: 14,
+        speed: 0.16,
+        lifespan: (1, 2),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 0.7,
+        sight: 8,
+        habitat: Habitat::Forest,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[],
+    },
+    SpeciesDef {
+        name: "Tronador",
+        plural: "Tronadores",
+        description: "Un espíritu de tormenta que nace cuando un rayo cae dos veces en el mismo sitio. Vaga entre nubes negras y descarga rayos sobre lo que ve.",
+        kind: Kind::Monster,
+        hp: 60,
+        damage: 8,
+        attack_cooldown: 34,
+        speed: 0.12,
+        lifespan: (1, 2),
+        adult_age: 0,
+        eat_every: 3000,
+        breed: 0.0,
+        aggression: 0.8,
+        sight: 10,
+        habitat: Habitat::Highland,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 0,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[],
+    },
 ];
 
 #[inline]
@@ -764,6 +1015,32 @@ pub fn is_sapient(id: SpeciesId) -> bool {
 /// Place of a people among the peoples, for tables that list only them.
 pub fn people(id: SpeciesId) -> Option<usize> {
     SAPIENTS.iter().position(|&s| s == id)
+}
+
+/// Every people, the founding ones first and then the awakened.
+pub fn all_peoples() -> impl Iterator<Item = SpeciesId> {
+    SAPIENTS.into_iter().chain(AWAKENED)
+}
+
+/// The people a beast wakes up as, if it can.
+pub fn awakens_as(beast: SpeciesId) -> Option<SpeciesId> {
+    WOKEN_FROM.iter().position(|&s| s == beast).map(|k| AWAKENED[k])
+}
+
+/// The beast an awakened people comes from.
+pub fn woken_from(people: SpeciesId) -> Option<SpeciesId> {
+    AWAKENED.iter().position(|&s| s == people).map(|k| WOKEN_FROM[k])
+}
+
+/// The founding people whose ways of building (houses, halls) a people
+/// follows: its own, or for the awakened the closest in spirit.
+pub fn builds_like(id: SpeciesId) -> usize {
+    match id {
+        HOWLER | VIXEN => 1,
+        SHAGGY => 4,
+        BURROWER => 3,
+        _ => people(id).unwrap_or(0),
+    }
 }
 
 /// Walks on land and swims through shallow water just the same.
@@ -794,14 +1071,20 @@ pub fn tame(id: SpeciesId) -> bool {
 /// Flies over land and water alike, paying no heed to the ground.
 #[inline]
 pub fn flies(id: SpeciesId) -> bool {
-    id == EAGLE || id == EMBERBIRD
+    matches!(id, EAGLE | EMBERBIRD | HORNET | THUNDERER)
 }
 
 /// Creatures a disaster calls up that burn out within weeks: their span is
 /// counted in short "years" of eighteen days, so they wreak as much havoc as
 /// they ever did, not twenty times more.
 pub fn fleeting(sp: SpeciesId) -> bool {
-    matches!(sp, SKELETON | EMBERBIRD)
+    matches!(sp, SKELETON | EMBERBIRD | CINDER | HORNET | THUNDERER)
+}
+
+/// Never moves from where it is.
+#[inline]
+pub fn rooted(id: SpeciesId) -> bool {
+    id == HIVE
 }
 
 /// Risen from the dead: crumbles with time whatever the laws say.
@@ -889,8 +1172,14 @@ mod tests {
             assert_eq!(people(sp), Some(k));
             assert!(is_sapient(sp));
         }
-        assert_eq!((0..COUNT as u8).filter(|&s| is_sapient(s)).count(), SAPIENTS.len());
+        assert_eq!((0..COUNT as u8).filter(|&s| is_sapient(s)).count(), SAPIENTS.len() + AWAKENED.len());
         assert_eq!(people(SHEEP), None);
+        for (k, &sp) in AWAKENED.iter().enumerate() {
+            assert!(is_sapient(sp) && people(sp).is_none());
+            assert_eq!((awakens_as(WOKEN_FROM[k]), woken_from(sp)), (Some(sp), Some(WOKEN_FROM[k])));
+            assert!(builds_like(sp) < SAPIENTS.len());
+        }
+        assert_eq!(all_peoples().count(), SAPIENTS.len() + AWAKENED.len());
     }
 
     #[test]

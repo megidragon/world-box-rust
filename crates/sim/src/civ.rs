@@ -883,18 +883,22 @@ fn births(w: &mut World, cid: u32) {
     if species::winters_well(species) {
         thaw = thaw.max(1.0);
     }
-    let odds = species::def(species).breed * era::def(w.era.era).births * thaw * fertility * prolific * pilgrims;
+    let litters = crate::nature::fertility(w, a.lineage, true);
+    let odds = species::def(species).breed * era::def(w.era.era).births * thaw * fertility * prolific * pilgrims * litters;
     if !w.rng.chance(odds) {
         return;
     }
     let home = homes[w.rng.below(homes.len() as u32) as usize];
     let (x, y) = w.building(home).filter(|b| b.done()).map(|b| b.door()).unwrap_or((cx, cy + 2));
     if let Some(id) = w.spawn_child(species, x, y, &a, Some(&b)) {
+        let mut most = 0;
         for p in [ia, ib] {
             if let Some(p) = w.units.get_idx_mut(p) {
                 p.children = p.children.saturating_add(1);
+                most = most.max(p.children);
             }
         }
+        crate::blight::birth(w, id, most);
         let parents = [ia, ib].map(|p| w.units.get_idx(p).map(|p| p.id));
         if let [Some(pa), Some(pb)] = parents {
             heart::born(w, id, [pa, pb]);
@@ -1397,6 +1401,16 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
         }
     }
     false
+}
+
+/// A town breaks away from its realm as a realm of its own, at war with the
+/// old one. False if it could not.
+pub fn secede(w: &mut World, cid: u32, old_k: u32) -> bool {
+    if w.city(cid).is_none_or(|c| c.kingdom != old_k) || w.kingdom(old_k).is_some_and(|k| k.capital == Some(cid)) {
+        return false;
+    }
+    rebel(w, cid, old_k);
+    true
 }
 
 fn rebel(w: &mut World, cid: u32, old_k: u32) {

@@ -30,9 +30,9 @@ pub struct YearStats {
 }
 
 impl YearStats {
-    /// People of the thinking species.
+    /// People of the thinking species, the awakened included.
     pub fn people(&self) -> u32 {
-        species::SAPIENTS.iter().map(|&s| self.species.get(s as usize).copied().unwrap_or(0)).sum()
+        species::all_peoples().map(|s| self.species.get(s as usize).copied().unwrap_or(0)).sum()
     }
 
     pub fn realm_pop(&self, kingdom: u32) -> Option<u32> {

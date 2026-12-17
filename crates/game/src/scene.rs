@@ -2,7 +2,10 @@
 //! flames, row by row so that nearer things overlap farther ones.
 
 use macroquad::prelude::*;
+use orbis_sim::bestiary;
+use orbis_sim::body::{self, State};
 use orbis_sim::geology::{self, Mineral};
+use orbis_sim::smithy::{self, Material};
 use orbis_sim::World;
 use orbis_sim::civ::{Building, BuildingKind};
 use orbis_sim::disasters::Disaster;
@@ -397,7 +400,7 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
     let art = ctx.art;
     let w = ctx.world;
     let city = w.city(b.city);
-    let sp = species::people(b.species).unwrap_or(0);
+    let sp = species::builds_like(b.species);
     let (spr, mask) = match b.kind {
         BuildingKind::Hall => {
             let lvl = match city.map_or(0, |c| c.tier) {
@@ -554,7 +557,10 @@ fn draw_caravan(ctx: &SceneCtx, c: &Caravan, s: f32) {
 
 fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     let art = ctx.art;
-    let ua = art.unit(u.species);
+    let states = body::active(ctx.world, u.id);
+    let feral = states.contains(&State::Feral);
+    // under the full moon the cursed are beasts, clothes and all torn away
+    let ua = if feral { &art.feral } else { art.unit(u.species) };
     let sapient = species::def(u.species).kind == Kind::Sapient;
     let flies = species::flies(u.species);
     // birds beat their wings all the time, slower than legs walk
@@ -583,6 +589,14 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     if u.illness > 0 {
         (tint.r, tint.b) = (tint.r * 0.72, tint.b * 0.65);
     }
+    for st in &states {
+        match st {
+            State::Chilled => (tint.r, tint.g) = (tint.r * 0.78, tint.g * 0.9),
+            State::Poisoned => (tint.r, tint.b) = (tint.r * 0.8, tint.b * 0.7),
+            State::Burning => (tint.g, tint.b) = (tint.g * 0.75, tint.b * 0.55),
+            _ => {}
+        }
+    }
     let (ux, uy) = unit_pos(u, ctx.alpha);
     let (bx, by) = ctx.cam.world_to_screen(ux, uy);
     let (w, h) = art.size(spr);
@@ -605,10 +619,31 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;
         draw_ellipse_lines(bx, by + s * 0.5, (w * 0.5 + 1.5) * s, 1.5 * s, 0.0, s.max(1.0), col_a(ui::ACCENT, 0.5 + 0.5 * pulse));
     }
+    let lord = bestiary::lord_of(ctx.world, u.id).is_some();
+    if lord {
+        // a beast of legend walks in a ring of its own glow
+        let pulse = 0.5 + 0.5 * (ctx.time * 2.0 + u.id.idx as f64).sin() as f32;
+        draw_ellipse(bx, by + s * 0.5, (w * 0.5 + 2.0) * s, 2.0 * s, 0.0, col_a(0xffb040, 0.18 + 0.12 * pulse));
+    }
+    if states.contains(&State::Possessed) {
+        let pulse = 0.5 + 0.5 * (ctx.time * 4.0).sin() as f32;
+        draw_ellipse_lines(bx, by + s * 0.5, (w * 0.5 + 2.5) * s, 2.0 * s, 0.0, s.max(1.0), col_a(0xd070ff, 0.55 + 0.45 * pulse));
+    }
     let g = &ctx.world.grid;
     let (tx, ty) = u.tile();
     let swims = species::wades(u.species) && g.in_bounds(tx, ty) && g.terrain(tx, ty) == Terrain::Shallow && !g.surface[g.idx(tx, ty)].is_bridge();
-    if swims {
+    if u.species == species::WORM && u.moving {
+        // under the ground: only its mouth breaks the earth, in a spray of dirt
+        let out = 3.0;
+        sy = (by - (out - 1.0) * s).round();
+        let k = ((ctx.time * 8.0) as u32).wrapping_add(u.id.idx);
+        draw_ellipse(bx, by + s, (w * 0.5 + 1.0) * s, 1.5 * s, 0.0, col(0x6a4a2a));
+        for j in 0..3u32 {
+            let dx = ((k + j * 5) % 9) as f32 - 4.0;
+            draw_rectangle(bx + dx * s, by - ((k + j) % 3) as f32 * s, s, s, col(0x8a6a42));
+        }
+        art.draw_top(spr, out, sx, sy, s, flip, tint);
+    } else if swims {
         // only head and shoulders out of the water, among ripples
         let out = (h * 0.6).floor();
         sy = (by - (out - 1.0) * s).round();
@@ -676,7 +711,11 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     }
     if u.is_king() {
         art.draw(art.crown, sx + ((w - 5.0) / 2.0).floor() * s, sy - 3.0 * s, s, false, WHITE);
+    } else if lord {
+        // the crown of the beasts, the colour of embers
+        art.draw(art.crown, sx + ((w - 5.0) / 2.0).floor() * s, sy - 3.0 * s, s, false, Color::new(1.0, 0.5, 0.4, 1.0));
     }
+    draw_states(ctx, u, &states, sx, sy, w, s);
     let legend = ctx.world.relics.list.iter().any(|r| r.kind == relics::Kind::Blade && r.place == relics::Place::Held(u.id));
     if legend && u.carry.is_none() {
         // a weapon of legend: longer than any other, golden at the hilt, and
@@ -688,11 +727,23 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         if k < 4 {
             draw_rectangle(fx, sy + (2.0 - k as f32) * s, s, s, WHITE);
         }
-    } else if u.weapon > 0 && u.carry.is_none() {
-        // the blade (or spear tip) its town gave it, held in front
-        let c = [0x9a6a3a, 0x9a9aa6, 0xe0e6ee][(u.weapon as usize - 1).min(2)];
+    } else if u.weapon > 0 && u.carry.is_none() && !feral {
+        // the blade (or spear tip) its town gave it, held in front, in the
+        // colour of what it is made of
+        let made = smithy::weapon_of(ctx.world, u.id).map(|i| i.material);
+        let c = match made {
+            Some(Material::Wood) => 0x9a6a3a,
+            Some(Material::Stone) => 0x8a8a90,
+            Some(Material::Iron) => 0xb0b4bc,
+            Some(Material::Steel) => 0xe0e6ee,
+            Some(Material::Star) => 0x9ab0ff,
+            None => [0x9a6a3a, 0x9a9aa6, 0xe0e6ee][(u.weapon as usize - 1).min(2)],
+        };
         let fx = if flip { sx - s } else { sx + w * s };
         draw_rectangle(fx, sy + s, s, 3.0 * s, col(c));
+        if made == Some(Material::Star) && ((ctx.time * 4.0) as u32).wrapping_add(u.id.idx).is_multiple_of(5) {
+            draw_rectangle(fx, sy, s, s, WHITE);
+        }
     }
     if let Some((res, _)) = u.carry {
         let c = art.carry[match res {
@@ -717,6 +768,53 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         let top = sy - if u.is_king() { 5.0 } else { 2.0 } * s;
         draw_rectangle(sx, top, bw, bh, col(ui::SHADOW));
         draw_rectangle(sx, top, bw * frac, bh, if frac > 0.5 { col(ui::GREEN) } else { col(ui::RED) });
+    }
+}
+
+/// Little signs over a creature for the states it is in: the z of sleep,
+/// stars round a stunned head, flames, drips, bubbles.
+fn draw_states(ctx: &SceneCtx, u: &Unit, states: &[State], sx: f32, sy: f32, w: f32, s: f32) {
+    let t = ctx.time;
+    let k = ((t * 3.0) as u32).wrapping_add(u.id.idx);
+    let mid = sx + (w / 2.0).floor() * s;
+    for &st in states {
+        match st {
+            State::Asleep => {
+                // a small z drifting up and away
+                let rise = (k % 4) as f32;
+                let (zx, zy) = (sx + (w + 0.5 + rise * 0.5) * s, sy - (1.0 + rise) * s);
+                let c = col_a(0xd8e4ff, 1.0 - rise * 0.2);
+                draw_rectangle(zx, zy, 3.0 * s, s, c);
+                draw_rectangle(zx + s, zy + s, s, s, c);
+                draw_rectangle(zx, zy + 2.0 * s, 3.0 * s, s, c);
+            }
+            State::Stunned => {
+                for j in 0..2 {
+                    let a = t as f32 * 6.0 + j as f32 * std::f32::consts::PI;
+                    draw_rectangle((mid + a.cos() * 2.5 * s).round(), (sy - 2.0 * s + a.sin() * 0.8 * s).round(), s, s, col(0xf0e060));
+                }
+            }
+            State::Burning => {
+                for j in 0..3u32 {
+                    let f = ((t * 9.0) as u32).wrapping_add(u.id.idx + j * 3);
+                    let c = if f.is_multiple_of(2) { 0xffc040 } else { 0xff5a1a };
+                    draw_rectangle(sx + ((f + j * 2) % (w as u32).max(1)) as f32 * s, sy - (f % 3) as f32 * s, s, s, col(c));
+                }
+            }
+            State::Soaked if k.is_multiple_of(3) => draw_rectangle(sx + w * s, sy + (2.0 + (k % 2) as f32) * s, s, s, col_a(0x5aa8f0, 0.9)),
+            State::Poisoned if k.is_multiple_of(2) => draw_rectangle(mid - s, sy - (1.0 + (k % 3) as f32) * s, s, s, col(0x7ad040)),
+            State::Tipsy if k % 4 == 1 => draw_rectangle(mid + s, sy - 2.0 * s, s, s, col(0xf080c0)),
+            State::Inspired if k % 3 != 2 => draw_rectangle(mid + ((k % 3) as f32 - 1.0) * s, sy - 2.0 * s, s, s, col(0xffd040)),
+            State::Enraged if k.is_multiple_of(2) => {
+                draw_rectangle(mid - s, sy - 2.0 * s, s, s, col(0xe03a3a));
+                draw_rectangle(mid + s, sy - 2.0 * s, s, s, col(0xe03a3a));
+            }
+            State::Frightened if k.is_multiple_of(2) => {
+                draw_rectangle(mid, sy - 4.0 * s, s, 2.0 * s, col(0xf4f4f4));
+                draw_rectangle(mid, sy - 1.5 * s, s, s, col(0xf4f4f4));
+            }
+            _ => {}
+        }
     }
 }
 

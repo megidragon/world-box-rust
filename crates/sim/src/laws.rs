@@ -61,9 +61,23 @@ pub enum Law {
     Ruins,
     /// Legendary weapons, crowns, holy relics and trophies pass from hand to hand.
     Relics,
+    /// Creatures tire, and sleep to rest.
+    Needs,
+    /// Passing states: stunned, ablaze, poisoned, frightened, enraged...
+    States,
+    /// Each lineage has a nature of its own, handed down and changing.
+    Natures,
+    /// Beasts' lineages grow in wits and wake up as peoples.
+    Awakening,
+    /// Arms made by hand, of a material and a quality, that wear out.
+    Smithing,
+    /// Blights that change those they take into something else.
+    Blights,
+    /// Great beasts with a name: worms, hives, storm spirits and lords.
+    Legends,
 }
 
-pub const LAW_COUNT: usize = 44;
+pub const LAW_COUNT: usize = 51;
 
 pub struct LawInfo {
     pub law: Law,
@@ -253,6 +267,55 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Civilización",
         "Reliquias",
         "Se forjan armas legendarias, los reinos labran coronas, los profetas dejan reliquias y los cazadores de monstruos trofeos. Pasan de mano en mano y cada una guarda su historia. Desactivada, no se hacen ni hacen nada.",
+        true,
+    ),
+    law(
+        Law::Needs,
+        "Criaturas",
+        "Sueño y cansancio",
+        "El trabajo, la marcha y la lucha cansan, y las criaturas duermen para reponerse: la gente junto a su ayuntamiento, los soldados en campaña y las bestias donde estén. Quien no descansa acaba agotado.",
+        true,
+    ),
+    law(
+        Law::States,
+        "Criaturas",
+        "Estados pasajeros",
+        "Un golpe fuerte aturde, el fuego prende, el veneno debilita, los monstruos asustan, la muerte de un amigo enfurece, una arenga inspira, el invierno hiela y las fiestas achispan.",
+        true,
+    ),
+    law(
+        Law::Natures,
+        "Criaturas",
+        "Naturaleza de los linajes",
+        "Cada linaje tiene su naturaleza (lanudo, venenoso, manada, dormilón...) que comparten todos sus miembros y que cambia al formarse linajes nuevos. Desactivada, no tiene efecto.",
+        true,
+    ),
+    law(
+        Law::Awakening,
+        "Criaturas",
+        "Despertar",
+        "Los linajes de lobos, osos, conejos y zorros ganan ingenio con las generaciones y algún día despiertan como pueblos con nombres, casas, lengua y ciudades.",
+        true,
+    ),
+    law(
+        Law::Smithing,
+        "Civilización",
+        "Herrería",
+        "Los herreros fabrican armas y armaduras de madera, piedra, hierro, acero o hierro estelar, de calidad tosca a magistral, que se gastan con el uso. Las obras maestras pueden volverse legendarias. Desactivada, cada ciudad reparte armas de siempre.",
+        true,
+    ),
+    law(
+        Law::Blights,
+        "Desastres",
+        "Males que transforman",
+        "El mal de luna convierte a quien lo sufre en lobizón cada luna llena, y su mordida lo contagia. La brasa viva consume por dentro a sus víctimas y de sus cenizas se alzan ascuas.",
+        true,
+    ),
+    law(
+        Law::Legends,
+        "Desastres",
+        "Bestias legendarias",
+        "Los terremotos despiertan tragatierras que abren simas, en los bosques cuelgan avisperos gigantes, las tormentas engendran tronadores y algunos monstruos nacen con nombre propio y fama.",
         true,
     ),
 ];

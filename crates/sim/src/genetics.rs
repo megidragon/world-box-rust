@@ -419,6 +419,7 @@ fn branch(w: &mut World, parent: u32, signature: u64, members: &[u32], pool: u64
             u.lineage = id;
         }
     }
+    crate::nature::inherit(w, id, parent);
     let now = w.day();
     let p = &mut w.lineages[parent as usize];
     p.alive = p.alive.saturating_sub(members.len() as u32);
@@ -437,6 +438,64 @@ fn branch(w: &mut World, parent: u32, signature: u64, members: &[u32], pool: u64
 }
 
 /// "Conejos veloces", "Osos gigantes de Cerro Alto", "Humanos de Valdemar II"...
+/// A beasts' lineage wakes up as a people: a lineage of that people
+/// branches from it, members and all, and the old one is gone. Returns the
+/// new lineage.
+pub fn awaken_branch(w: &mut World, parent: u32, people: SpeciesId, members: &[u32]) -> u32 {
+    let (beast, signature, parent_name) = {
+        let p = &w.lineages[parent as usize];
+        (p.species, p.signature, p.name.clone())
+    };
+    let (mut sx, mut sy, mut n) = (0.0f32, 0.0f32, 0.0f32);
+    for &idx in members {
+        if let Some(u) = w.units.get_idx(idx) {
+            (sx, sy, n) = (sx + u.x, sy + u.y, n + 1.0);
+        }
+    }
+    let (cx, cy) = ((sx / n.max(1.0)) as i32, (sy / n.max(1.0)) as i32);
+    let mut rng = Rng::new(hash2(cx / 24, cy / 24, w.seed as u32 ^ 0x11AE) as u64);
+    let place = w.city_at(cx, cy).and_then(|c| w.city(c)).map_or_else(|| names::place_name(&mut rng), |c| c.name.clone());
+    let name = lineage_name(w, people, 0, &place);
+    let id = w.lineages.len() as u32;
+    let now = w.day();
+    w.lineages.push(Lineage {
+        id,
+        species: people,
+        name: name.clone(),
+        parent: Some(parent),
+        signature,
+        founded: now,
+        extinct: None,
+        alive: members.len() as u32,
+        peak: members.len() as u32,
+        x: cx,
+        y: cy,
+        place,
+    });
+    for &idx in members {
+        if let Some(u) = w.units.get_idx_mut(idx) {
+            u.lineage = id;
+        }
+    }
+    crate::nature::inherit(w, id, parent);
+    // the head count of a lineage lags behind: count who was left behind
+    let left = w.units.iter().filter(|u| u.lineage == parent).count() as u32;
+    let p = &mut w.lineages[parent as usize];
+    p.alive = left;
+    let whole = left == 0;
+    if whole {
+        p.extinct = Some(now);
+    }
+    let article = if species::def(beast).fem { "Las" } else { "Los" };
+    let text = if whole {
+        format!("{article} {parent_name} despiertan: ya no son bestias, sino {}", with_article(people, &name))
+    } else {
+        format!("Una partida de {} despierta: ya no son bestias, sino {}", parent_name.to_lowercase(), with_article(people, &name))
+    };
+    w.log(LogKind::Life, text, cx, cy);
+    id
+}
+
 fn lineage_name(w: &World, species: SpeciesId, gained: u64, place: &str) -> String {
     let def = species::def(species);
     // the rarest new trait names the lineage

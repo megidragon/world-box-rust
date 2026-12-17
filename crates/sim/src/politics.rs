@@ -161,9 +161,6 @@ pub fn kingdom_think(w: &mut World, kid: u32) {
         alliances(w, kid);
         vassalage(w, kid);
     }
-    if w.laws.get(Law::Plots) {
-        plot(w, kid);
-    }
     heart::court(w, kid);
 }
 
@@ -267,57 +264,31 @@ pub fn force_alliance(w: &mut World, a: u32, b: u32) -> bool {
     true
 }
 
-/// Whispers treason in a realm's court: a plot is hatched for certain.
+/// Whispers treason in a realm's court: a plot to seize the throne is
+/// hatched, well under way already (see `plots`).
 pub fn incite_plot(w: &mut World, kid: u32) {
-    plot_with(w, kid, true);
+    crate::plots::incite(w, kid, crate::plots::Scheme::Usurp);
 }
 
-fn plot(w: &mut World, kid: u32) {
-    plot_with(w, kid, false);
-}
-
-/// Court intrigue: an ambitious noble of another house may try to seize the
-/// throne, likelier under a weak or cursed ruler.
-fn plot_with(w: &mut World, kid: u32, forced: bool) {
+/// A plot to seize the throne comes to a head: the plotter at slot `idx`
+/// either takes the crown, the old ruler dying in the attempt, or is put to
+/// death.
+pub fn coup(w: &mut World, kid: u32, idx: u32, success: bool) {
     let Some(k) = w.kingdom(kid) else { return };
-    let (Some(king_id), capital) = (k.king, k.capital) else { return };
-    let Some(king) = w.units.get(king_id) else { return };
-    let (king_clan, king_traits, king_name) = (king.clan, king.traits, king.name.clone());
-    let mut risk = 0.002;
-    for (t, f) in [(Trait::Coward, 2.0), (Trait::Lazy, 1.5), (Trait::Cursed, 2.5), (Trait::Charismatic, 0.3), (Trait::Brave, 0.7), (Trait::Blessed, 0.4)] {
-        if king_traits & t.bit() != 0 {
-            risk *= f;
-        }
-    }
-    risk *= crate::relics::plots(w, kid);
-    if !forced && !w.rng.chance(risk) {
+    let Some(king_id) = k.king else { return };
+    if king_id.idx == idx {
+        // the plotter already wears the crown
         return;
     }
-    let mut plotters: Vec<(u32, bool)> = w
-        .units
-        .iter()
-        .filter(|u| u.kingdom == Some(kid) && u.is_adult() && !u.is_king() && u.city == capital && u.clan != king_clan && !u.aboard())
-        .map(|u| (u.id.idx, u.has(Trait::Ambitious)))
-        .collect();
-    if plotters.is_empty() {
-        return;
-    }
-    // the ambitious come first
-    plotters.sort_by_key(|p| !p.1);
-    let ambitious = plotters.iter().filter(|p| p.1).count();
-    let pool = if ambitious > 0 { ambitious } else { plotters.len() };
-    let idx = plotters[w.rng.below(pool as u32) as usize].0;
-    let realm = w.kingdom(kid).map(|k| k.name.clone()).unwrap_or_default();
-    let (name, clan, (x, y)) = {
-        let u = w.units.get_idx(idx).unwrap();
-        (u.name.clone(), u.clan, u.tile())
-    };
-    if w.rng.chance(0.55) {
+    let king_name = w.units.get(king_id).map(|k| k.name.clone()).unwrap_or_default();
+    let realm = k.name.clone();
+    let Some((name, clan, (x, y))) = w.units.get_idx(idx).map(|u| (u.name.clone(), u.clan, u.tile())) else { return };
+    if success {
         if let Some(old) = w.units.get_mut(king_id) {
             old.flags &= !FLAG_KING;
             old.dead = true;
         }
-        let u = w.units.get_idx_mut(idx).unwrap();
+        let Some(u) = w.units.get_idx_mut(idx) else { return };
         u.flags |= FLAG_KING;
         let id = u.id;
         w.kingdom_mut(kid).unwrap().king = Some(id);
@@ -390,21 +361,27 @@ mod tests {
     fn plots_change_the_ruler_or_cost_the_plotter() {
         let (mut w, [a, _, _]) = three_realms();
         let king = w.kingdom(a).unwrap().king.unwrap();
-        w.units.get_mut(king).unwrap().add_trait(Trait::Cursed);
-        let alive_before = w.units.len();
-        // no luck involved: keep trying until a plot happens
-        for _ in 0..4000 {
-            plot(&mut w, a);
-            w.remove_dead();
-            if w.units.len() < alive_before {
-                break;
-            }
-        }
-        assert!(w.units.len() < alive_before, "a plot was hatched");
-        let now_king = w.kingdom(a).unwrap().king;
+        let plotter = w.units.iter().find(|u| u.kingdom == Some(a) && !u.is_king()).unwrap().id;
+        coup(&mut w, a, plotter.idx, false);
+        w.remove_dead();
+        assert!(w.units.get(plotter).is_none(), "the plotter pays");
+        assert_eq!(w.kingdom(a).unwrap().king, Some(king));
+        let plotter = w.units.iter().find(|u| u.kingdom == Some(a) && !u.is_king()).unwrap().id;
+        coup(&mut w, a, plotter.idx, true);
+        w.remove_dead();
+        assert_eq!(w.kingdom(a).unwrap().king, Some(plotter));
+        assert!(w.units.get(plotter).unwrap().is_king());
         assert!(w.chronicle.iter().any(|e| e.text.contains("omplot")), "and recorded");
-        if now_king != Some(king) {
-            assert!(w.units.get(now_king.unwrap()).unwrap().is_king());
-        }
+    }
+
+    #[test]
+    fn a_plotter_who_already_rules_is_left_alone() {
+        // a plot can outlive the old ruler: its leader may be crowned first
+        let (mut w, [a, _, _]) = three_realms();
+        let king = w.kingdom(a).unwrap().king.unwrap();
+        coup(&mut w, a, king.idx, true);
+        w.remove_dead();
+        assert_eq!(w.kingdom(a).unwrap().king, Some(king));
+        assert!(w.units.get(king).is_some_and(|u| u.is_king()));
     }
 }

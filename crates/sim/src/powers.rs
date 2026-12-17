@@ -87,6 +87,16 @@ pub enum Power {
     Delve,
     /// Gives a legendary weapon to the nearest soul.
     Bestow,
+    /// The lineage of the beast touched wakes up as a people.
+    Awaken,
+    /// The moon's curse on everyone touched.
+    Moon,
+    /// The living ember in everyone touched.
+    Ember,
+    /// The monster touched becomes a lord with a name of its own.
+    Legend,
+    /// The creature touched does what the player says.
+    Possess,
 }
 
 /// Radius of the crater a cataclysm opens.
@@ -207,13 +217,17 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
             let i = w.grid.idx(x, y);
             ecology::ignite(&mut w.grid, &mut w.fires, i);
         }),
-        Power::Lightning => lightning(w, cx, cy),
+        Power::Lightning => {
+            lightning(w, cx, cy);
+            crate::bestiary::thunder(w, cx, cy);
+        }
         Power::Meteor => {
             blast(w, cx, cy, radius.clamp(3, 8), 45);
             // some stones fall whole: iron from the sky
             if w.grid.in_bounds(cx, cy) && w.rng.chance(0.4) {
                 let i = w.grid.idx(cx, cy);
                 geology::bury(w, i, Mineral::Iron);
+                crate::smithy::star_fall(w, cx, cy);
             }
         }
         Power::Lode(m) => {
@@ -250,10 +264,45 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
         }),
         Power::Mutate => touch(w, cx, cy, radius, 0x60e0c0, |rng, u| mutate(rng, u)),
         Power::Plague => plague(w, cx, cy, radius),
-        Power::Heal => touch(w, cx, cy, radius, 0xf0f8e0, |_, u| {
-            health::cure(u);
-            u.hp = u.max_hp;
-        }),
+        Power::Heal => {
+            touch(w, cx, cy, radius, 0xf0f8e0, |_, u| {
+                health::cure(u);
+                u.hp = u.max_hp;
+            });
+            for id in within(w, cx, cy, radius) {
+                crate::blight::cure(w, id);
+                for s in crate::body::State::ALL.into_iter().filter(|s| !s.info().good && !matches!(s, crate::body::State::Asleep | crate::body::State::Exhausted)) {
+                    crate::body::clear(w, id, s);
+                }
+            }
+        }
+        Power::Awaken => {
+            let beast = within(w, cx, cy, radius).into_iter().filter_map(|id| w.units.get(id)).find(|u| species::awakens_as(u.species).is_some()).map(|u| u.lineage);
+            if let Some(l) = beast {
+                crate::awakening::nudge(w, l);
+            }
+        }
+        Power::Moon => {
+            crate::blight::smite(w, crate::blight::Blight::Moon, cx, cy, radius);
+        }
+        Power::Ember => {
+            crate::blight::smite(w, crate::blight::Blight::Ember, cx, cy, radius);
+        }
+        Power::Legend => {
+            let monster = within(w, cx, cy, radius.max(2)).into_iter().find(|&id| w.units.get(id).is_some_and(|u| species::def(u.species).kind == species::Kind::Monster) && crate::bestiary::lord_of(w, id).is_none());
+            if let Some(id) = monster {
+                crate::bestiary::crown(w, id);
+            }
+        }
+        Power::Possess => {
+            let near = within(w, cx, cy, radius.max(1)).into_iter().min_by(|a, b| {
+                let d = |id: &crate::unit::UnitId| w.units.get(*id).map_or(f32::MAX, |u| u.dist2(cx as f32 + 0.5, cy as f32 + 0.5));
+                d(a).total_cmp(&d(b))
+            });
+            if let Some(id) = near {
+                crate::possess::seize(w, id);
+            }
+        }
         Power::Unleash(kind) => disasters::unleash(w, kind, cx, cy),
         Power::Powder => disasters::place_powder(w, cx, cy),
         Power::Cataclysm => cataclysm(w, cx, cy),
@@ -584,8 +633,18 @@ pub fn blast(w: &mut World, cx: i32, cy: i32, r: i32, depth: i32) {
     disasters::light_powder(w, cx, cy, r + 3);
 }
 
+/// Creatures within reach of (cx, cy).
+fn within(w: &World, cx: i32, cy: i32, r: i32) -> Vec<crate::unit::UnitId> {
+    let (x, y) = (cx as f32 + 0.5, cy as f32 + 0.5);
+    let reach = r as f32 + 0.5;
+    w.units.iter().filter(|u| u.dist2(x, y) <= reach * reach).map(|u| u.id).collect()
+}
+
 fn rain(w: &mut World, cx: i32, cy: i32, r: i32) {
     w.push_event(Event::Rain { x: cx as f32 + 0.5, y: cy as f32 + 0.5, radius: r as f32 });
+    for id in within(w, cx, cy, r) {
+        crate::body::soak(w, id);
+    }
     for_circle(w, cx, cy, r, |w, x, y, _| {
         let i = w.grid.idx(x, y);
         w.grid.fire[i] = 0;

@@ -40,7 +40,11 @@ pub fn towers_wanted(tier: u8) -> usize {
 pub fn city_think(w: &mut World, cid: u32) {
     build_walls(w, cid);
     build_towers(w, cid);
-    equip(w, cid);
+    if w.laws.get(Law::Smithing) {
+        crate::smithy::equip(w, cid);
+    } else {
+        equip(w, cid);
+    }
 }
 
 fn build_walls(w: &mut World, cid: u32) {
@@ -167,7 +171,7 @@ pub fn equip_for_tests(w: &mut World, cid: u32) {
 /// What gets through a target's armour, and its town's walls when it
 /// defends near the hall.
 pub fn mitigate(w: &World, t: &Unit, dmg: i32) -> i32 {
-    let mut keep = 1.0 - ARMOURS[t.armour.min(2) as usize].1;
+    let mut keep = 1.0 - crate::smithy::guard(w, t);
     if let Some(c) = t.city.and_then(|c| w.city(c)) {
         if c.walls > 0 && Some(c.kingdom) == t.kingdom && t.dist2(c.cx as f32 + 0.5, c.cy as f32 + 0.5) <= SHELTER * SHELTER {
             keep *= 1.0 - WALLS[c.walls.min(2) as usize].1;

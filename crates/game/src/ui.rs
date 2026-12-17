@@ -4,9 +4,16 @@
 
 use macroquad::prelude::*;
 mod new_world;
+mod tales;
 pub use new_world::Draft;
 
+use orbis_sim::bestiary;
+use orbis_sim::blight;
+use orbis_sim::body::{self, State};
 use orbis_sim::geology::{self, MINERALS, Mineral};
+use orbis_sim::nature::{self, Nature};
+use orbis_sim::plots;
+use orbis_sim::smithy::{self, Item, Quality};
 use orbis_sim::era::{self, ERAS};
 use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
@@ -146,6 +153,8 @@ const LETTERS: u32 = 0xe0b48a;
 /// Magic and those who have it.
 const ARCANE: u32 = 0xb0a0ff;
 const GOLD: u32 = 0xf2c84a;
+/// Plots and those who hatch them.
+const PLOT: u32 = 0xc890e0;
 const LORE_COLOR: u32 = 0x9ad0f0;
 
 /// From red to green, how well someone feels.
@@ -230,6 +239,36 @@ fn custom_chip(c: Custom) -> Chip {
 fn tenet_chip(t: Tenet) -> Chip {
     let i = t.info();
     Chip { label: i.name, color: FAITH, kind: "Dogma", desc: i.desc }
+}
+
+fn state_chip(s: State) -> Chip {
+    let i = s.info();
+    Chip { label: i.name, color: i.color, kind: "Estado", desc: i.desc }
+}
+
+fn nature_chip(n: Nature) -> Chip {
+    let i = n.info();
+    Chip { label: i.name, color: LIFE, kind: "Naturaleza del linaje", desc: i.desc }
+}
+
+/// Colour of a forged piece by how well it came out.
+fn quality_color(q: Quality) -> u32 {
+    match q {
+        Quality::Crude => 0xa89a8a,
+        Quality::Common => ui::TEXT,
+        Quality::Fine => 0x9ad070,
+        Quality::Superb => 0x70b0ff,
+        Quality::Masterly => GOLD,
+    }
+}
+
+/// "espada de acero buena (40 golpes)".
+fn item_line(i: &Item) -> String {
+    let mut s = i.title();
+    if i.kills > 0 {
+        s.push_str(&format!(", {} {}", i.kills, if i.kills == 1 { "muerte" } else { "muertes" }));
+    }
+    s
 }
 
 /// Lays chips out in rows: (chip, x offset, row, width).
@@ -444,6 +483,8 @@ impl Game {
         self.toasts_ui(&mut cx);
         self.top_bar(&mut cx);
         self.toolbar(&mut cx);
+        self.layer_legend(&mut cx);
+        self.possession_hud(&mut cx);
         // under the inspector, which may reach down that far
         if self.show_minimap {
             self.minimap(&mut cx);
@@ -489,6 +530,18 @@ impl Game {
         }
         if self.show_new_world {
             self.new_world_dialog(&mut cx);
+        }
+        if self.show_tales {
+            self.tales_dialog(&mut cx);
+        }
+        if self.show_edit {
+            self.edit_dialog(&mut cx);
+        }
+        if self.show_layers {
+            self.layers_menu(&mut cx);
+        }
+        if self.naming.is_some() {
+            self.naming_box(&mut cx);
         }
         self.mouse_over_ui = cx.over;
         if cx.clicked.get() {
@@ -611,9 +664,10 @@ impl Game {
             ("Nuevo".into(), self.show_new_world),
             ("Partidas".into(), self.show_saves),
             ("Leyes".into(), self.show_laws),
-            ("Fronteras".into(), self.show_territory),
+            ("Mapa".into(), self.show_layers),
             ("Reinos".into(), self.show_kingdoms),
             ("Linajes".into(), self.show_lineages),
+            ("Crónicas".into(), self.show_tales),
             ("Historia".into(), self.show_stats),
             ("Logros".into(), self.show_achievements),
         ];
@@ -628,12 +682,16 @@ impl Game {
             clicked = Some(labels.len());
         }
         rx -= s;
+        let mut anchor = 0.0;
         for (i, (label, active)) in labels.iter().enumerate() {
             let w = text::width(art, label, s) + 6.0 * s;
             rx -= w;
             let (_, c) = padded_button(cx, art, label, rx, by, h, *active, 3.0);
             if c {
                 clicked = Some(i);
+            }
+            if i == 4 {
+                anchor = rx;
             }
             rx -= s;
         }
@@ -700,10 +758,12 @@ impl Game {
             false,
             false,
             self.show_lineages,
+            self.show_tales,
             self.show_stats,
             self.show_achievements,
             self.show_sound,
         ];
+        self.layers_anchor = anchor;
         if let Some(i) = clicked.filter(|&i| i != 4 && i != 5) {
             let was_open = open[i];
             self.close_dialogs();
@@ -714,14 +774,18 @@ impl Game {
                     2 => self.open_saves(),
                     3 => self.show_laws = true,
                     6 => self.toggle_lineages(),
-                    7 => self.show_stats = true,
-                    8 => self.show_achievements = true,
+                    7 => {
+                        self.plot_realm = None;
+                        self.show_tales = true;
+                    }
+                    8 => self.show_stats = true,
+                    9 => self.show_achievements = true,
                     _ => self.show_sound = true,
                 }
             }
         }
         match clicked {
-            Some(4) => self.show_territory = !self.show_territory,
+            Some(4) => self.show_layers = !self.show_layers,
             Some(5) => self.show_kingdoms = !self.show_kingdoms,
             _ => {}
         }
@@ -989,13 +1053,24 @@ impl Game {
                 };
                 let def = species::def(u.species);
                 let sapient = def.kind == Kind::Sapient;
-                let title = if sapient { u.name.clone() } else { def.name.to_string() };
-                lines.push(Line::Title(title, if u.is_king() { col(ui::ACCENT) } else { col(ui::TEXT) }));
+                let lord = bestiary::lord_of(w, u.id);
+                let title = match lord {
+                    _ if sapient => u.name.clone(),
+                    Some(l) => l.called(),
+                    None => def.name.to_string(),
+                };
+                let gold = u.is_king() || lord.is_some();
+                lines.push(Line::Title(title, if gold { col(ui::ACCENT) } else { col(ui::TEXT) }));
                 let mut role = def.name.to_string();
                 if u.is_king() {
                     role.push_str(" · soberano");
+                } else if lord.is_some() {
+                    role.push_str(" · de leyenda");
                 } else if !u.is_adult() {
                     role.push_str(" · cría");
+                }
+                if w.possession.who == Some(u.id) {
+                    role.push_str(" · en tu mano");
                 }
                 lines.push(Line::Text(role, col(ui::DIM)));
                 lines.push(Line::Gap);
@@ -1003,6 +1078,9 @@ impl Game {
                 lines.push(Line::Bar("Salud", u.hp.max(0) as f32 / u.max_hp as f32, col(ui::GREEN)));
                 let hunger = (u.hunger as f32 / (u.eat_every() as f32 * 2.0)).min(1.0);
                 lines.push(Line::Bar("Hambre", hunger, col(0xe0a040)));
+                if body::tires(u.species) && w.laws.get(Law::Needs) {
+                    lines.push(Line::Bar("Cansancio", body::fatigue(w, u.id) as f32 / 100.0, col(0x8aa0e0)));
+                }
                 if sapient {
                     lines.push(Line::Pair("Oficio", u.job.name().to_string(), col(ui::TEXT)));
                 }
@@ -1027,7 +1105,28 @@ impl Game {
                     _ => u.activity(),
                 };
                 let doing = orbis_sim::ruins::doing(w, u).unwrap_or_else(|| doing.to_string());
+                let doing = if body::has(w, u.id, State::Asleep) {
+                    "Duerme".to_string()
+                } else if body::feral(w, u.id) {
+                    "Caza bajo la luna llena".to_string()
+                } else {
+                    doing
+                };
                 lines.push(Line::Pair("Hace", doing, col(ui::TEXT)));
+                let states: Vec<State> = body::active(w, u.id).into_iter().filter(|&s| s != State::Infected).collect();
+                if !states.is_empty() {
+                    lines.push(Line::Chips(states.into_iter().map(state_chip).collect()));
+                }
+                if let Some(b) = blight::of(w, u.id) {
+                    lines.push(Line::Pair("Lleva", b.name().to_string(), col(0xc04040)));
+                }
+                if let Some(l) = lord {
+                    let n = |n: u32| format!("{n} {}", if n == 1 { "víctima" } else { "víctimas" });
+                    lines.push(Line::Pair("Leyenda", format!("nació el año {}, {}", l.born / DAYS_PER_YEAR, n(l.kills)), col(0xffa040)));
+                }
+                if let Some(t) = plots::about(w, u) {
+                    lines.push(Line::Text(t, col(PLOT)));
+                }
                 if w.ruins.party_of(u.id).is_some_and(|p| p.members.first() == Some(&u.id)) {
                     lines.push(Line::Text("Encabeza la expedición".to_string(), col(GOLD)));
                 }
@@ -1068,11 +1167,15 @@ impl Game {
                 if u.kills > 0 {
                     lines.push(Line::Pair("Bajas", u.kills.to_string(), col(ui::RED)));
                 }
-                if u.weapon > 0 {
-                    lines.push(Line::Pair("Arma", WEAPONS[u.weapon.min(3) as usize].0.to_string(), col(ui::TEXT)));
+                match smithy::weapon_of(w, u.id).filter(|_| !smithy::wields_relic(w, u.id)) {
+                    Some(i) => lines.push(Line::Pair("Arma", item_line(i), col(quality_color(i.quality)))),
+                    None if u.weapon > 0 => lines.push(Line::Pair("Arma", WEAPONS[u.weapon.min(3) as usize].0.to_string(), col(ui::TEXT))),
+                    None => {}
                 }
-                if u.armour > 0 {
-                    lines.push(Line::Pair("Armadura", ARMOURS[u.armour.min(2) as usize].0.to_string(), col(ui::TEXT)));
+                match smithy::armour_of(w, u.id) {
+                    Some(i) => lines.push(Line::Pair("Defensa", item_line(i), col(quality_color(i.quality)))),
+                    None if u.armour > 0 => lines.push(Line::Pair("Armadura", ARMOURS[u.armour.min(2) as usize].0.to_string(), col(ui::TEXT))),
+                    None => {}
                 }
                 if sapient {
                     let city = u.city.and_then(|c| w.city(c)).map_or("Nómada".to_string(), |c| c.name.clone());
@@ -1084,6 +1187,13 @@ impl Game {
                 lines.push(Line::Gap);
                 if let Some(l) = w.lineages.get(u.lineage as usize) {
                     lines.push(Line::Pair("Linaje", l.name.clone(), col(LIFE)));
+                }
+                let natures: Vec<Chip> = nature::natures_of(nature::of(w, u.lineage)).map(nature_chip).collect();
+                if !natures.is_empty() {
+                    lines.push(Line::Chips(natures));
+                }
+                if let Some(t) = orbis_sim::awakening::describe(w, u.lineage) {
+                    lines.push(Line::Text(t, col(LIFE)));
                 }
                 lines.push(Line::Pair("Generación", u.generation.to_string(), col(ui::TEXT)));
                 if let Some(house) = society::clan_name(w, u.clan) {
@@ -1583,19 +1693,24 @@ impl Game {
             }
         }
         let (mut follow_click, mut traits_click, mut lore_click, mut letters_click) = (false, false, false, false);
+        let mut edit_click = false;
         if matches!(self.selection, Selection::City(_)) {
             let (b, c) = text_button(cx, art, "Saberes (B)", x, y + 2.0 * s, 12.0 * s, self.show_lore);
             lore_click = c;
-            let (_, c) = text_button(cx, art, "Libros (I)", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_letters);
+            let (b, c) = text_button(cx, art, "Libros (I)", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_letters);
             letters_click = c;
+            let (_, c) = text_button(cx, art, "Editar", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_edit);
+            edit_click = c;
         }
         if follow_button {
-            let label = if self.follow { "Dejar de seguir" } else { "Seguir (F)" };
+            let label = if self.follow { "No seguir" } else { "Seguir (F)" };
             let (b, c) = text_button(cx, art, label, x, y + 2.0 * s, 12.0 * s, self.follow);
             follow_click = c;
             if matches!(self.selection, Selection::Unit(_)) {
-                let (_, c) = text_button(cx, art, "Rasgos", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_traits);
+                let (b, c) = text_button(cx, art, "Rasgos", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_traits);
                 traits_click = c;
+                let (_, c) = text_button(cx, art, "Linaje", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_edit);
+                edit_click = c;
             }
         }
         if close_click {
@@ -1615,6 +1730,14 @@ impl Game {
             let was = self.show_traits;
             self.close_dialogs();
             self.show_traits = !was;
+        }
+        if edit_click {
+            let was = self.show_edit;
+            match self.selection {
+                _ if was => self.close_dialogs(),
+                Selection::City(c) => self.open_editor(Some(c)),
+                _ => self.open_editor(None),
+            }
         }
     }
 
@@ -2473,7 +2596,7 @@ impl Game {
         let w = &self.world;
         let row_h = 10.0 * s;
         // the peoples and the beasts (monsters have no family trees)
-        let listed: Vec<usize> = species::SAPIENTS.iter().chain(species::ANIMALS.iter()).map(|&sp| sp as usize).collect();
+        let listed: Vec<usize> = species::all_peoples().chain(species::ANIMALS).map(|sp| sp as usize).collect();
         let list_rows = listed.len().max(18);
         let dw = 400.0 * s;
         let dh = 22.0 * s + list_rows as f32 * row_h + 8.0 * s + 3.0 * 9.0 * s + 22.0 * s;
@@ -2601,10 +2724,7 @@ impl Game {
 
     fn stats_dialog(&mut self, cx: &mut Ctx) {
         const TABS: [&str; 4] = ["Pueblos", "Fauna", "Reinos", "Mundo"];
-        const SPECIES_COLORS: [u32; species::COUNT] = [
-            0xe0b070, 0x7ac060, 0xa8a8b8, 0x50c8a0, 0xf0f0e8, 0xc0a080, 0x8a8aa0, 0x9a6a40, 0x8a8478, 0x3aa08e, 0xc07a40, 0xd8d4c8, 0xe0c080, 0xf08a3a,
-            0x6a5040, 0xe8e4d8, 0x9ac8e0, 0x5a6a88, 0x7a8494, 0xe05030, 0x2f6a30, 0xff7a28, 0x7a8a4a, 0x7aa0e8, 0xf08070,
-        ];
+        use crate::palette::SPECIES as SPECIES_COLORS;
         let s = cx.s;
         let art = &self.art;
         let w = &self.world;
@@ -2626,9 +2746,9 @@ impl Game {
         let years: Vec<u32> = w.history.iter().map(|y| y.year).collect();
         let per = |sp: u8| w.history.iter().map(move |y| y.species.get(sp as usize).copied().unwrap_or(0) as f32).collect::<Vec<f32>>();
         let series: Vec<Series> = match self.stats_tab {
-            0 => species::SAPIENTS
-                .iter()
-                .map(|&sp| Series { name: species::def(sp).plural.to_string(), color: col(SPECIES_COLORS[sp as usize]), values: per(sp) })
+            0 => species::all_peoples()
+                .map(|sp| Series { name: species::def(sp).plural.to_string(), color: col(SPECIES_COLORS[sp as usize]), values: per(sp) })
+                .filter(|l| species::SAPIENTS.iter().any(|&sp| species::def(sp).plural == l.name) || l.values.iter().any(|&v| v > 0.0))
                 .collect(),
             1 => species::ANIMALS
                 .iter()
@@ -2991,7 +3111,7 @@ impl Game {
             ("1 - 7", "velocidad del tiempo: x1 es un día por segundo"),
             ("[  ]", "tamaño del pincel"),
             ("Tab", "siguiente categoría"),
-            ("K", "mostrar u ocultar fronteras"),
+            ("K / Mayús+K", "mostrar el mapa político / cambiar de capa"),
             ("R", "lista de reinos"),
             ("F", "seguir a la criatura elegida"),
             ("L", "leyes del mundo y eras"),
@@ -3003,6 +3123,8 @@ impl Game {
             ("B", "árbol de saberes"),
             ("I", "libros e idiomas"),
             ("J", "guerras y batallas"),
+            ("U", "complots, bestias, forjas y males"),
+            ("X (poseyendo)", "atacar al más cercano; Esc la suelta"),
             ("V", "silenciar o activar el sonido"),
             ("C", "mostrar u ocultar las rutas comerciales"),
             ("F5 / F9", "guardado y carga rápidos"),

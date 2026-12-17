@@ -14,7 +14,7 @@ use crate::names;
 use crate::politics;
 use crate::rng::Rng;
 use crate::sea;
-use crate::species::{NIVAL, SAURIAN, STONEBORN, SYLVAN, SpeciesId, TIDEFOLK};
+use crate::species::{BURROWER, HOWLER, NIVAL, SAURIAN, SHAGGY, STONEBORN, SYLVAN, SpeciesId, TIDEFOLK, VIXEN};
 use crate::terrain::{Biome, Flora, Terrain};
 use crate::trade;
 use crate::world::World;
@@ -142,6 +142,31 @@ const TIDE_S: Sounds = Sounds {
     ends: &["ano", "eo", "iano", "és"],
 };
 
+const HOWLER_S: Sounds = Sounds {
+    onset: &["w", "h", "r", "gr", "v", "k", "f", "n", "y", "rh"],
+    core: &["a", "o", "u", "e", "i", "au", "a", "o"],
+    coda: &["", "", "", "l", "r", "w", "n"],
+    ends: &["ulo", "és", "ano", "ido"],
+};
+const SHAGGY_S: Sounds = Sounds {
+    onset: &["b", "m", "h", "d", "br", "gr", "n", "w", "y"],
+    core: &["u", "o", "a", "e", "i", "ou", "a", "o"],
+    coda: &["", "", "", "m", "n", "r", "g"],
+    ends: &["ón", "udo", "és", "umbo"],
+};
+const BURROWER_S: Sounds = Sounds {
+    onset: &["p", "t", "n", "b", "m", "l", "f", "w", "y", "s"],
+    core: &["i", "e", "a", "o", "u", "ee", "i"],
+    coda: &["", "", "", "p", "n", "t", "k"],
+    ends: &["ito", "illo", "és", "ín"],
+};
+const VIXEN_S: Sounds = Sounds {
+    onset: &["r", "s", "v", "z", "f", "l", "x", "c", "n", "h"],
+    core: &["a", "e", "i", "o", "ai", "ea", "u"],
+    coda: &["", "", "", "x", "s", "n", "r"],
+    ends: &["ino", "és", "ero", "ense"],
+};
+
 fn sounds(species: SpeciesId) -> &'static Sounds {
     match species {
         SYLVAN => &SYLVAN_S,
@@ -149,6 +174,10 @@ fn sounds(species: SpeciesId) -> &'static Sounds {
         SAURIAN => &SAURIAN_S,
         NIVAL => &NIVAL_S,
         TIDEFOLK => &TIDE_S,
+        HOWLER => &HOWLER_S,
+        SHAGGY => &SHAGGY_S,
+        BURROWER => &BURROWER_S,
+        VIXEN => &VIXEN_S,
         _ => &HUMAN_S,
     }
 }
@@ -652,7 +681,7 @@ pub fn confuse(w: &mut World, cid: u32) -> bool {
 mod tests {
     use super::*;
     use crate::civ;
-    use crate::species::{HUMAN, SAPIENTS};
+    use crate::species::{HUMAN, all_peoples};
     use crate::terrain::H_LAND;
     use crate::world::DAYS_PER_YEAR;
 
@@ -708,7 +737,7 @@ mod tests {
     #[test]
     fn daughters_resemble_their_mother() {
         let mut w = World::empty(32, 32, 3);
-        for people in SAPIENTS {
+        for people in all_peoples() {
             let mother = new_tongue(&mut w, people, None, "A");
             let a = new_tongue(&mut w, people, Some(mother), "B");
             let b = new_tongue(&mut w, people, Some(mother), "C");

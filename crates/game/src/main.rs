@@ -77,6 +77,11 @@ const USAGE: &str = "Uso: orbis [opciones]
   --battles             abre las batallas del pasado
   --honours             abre los generales y los estandartes perdidos
   --relics              abre las reliquias y su historia
+  --plots / --bestiary  abre las crónicas en los complots o en las bestias de leyenda
+  --forges / --blights  abre las crónicas en las forjas o en los males y despertares
+  --layer NOMBRE        pinta el mapa por reinos, culturas, fes, lenguas, casas o pueblos
+  --edit                abre el editor de pueblos sobre la mayor ciudad
+  --possess             pone en tu mano a la fiera o el monstruo con más presas
   --traits              abre el editor de rasgos de la criatura seleccionada
   --select-ruler        selecciona al soberano del reino más poblado
   --select-mage         selecciona a quien más sabe de magia

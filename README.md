@@ -58,6 +58,20 @@ fuente e interfaz son propios.
     ponen a salvo de los enemigos que no nadan. Cultivan algas en el agua,
     levantan parte de sus casas sobre pilotes y tienen puerto desde que son
     campamento.
+- **Pueblos que despiertan**: los linajes de lobos, osos, conejos y zorros
+  ganan ingenio generación tras generación. Aprenden más deprisa si su linaje
+  es astuto, si viven cerca de una ciudad que los ve trabajar y, sobre todo,
+  en los bosques luminosos. Cuando un linaje llega al final y tiene al menos
+  seis miembros, despierta una partida de hasta dieciséis, allí donde más
+  abundan: reciben nombres, una casa y una lengua, y pronto fundan su
+  primera ciudad. El resto sigue siendo bestia y empieza a aprender de nuevo.
+  - *Aullantes* (de los lobos): cazan en partidas y se defienden en manada.
+  - *Hirsutos* (de los osos): lentos y enormes, cuidan huertos de bayas y
+    duermen mucho.
+  - *Madrigueros* (de los conejos): pequeños, prolíficos y asustadizos.
+  - *Raposos* (de los zorros): astutos, prefieren el trato a la pelea.
+  - Construyen como el pueblo fundador más parecido. La ficha de cada lobo,
+    oso, conejo o zorro muestra cuánto le falta a su linaje para despertar.
 - **Fauna** (trece especies, cada una en su paisaje). Las poblaciones se
   regulan solas, con un tope que depende de la tierra firme del mundo (las
   islas no se llenan de bichos) o, para las del mar, del agua.
@@ -116,6 +130,19 @@ fuente e interfaz son propios.
   - *Ogros*: brutos solitarios de las colinas. Devoran ovejas, cabras, ciervos
     y dromedarios, y de vez en cuando bajan a saquear la despensa de un pueblo
     pequeño con comida de sobra. Se llevan el excedente, no el último pan.
+  - *Tragatierras*: un terremoto puede despertar un gusano colosal que avanza
+    bajo tierra, abre simas a su paso y sale a tragarse pueblos.
+  - *Avisperos*: nidos del tamaño de una casa en lo hondo de los bosques,
+    lejos de las ciudades. Sueltan avispones gigantes, cuya picadura envenena,
+    que pican a quien se acerca al nido; sin él, se dispersan.
+  - *Tronadores*: espíritus de tormenta que a veces nacen donde cae un rayo.
+    Vagan bajo nubes negras y descargan rayos sobre lo que ven.
+  - *Ascuas*: lo que queda de quien se consume por la brasa viva (ver
+    *Males que transforman*).
+  - *Bestias de leyenda*: a veces un monstruo nace señor, con nombre y título
+    propios («Gormor el Rompemuros»), dos veces y media la vida y más fuerza.
+    Brilla en el mapa, lleva cuenta de sus víctimas y el mundo recuerda quién
+    lo abatió.
   - *Defensa*: las torres los atacan y los guerreros les plantan cara. Quien
     abate a uno entra en la crónica.
 - **Rasgos y genética**: cada criatura tiene rasgos que cambian su salud, fuerza,
@@ -132,6 +159,13 @@ fuente e interfaz son propios.
     El de los soberanos pesa en el reino: los belicosos declaran más guerras, los
     ambiciosos fundan más colonias y los carismáticos sofocan rebeliones.
   - *Adquiridos*: veterano, superviviente, bendecido y maldito.
+  - *Naturalezas de linaje* (12): a diferencia de los rasgos, son de todo el
+    linaje, y cada subespecie tiene las suyas: lanudo, piel dura, venenoso,
+    desvelado, dormilón, camadas, manada, astuto, fiero, huidizo, anfibio y
+    resistente. Al ramificarse, un linaje hereda las de su padre y a veces gana
+    una que encaja con la tierra donde nace (lanudo en el frío, anfibio en el
+    pantano, astuto en el bosque luminoso) o pierde otra. Algunas se excluyen:
+    nadie es a la vez fiero y huidizo.
 - **Casas y culturas**:
   - *Casas*: cada habitante nace en la casa de uno de sus padres. Los reinos
     tienen dinastía: el trono pasa preferentemente a alguien de la casa
@@ -162,6 +196,28 @@ fuente e interfaz son propios.
   bordo de los barcos y con los ejércitos. Los enfermos van más despacio y
   guardan cama, algunos mueren, y quienes sanan quedan inmunes. La crónica
   anota cada brote y su balance.
+- **Cansancio y sueño**: trabajar, marchar y pelear cansa; descansar repone un
+  poco y dormir, mucho. Cuando no puede más, cada cual se acuesta: la gente
+  junto al ayuntamiento de su ciudad, los soldados en campaña donde estén y
+  las bestias donde las pille. Quien duerme no ve venir el peligro y despierta
+  al primer golpe. Quien no descansa se agota: va más despacio, pega más flojo
+  y trabaja peor.
+- **Estados**: pasan y se van, cada uno con su efecto mientras dura. Un golpe
+  fuerte aturde, el fuego prende (el agua lo apaga), el veneno va restando
+  salud, un monstruo cerca asusta, ver caer a un amigo enfurece, una arenga
+  inspira, el invierno a la intemperie hiela y una fiesta achispa. Se ven
+  sobre cada criatura (zetas, estrellas, llamas, gotas...) y en su ficha.
+- **Males que transforman**:
+  - *Mal de luna*: las tres noches de luna llena de cada mes, quien lo lleva
+    se vuelve lobizón y se lanza contra quien encuentra, empezando por los
+    suyos. Su mordisco puede contagiarlo, y el resto del mes es el de siempre.
+    Algún séptimo hijo nace con él, y muy de vez en cuando una ciudad
+    descubre que alguien de los suyos sale a aullar.
+  - *Brasa viva*: la ceniza de los volcanes la deja en quien está cerca. Tras
+    unos días de fiebre, el enfermo arde por dentro y de sus cenizas se alza
+    un ascua que prende lo que pisa y contagia la brasa con sus golpes. El agua
+    la apaga si llega a tiempo.
+  - *Cura*: la sanación divina quita los dos males y los estados malos.
 - **Linajes**: cuando la mayoría de una población aislada (una ciudad, o los
   animales de una isla) llega a compartir un rasgo que su linaje no tenía, o
   pierde uno que tenía, se separa en un linaje nuevo con nombre propio: «Conejos
@@ -188,9 +244,19 @@ fuente e interfaz son propios.
     acaba en vasallaje. El vasallo paga tributo en comida y madera, no hace la
     guerra por su cuenta, sigue a su señor a las suyas y, cuando se hace
     fuerte, se alza para recobrar la independencia.
-  - *Complots*: los nobles ambiciosos de otras casas conspiran contra los
-    soberanos débiles, cobardes o malditos. Si triunfan, se ciñen la corona; si
-    fracasan, son ajusticiados.
+  - *Complots*: tramas que maduran en secreto. Alguien con un rencor o una
+    ambición empieza una, se suman los de su cuerda y mes a mes se acerca a su
+    fin o a ser descubierta. Cuantos más son, antes llega, y más fácil es que
+    alguien se vaya de la lengua: entonces ajustician al cabecilla y a parte
+    de los suyos. Hay siete:
+    - *Usurpación*: nobles de otra casa contra un soberano débil.
+    - *Secesión*: una ciudad descontenta se separa del reino.
+    - *Partido de la guerra* y *partido de la paz*: arrastran al reino a una
+      guerra contra su peor enemigo o lo sacan de la que libra.
+    - *Magnicidio*: quien juró vengarse del soberano intenta matarlo.
+    - *Cisma*: un predicador parte la fe de su ciudad.
+    - *Rito prohibido*: malditos y amargados llaman a un monstruo, o sale mal
+      y el cabecilla acaba maldito por la luna.
 - **Vida emocional**: cada persona de los pueblos tiene su mundo interior.
   - *Ánimo*: de «por los suelos» a «radiante». Depende del carácter, del
     hambre, la salud, la ciudad y la guerra, y de los recuerdos: una boda, una
@@ -405,10 +471,19 @@ fuente e interfaz son propios.
   - *Murallas*: los pueblos se rodean de una empalizada y las ciudades, de una
     muralla de piedra. Frenan los asedios y protegen a quienes defienden junto
     al ayuntamiento.
-  - *Armas*: las ciudades arman a sus guerreros y a su soberano con lo que hay
-    en sus almacenes: lanzas de madera, hachas de piedra y espadas de hierro;
-    escudos y cotas de malla. El hierro necesita la forja de un taller y
-    saber herrería.
+  - *Armas forjadas*: los herreros de cada ciudad arman a sus guerreros y a su
+    soberano con lo que hay en sus almacenes, unas pocas piezas en cada
+    revisión, y cambian lo que llevan cuando pueden hacer algo mejor.
+    - *Materiales*: madera y piedra en cualquier parte, hierro y acero en la
+      forja de un taller, y hierro estelar cuando cae un meteorito cerca.
+    - *Piezas*: lanzas, hachas, espadas y mazas; escudos, cotas y corazas.
+    - *Calidad*: tosca, corriente, buena, excelente o magistral. Los talleres,
+      las ciudades grandes y la costumbre de los artesanos ayudan.
+    - *Desgaste*: cada golpe gasta el arma y cada golpe recibido, la defensa,
+      hasta que se rompen.
+    - *Obras maestras*: llevan nombre propio («la Segur del Alba») y quien las
+      forjó queda en la crónica. Una que se cobra seis vidas se vuelve arma de
+      leyenda, una reliquia más.
   - *Mineral de hierro*: los mineros lo sacan sobre todo de las montañas.
 - **Ejércitos y batallas**: un reino en guerra no manda a sus soldados de uno
   en uno, los reúne.
@@ -551,8 +626,9 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 44 interruptores para permitir o prohibir
+- **Leyes del mundo**: 51 interruptores para permitir o prohibir
   asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, magia, religiones, alianzas, complots, guerras, ejércitos, ruinas y expediciones, reliquias, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
+  cansancio y sueño, estados, naturalezas de linaje, despertares, armas forjadas, males que transforman, bestias de leyenda,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, la erosión, las vetas nuevas, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -576,8 +652,9 @@ fuente e interfaz son propios.
     cambia con ella.
   - *Naturaleza*: bosque, fertilizar, lluvia, arrasar y vetas de hierro, oro,
     sal y gemas.
-  - *Pueblos* y *Criaturas*: generar cualquiera de las 25 especies, monstruos
-    incluidos (los que envían los dioses llegan despiertos).
+  - *Pueblos* y *Criaturas*: generar cualquiera de las 34 especies, monstruos
+    y pueblos despiertos incluidos (los monstruos que envían los dioses
+    llegan despiertos).
   - *Vida*: bendición, maldición, mutación (reescribe un gen, que heredarán
     las crías), peste (desata una enfermedad nueva) y sanación.
     - *Alegría*: levanta el ánimo de la gente tocada y borra sus penas.
@@ -593,6 +670,17 @@ fuente e interfaz son propios.
     - *Mano*: levanta criaturas y las suelta donde quieras.
     - *Rasgos*: un editor para dar o quitar cualquier rasgo a una criatura,
       también desde su ficha. Los hereditarios pasan a sus crías.
+    - *Poseer*: la criatura que toques pasa a tu mano. `WASD` la mueve, un
+      clic la manda ir a un sitio o atacar a alguien, `X` ataca al enemigo más
+      cercano y `Esc` la suelta. Mientras la llevas es más rápida y fuerte, no
+      hace nada por su cuenta y la cámara la sigue; un recuadro cuenta sus
+      bajas.
+    - *Despertar*: el linaje de los lobos, osos, conejos o zorros que toques
+      gana ingenio de golpe; si son bastantes, despiertan como pueblo.
+    - *Editar pueblos*: sobre una ciudad, abre un editor para dar o quitar
+      costumbres a su cultura y dogmas a su fe, hacerle adoptar otra cultura,
+      fe o lengua (o fundar una nueva), poner otra casa en el trono y cambiar
+      cualquier nombre. Sobre una criatura, cambia las naturalezas de su linaje.
   - *Catástrofes*: fuego, rayo, meteorito, terremoto, tormenta, langostas y
     lluvia de meteoritos.
     - *Tornado*: vaga a su antojo, lanza criaturas por los aires, arranca
@@ -602,8 +690,13 @@ fuente e interfaz son propios.
       explosión los hace estallar en cadena.
     - *Cataclismo*: arrasa una región, abre un mar en su lugar y su onda
       expansiva llega mucho más lejos.
+    - *Mal de luna* y *Brasa viva*: dejan uno de los males que transforman en
+      quien toques.
+    - *Bestia de leyenda*: da nombre, vida y fuerza de señor al monstruo que
+      toques.
   - *Reinos*: sembrar discordia, imponer la paz, sellar una alianza,
-    instigar un complot o confundir la lengua de una ciudad (*Babel*).
+    instigar un complot (eliges cuál de los siete trama la ciudad) o confundir
+    la lengua de una ciudad (*Babel*).
     - *Nombrar general*: da el mando de un ejército a quien tú quieras.
     - *Arenga*: cura a los soldados y enardece a sus ejércitos durante un mes.
     - *Llamada de las ruinas*: la ciudad más cercana que pueda llegar a pie
@@ -611,11 +704,19 @@ fuente e interfaz son propios.
     - *Arma de leyenda*: entrega un arma legendaria a quien esté más cerca.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
-  - *Inspector*: de criaturas (con linaje, casa, generación, rasgos, genes
-    recesivos que portan y armas), de ciudades (con su cultura, religión,
+  - *Inspector*: de criaturas (con linaje y sus naturalezas, casa,
+    generación, rasgos, genes recesivos que portan, cansancio, estados, males,
+    complots en los que andan y sus armas forjadas), de ciudades (con su cultura, religión,
     dinastía, defensas, puerto y reliquias), de barcos (con su rumbo y su
     pasaje) y de ruinas (con lo que guardan y quién las excava).
-  - *Árbol de linajes* de cada especie.
+  - *Árbol de linajes* de cada especie, con las naturalezas de cada uno.
+  - *Capas del mapa*: el botón *Mapa* (o `Mayús+K`) tiñe las ciudades y sus
+    tierras por reino, cultura, fe, lengua, casa reinante o pueblo, con una
+    leyenda de los grupos más extendidos.
+  - *Crónicas* (`U`): los complots en curso y los pasados, con botones para
+    instigar cada uno; las bestias de leyenda vivas y caídas; las mejores
+    piezas de las forjas; y los males, los despertares y las naturalezas
+    ganadas y perdidas.
   - *Historia en gráficas*: población de cada pueblo y de la fauna, de los
     reinos más poblados y del mundo (ciudades, reinos, guerras, barcos y
     religiones), año a año.
@@ -626,13 +727,14 @@ fuente e interfaz son propios.
     las reliquias, con su paradero y su historia.
     Un clic lleva al lugar. En el mapa, dos espadas cruzadas marcan cada
     batalla con los que quedan en cada bando.
-  - *Logros*: 61 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 67 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
     rebosar, diez talleres, una pesca milagrosa, la Edad de Oro, las seis
     maravillas, un guardián del bosque despierto, un ogro abatido, un libro
-    rescatado de unas ruinas, una corona usurpada...). Se anuncian al conseguirse y se guardan
+    rescatado de unas ruinas, una corona usurpada, un pueblo que despierta,
+    una noche de lobizón, una bestia de leyenda abatida...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -702,6 +804,10 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--books` | Abre los libros del mundo |
 | `--languages` | Abre el árbol de las lenguas |
 | `--wars`, `--battles`, `--honours`, `--relics` | Abre las guerras, las batallas, los generales y estandartes o las reliquias |
+| `--plots`, `--bestiary`, `--forges`, `--blights` | Abre las crónicas en los complots, las bestias, las forjas o los males y despertares |
+| `--layer NOMBRE` | Pinta el mapa por `reinos`, `culturas`, `fes`, `lenguas`, `casas` o `pueblos` |
+| `--edit` | Abre el editor de pueblos sobre la mayor ciudad |
+| `--possess` | Pone en tu mano a la fiera o el monstruo con más presas |
 | `--stats` | Abre la historia en gráficas (con las rutas comerciales) |
 | `--sound` | Abre el diálogo de sonido y rendimiento |
 | `--fps N` | Fotogramas por segundo como máximo en esta sesión (0 = sin límite) |
@@ -748,6 +854,9 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `[` / `]` | Tamaño del pincel |
 | `Tab` | Siguiente categoría de poderes |
 | `K` | Mostrar u ocultar fronteras |
+| `Mayús+K` | Siguiente capa del mapa (reinos, culturas, fes, lenguas, casas, pueblos) |
+| `U` | Crónicas: complots, bestias, forjas, males y despertares |
+| `WASD`, `X`, `Esc` (poseyendo) | Mover a la criatura poseída, atacar al más cercano, soltarla |
 | `R` | Lista de reinos |
 | `F` | Seguir a la criatura o el barco seleccionados |
 | `N` | Nuevo mundo |
@@ -788,6 +897,19 @@ crates/
   expediciones que van a excavarlas.
 - `relics`: armas legendarias, coronas, reliquias sagradas y trofeos, su
   paradero y su historia de mano en mano.
+- `smithy`: armas y defensas forjadas, con material, calidad, desgaste y
+  obras maestras.
+- `body`: cansancio, sueño y estados pasajeros de cada criatura.
+- `nature`: las naturalezas de cada linaje y el ingenio de las bestias.
+- `awakening`: bestias que despiertan como pueblos.
+- `blight`: el mal de luna y la brasa viva.
+- `bestiary`: tragatierras, avisperos, tronadores y bestias de leyenda.
+- `plots`: complots que maduran en secreto.
+- `possess`: la mano del jugador sobre una criatura.
+- `edit`: lo que el editor de pueblos puede reescribir.
+  Lo que llevan de cada criatura o de cada linaje va en tablas aparte,
+  indexadas por la ranura de la criatura (con su generación) o el número del
+  linaje, para no tocar el formato de `Unit` ni de `Lineage`.
 - `war`: ejércitos, generales, estandartes, máquinas de asedio y batallas. Las
   batallas no se preparan: se anotan allí donde llueven bastantes golpes.
 - `society`: casas, dinastías, culturas y sus costumbres.
@@ -859,7 +981,7 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; NOARMIES=1, los ejércitos; NORUINS=1, las ruinas; NORELICS=1, las reliquias; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; NOARMIES=1, los ejércitos; NORUINS=1, las ruinas; NORELICS=1, las reliquias; NONEEDS=1, NOSTATES=1, NONATURES=1, NOAWAKENING=1, NOSMITHING=1, NOBLIGHTS=1, NOLEGENDS=1 y NOPLOTS=1, el cansancio, los estados, las naturalezas, los despertares, las forjas, los males, las bestias de leyenda y los complots (NONEW=1 apaga todo eso salvo los complots); SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # EARTH=1 cuenta cada 5 años las vetas, lo que se ha sacado de ellas y lo que el mar se lleva y devuelve
@@ -873,6 +995,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # WARS=1 muestra los ejércitos en pie y todas las batallas recordadas
 # RUINS=1 cuenta las ruinas en pie, lo que guardan y las expediciones enviadas, perdidas y su botín
 # RELICS=1 cuenta las reliquias hechas y perdidas, y cuenta la historia de cada una
+# TALES=1 resume complots, bestias de leyenda, forjas, males, despertares y quién duerme
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras
 # GREP='ogro|guardián' imprime las líneas de la crónica que contienen esas palabras
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7

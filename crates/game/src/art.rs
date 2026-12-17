@@ -74,6 +74,12 @@ pub struct Icons {
     pub rouse: Spr,
     pub delve: Spr,
     pub bestow: Spr,
+    pub awaken: Spr,
+    pub moon: Spr,
+    pub ember: Spr,
+    pub legend: Spr,
+    pub possess: Spr,
+    pub edit: Spr,
     pub hand: Spr,
     pub traits: Spr,
     pub road: Spr,
@@ -93,6 +99,8 @@ pub struct Art {
     pub tex: Texture2D,
     pub rects: Vec<SprRect>,
     pub units: Vec<UnitArt>,
+    /// What a sapient looks like under the full moon's curse.
+    pub feral: UnitArt,
     /// [biome][age 0..=2]
     pub trees: [[Spr; 3]; Biome::COUNT],
     pub sapling: Spr,
@@ -201,6 +209,42 @@ const TIDEFOLK: [Rows; 2] = [
 ];
 const TIDEFOLK_CHILD: [Rows; 2] = [&["ca.", ".ak", "aTa", ".a.", ".A."], &["ca.", ".ak", "aTa", ".a.", "A.A"]];
 const TIDEFOLK_PAL: Pal = &[('a', 0x48c0b8), ('A', 0x2c8a90), ('k', 0x182838), ('c', 0xf08070)];
+
+// The peoples woken from beasts keep their fur and their faces.
+// a wolf on two legs, ears up
+const HOWLER: [Rows; 2] = [
+    &["g.g..", ".ggg.", ".gggk", "gTTTg", ".TTT.", ".ggg.", ".G.G."],
+    &["g.g..", ".ggg.", ".gggk", "gTTTg", ".TTT.", ".ggg.", "G...G"],
+];
+const HOWLER_CHILD: [Rows; 2] = [&["g.g.", ".ggk", "gTTg", ".TT.", ".GG."], &["g.g.", ".ggk", "gTTg", ".TT.", "G..G"]];
+const HOWLER_PAL: Pal = &[('g', 0xa4a4ae), ('G', 0x5c5c68), ('k', 0x202028)];
+// broad and shaggy, with a pale muzzle
+const SHAGGY: [Rows; 2] = [
+    &["b...b.", ".bbbb.", ".bbbnk", "bTTTTb", "bTTTTb", ".bbbb.", ".B..B."],
+    &["b...b.", ".bbbb.", ".bbbnk", "bTTTTb", "bTTTTb", ".bbbb.", "B....B"],
+];
+const SHAGGY_CHILD: [Rows; 2] = [&["b..b", ".bbn", "bTTb", "bTTb", ".BB."], &["b..b", ".bbn", "bTTb", "bTTb", "B..B"]];
+const SHAGGY_PAL: Pal = &[('b', 0x8a6040), ('B', 0x4e3420), ('n', 0xd0aa7a), ('k', 0x2a1a10)];
+// long ears and a pink nose
+const BURROWER: [Rows; 2] = [
+    &[".E.E", ".e.e", ".eee", ".eep", "eTTe", ".TT.", ".EE."],
+    &[".E.E", ".e.e", ".eee", ".eep", "eTTe", ".TT.", "E..E"],
+];
+const BURROWER_CHILD: [Rows; 2] = [&["e.e", "eep", "eTe", ".T.", ".E."], &["e.e", "eep", "eTe", ".T.", "E.E"]];
+const BURROWER_PAL: Pal = &[('e', 0xc0a888), ('E', 0x7a6450), ('p', 0xe89090)];
+// red fur, a white-tipped tail
+const VIXEN: [Rows; 2] = [
+    &["r.r..", ".rrr.", ".rrwk", ".TTTr", "rTTT.", "wrrr.", ".k.k."],
+    &["r.r..", ".rrr.", ".rrwk", ".TTTr", "rTTT.", "wrrr.", "k...k"],
+];
+const VIXEN_CHILD: [Rows; 2] = [&["r.r.", ".rwk", "rTTr", "wrr.", ".k.k"], &["r.r.", ".rwk", "rTTr", "wrr.", "k..k"]];
+const VIXEN_PAL: Pal = &[('r', 0xe07830), ('w', 0xf4f0e8), ('k', 0x3a2a20)];
+/// A sapient under the moon: hunched, dark, all claws.
+const FERAL: [Rows; 2] = [
+    &["f.f...", "fffr..", "ffffk.", ".FfFf.", "cFFFFc", ".FF.F.", ".f..f."],
+    &["f.f...", "fffr..", "ffffk.", ".FfFf.", "cFFFFc", ".FF.F.", "f....f"],
+];
+const FERAL_PAL: Pal = &[('f', 0x4a4048), ('F', 0x2e2630), ('r', 0xff3020), ('k', 0x101010), ('c', 0xe8e4d8)];
 
 // ------------------------------------------------------------ animals
 
@@ -417,6 +461,34 @@ const OGRE: [Rows; 2] = [
 const OGRE_PAL: Pal = &[('g', 0x7a8a4a), ('k', 0x202010), ('G', 0x6a4a2a), ('c', 0x8a6a40)];
 
 // ------------------------------------------------------------ monsters
+
+/// A walking coal with a flame for a head.
+const CINDER: [Rows; 2] = [
+    &["..y.", ".yo.", ".oYo", "kokk", ".kok", ".k.k"],
+    &[".y..", ".oy.", ".oYo", "kkok", ".kok", "k..k"],
+];
+const CINDER_PAL: Pal = &[('y', 0xffc040), ('o', 0xff5a1a), ('Y', 0xfff0a0), ('k', 0x3a2420)];
+/// A great worm out of the ground, all mouth.
+const WORM: [Rows; 2] = [
+    &["..tWWt..", ".WkkkkW.", ".WkkkkW.", "..WwwW..", "..WwwW..", "..wWWw..", ".dwWWwd.", "dddddddd"],
+    &["...tWWt.", "..WkkkkW", "..WkkkkW", "..WwwW..", "..WwwW..", "..wWWw..", ".dwWWwd.", "dddddddd"],
+];
+const WORM_PAL: Pal = &[('W', 0xc07a6a), ('w', 0x9a5a50), ('k', 0x2a1010), ('t', 0xf0ece0), ('d', 0x6a4a2a)];
+/// A paper nest hanging from a bough.
+const HIVE: [Rows; 2] = [
+    &["bbbbbb", "..hh..", ".hHHh.", "hHhhHh", "hhkkhh", "hHhhHh", ".hHHh.", "..hh.."],
+    &["bbbbbb", "..hh..", ".hHHh.", "hHhhHh", "hhkkhh", "hHhhHh", ".hHHh.", "y.hh.."],
+];
+const HIVE_PAL: Pal = &[('b', 0x5a3a22), ('h', 0xd8b870), ('H', 0xa08040), ('k', 0x201810), ('y', 0xf0d020)];
+/// Striped, with wings a-blur.
+const HORNET: [Rows; 2] = [&["..ww..", "..ww..", "ykykKh", "...k.."], &["......", ".www..", "ykykKh", "..k..."]];
+const HORNET_PAL: Pal = &[('y', 0xf0c020), ('k', 0x201a10), ('K', 0x5a3a10), ('h', 0xd04020), ('w', 0xd8e8f0)];
+/// A storm with wings, sparks under it.
+const THUNDERER: [Rows; 2] = [
+    &["c.......c", "cC.....Cc", ".cCCCCCCe", "..CCCC...", "...y....."],
+    &[".........", "....CCCe.", ".cCCCCCC.", "cC.....Cc", "c...y...c"],
+];
+const THUNDERER_PAL: Pal = &[('c', 0x8a94a4), ('C', 0x4a5468), ('e', 0xfff4a0), ('y', 0x9ad8ff)];
 
 const GOLEM: [Rows; 2] = [
     &["..rrr..", ".rRRRr.", ".rYrYr.", "rrRRRrr", "rRrrrRr", "r.RRR.r", "..r.r..", ".rr.rr."],
@@ -1235,6 +1307,96 @@ const I_BESTOW: Rows = &[
     ".....tu.....",
     ".....YY.....",
 ];
+/// A beast's head with an eye opening, rays around it.
+const I_AWAKEN: Rows = &[
+    "W....W....W.",
+    "..W.....W...",
+    "...cc..cc...",
+    "...ccccccc..",
+    "..cccccccc..",
+    "..ccWkcccck.",
+    "..cccccccckk",
+    "...ccccccc..",
+    "....ccccc...",
+    "....cc.cc...",
+    "..W......W..",
+    "W....W.....W",
+];
+/// A full moon with a howling shadow.
+const I_MOON: Rows = &[
+    "....CCCC....",
+    "..CCCCCCCC..",
+    ".CCsCCCCCCC.",
+    ".CCCCCCsCCC.",
+    "CCCCCCCCCCCC",
+    "CCCsCCCCCkCC",
+    "CCCCCCCCkkCC",
+    "CCCCCCCkkkCC",
+    ".CCCCCkkkCC.",
+    ".CCCCkkkkCC.",
+    "..CCkkkkCC..",
+    "....kkkk....",
+];
+/// A glowing coal splitting open.
+const I_EMBER: Rows = &[
+    ".....o......",
+    "....oyo.....",
+    "...oyWyo....",
+    "...oYWYo..o.",
+    "....oyo..oyo",
+    ".....o....o.",
+    "...mmmmmm...",
+    "..mmyMmmom..",
+    ".mmMmmoMmmm.",
+    ".mmmomMmyMm.",
+    "..mmmmmmmm..",
+    "...mmmmmm...",
+];
+/// A crowned beast's skull.
+const I_LEGEND: Rows = &[
+    "..Y..Y..Y...",
+    "..YYYYYYY...",
+    "..YWYYYWY...",
+    "............",
+    "..CCCCCCC...",
+    ".CCCCCCCCC..",
+    ".CkkCCCkkC..",
+    ".CkkCCCkkC..",
+    ".CCCCkCCCC..",
+    "..CCCCCCC...",
+    "..C.C.C.C...",
+    "............",
+];
+/// A hand of light holding a creature by a string.
+const I_POSSESS: Rows = &[
+    "...v.v.v....",
+    "...v.v.v.v..",
+    "...vvvvvvv..",
+    "...vvvvvvv..",
+    "....vvvvv...",
+    "......v.....",
+    "......v.....",
+    "......v.....",
+    ".....ss.....",
+    "....ssss....",
+    "....s..s....",
+    "...ss..ss...",
+];
+/// A quill over a page.
+const I_EDIT: Rows = &[
+    "..........Ah",
+    ".........AAh",
+    "........AAh.",
+    ".......AAh..",
+    "..CCCCAAhC..",
+    "..CCCAAhCC..",
+    "..CCCAhCCC..",
+    "..CCkhCCCC..",
+    "..CCkCCCCC..",
+    "..CkkkkkCC..",
+    "..CCCCCCCC..",
+    "............",
+];
 /// A war horn being blown.
 const I_ROUSE: Rows = &[
     ".........y..",
@@ -1447,7 +1609,15 @@ impl Art {
         }
         units.push(b.unit(NIVAL, NIVAL_CHILD, NIVAL_PAL));
         units.push(b.unit(TIDEFOLK, TIDEFOLK_CHILD, TIDEFOLK_PAL));
+        units.push(b.unit(HOWLER, HOWLER_CHILD, HOWLER_PAL));
+        units.push(b.unit(SHAGGY, SHAGGY_CHILD, SHAGGY_PAL));
+        units.push(b.unit(BURROWER, BURROWER_CHILD, BURROWER_PAL));
+        units.push(b.unit(VIXEN, VIXEN_CHILD, VIXEN_PAL));
+        for (rows, pal) in [(CINDER, CINDER_PAL), (WORM, WORM_PAL), (HIVE, HIVE_PAL), (HORNET, HORNET_PAL), (THUNDERER, THUNDERER_PAL)] {
+            units.push(b.unit(rows, rows, pal));
+        }
         debug_assert_eq!(units.len(), species::COUNT);
+        let feral = b.unit(FERAL, FERAL, FERAL_PAL);
 
         let tree = |b: &mut Builder, rows: [Rows; 3], pal: Pal| [b.ascii(rows[0], pal), b.ascii(rows[1], pal), b.ascii(rows[2], pal)];
         // Biome order matches orbis_sim::terrain::Biome.
@@ -1592,6 +1762,12 @@ impl Art {
             rouse: b.ascii(I_ROUSE, ICON_PAL),
             delve: b.ascii(I_DELVE, ICON_PAL),
             bestow: b.ascii(I_BESTOW, ICON_PAL),
+            awaken: b.ascii(I_AWAKEN, ICON_PAL),
+            moon: b.ascii(I_MOON, ICON_PAL),
+            ember: b.ascii(I_EMBER, ICON_PAL),
+            legend: b.ascii(I_LEGEND, ICON_PAL),
+            possess: b.ascii(I_POSSESS, ICON_PAL),
+            edit: b.ascii(I_EDIT, ICON_PAL),
             hand: b.ascii(I_HAND, ICON_PAL),
             traits: b.ascii(I_TRAITS, ICON_PAL),
             road: b.ascii(I_ROAD, &[('u', 0x7a5a36), ('h', 0xd0a872)]),
@@ -1621,6 +1797,7 @@ impl Art {
             tex,
             rects: b.rects,
             units,
+            feral,
             trees,
             sapling,
             bush,

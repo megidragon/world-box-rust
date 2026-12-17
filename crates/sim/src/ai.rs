@@ -3,7 +3,13 @@
 //! Each tick a creature updates its vitals, occasionally scans for threats,
 //! picks a new task when idle and then advances its current task.
 
+use crate::bestiary;
+use crate::blight;
+use crate::body::{self, State};
 use crate::civ;
+use crate::nature::{self, Nature};
+use crate::possess::Order as Command;
+use crate::smithy;
 use crate::crafts;
 use crate::lore::{self, Lore};
 use crate::wonders::{self, Wonder};
@@ -77,6 +83,13 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     // step of the day so the whole world does not starve at once
     let my_hour = (w.tick + u.id.idx as u64) % TICKS_PER_DAY == 0;
     if my_hour {
+        body::daily(w, u);
+        blight::daily(w, u);
+        if u.dead {
+            return;
+        }
+    }
+    if my_hour {
         if w.laws.get(Law::Hunger) {
             // harsh eras and winters make creatures hungrier, kind eras less so
             let chill = if species::winters_well(u.species) { 1.0 } else { season::hunger(season::of(w)) };
@@ -128,6 +141,20 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
         u.dead = true;
         return;
     }
+    let awake = body::live(w, u);
+    if u.hp <= 0 {
+        u.dead = true;
+        return;
+    }
+    if !awake {
+        // asleep or stunned: the world goes on without it
+        return;
+    }
+    if w.possession.who == Some(u.id) {
+        possessed(w, u, def);
+        execute(w, u, def);
+        return;
+    }
 
     if u.think > 0 {
         u.think -= 1;
@@ -148,6 +175,71 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
         let (x, y) = u.tile();
         roads::tread(&mut w.grid, x, y);
     }
+    beastly(w, u);
+}
+
+/// What the great beasts do as they go: worms open chasms, thunderers hurl
+/// bolts, cinders set the grass alight.
+fn beastly(w: &mut World, u: &Unit) {
+    match u.species {
+        species::WORM => bestiary::burrow(w, u),
+        species::THUNDERER if (w.tick + u.id.idx as u64).is_multiple_of(55) && u.flags & FLAG_AWAKE != 0 => bestiary::hurl(w, u),
+        species::CINDER if u.moving && w.rng.chance(0.02) => {
+            let (x, y) = u.tile();
+            if w.grid.in_bounds(x, y) {
+                let i = w.grid.idx(x, y);
+                ecology::ignite(&mut w.grid, &mut w.fires, i);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A god holds the creature: it does what it is told and nothing else.
+fn possessed(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    let order = w.possession.order.unwrap_or(Command::Stay);
+    match order {
+        Command::Stay => {
+            if !matches!(u.task, Task::Wait { .. } | Task::Attack { .. }) || matches!(u.task, Task::Attack { .. }) && !u.path.is_empty() {
+                u.path.clear();
+                u.task = Task::Wait { until: w.tick + 5 };
+            }
+        }
+        Command::Walk(dx, dy) => {
+            let (x, y) = u.tile();
+            let (tx, ty) = (x + dx as i32, y + dy as i32);
+            let open = if species::flies(u.species) {
+                w.grid.in_bounds(tx, ty)
+            } else if species::swims(u.species) {
+                w.grid.in_bounds(tx, ty) && w.grid.is_water_i(w.grid.idx(tx, ty))
+            } else {
+                ground(u.species).passable_xy(&w.grid, tx, ty)
+            };
+            if open {
+                u.path.clear();
+                u.path.push((tx as i16, ty as i16));
+                u.task = Task::Move { x: tx, y: ty, tries: 1 };
+            } else {
+                u.task = Task::Wait { until: w.tick + 2 };
+            }
+        }
+        Command::Go(x, y) => {
+            let there = u.tile() == (x, y);
+            let heading = matches!(u.task, Task::Move { x: mx, y: my, .. } if (mx, my) == (x, y)) && !u.path.is_empty();
+            if there || !heading && !go_to(w, u, x, y) {
+                w.possession.order = Some(Command::Stay);
+            }
+        }
+        Command::Attack(t) => {
+            if w.units.get(t).is_none() {
+                w.possession.order = Some(Command::Stay);
+                u.task = Task::Idle;
+            } else if u.task != (Task::Attack { target: t }) {
+                attack(u, t);
+            }
+        }
+    }
+    let _ = def;
 }
 
 // ------------------------------------------------------------ vitals
@@ -184,12 +276,31 @@ fn hazards(w: &mut World, u: &mut Unit) {
     // fireproof creatures walk through the flames unharmed
     if w.grid.fire[i] > 0 && !fireproof {
         u.hp -= 1;
+        body::scorch(w, u);
         if !matches!(u.task, Task::Flee { .. }) {
             flee_from(w, u, tx as f32 + 0.5, ty as f32 + 0.5, 30);
         }
     }
     let t = w.grid.terrain_i(i);
+    let wet = t.is_water() && !w.grid.surface[i].is_bridge();
+    if wet && (w.tick + u.id.idx as u64).is_multiple_of(10) {
+        body::wet(w, u);
+    }
+    // water puts a cinder out
+    if u.species == species::CINDER && (wet || body::has(w, u.id, State::Soaked)) && w.tick.is_multiple_of(4) {
+        u.hp -= 3;
+    }
     if t == Terrain::Shallow && species::wades(u.species) {
+        return;
+    }
+    if wet && nature::has(w, u.lineage, Nature::Amphibious) {
+        // it swims: no harm, but it still heads for dry land
+        if u.path.is_empty()
+            && let Some((x, y)) = nearest_walkable(&w.grid, tx, ty, 3)
+        {
+            u.path.push((x as i16, y as i16));
+            u.task = Task::Move { x, y, tries: 4 };
+        }
         return;
     }
     if t.is_water() && !w.grid.surface[i].is_bridge() || t == Terrain::Peak {
@@ -268,9 +379,21 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         Kind::Monster => true,
         Kind::Grazer => false,
     };
+    // the moon's beasts and the enraged do not run; the frightened do not
+    // fight; the skittish would rather not
+    let fight = if body::feral(w, u.id) || body::has(w, u.id, State::Enraged) && u.is_adult() && def.kind != Kind::Grazer {
+        true
+    } else if body::has(w, u.id, State::Frightened) || nature::has(w, u.lineage, Nature::Skittish) && u.hp * 3 < u.max_hp * 2 {
+        false
+    } else {
+        fight
+    };
     if fight {
         attack(u, tid);
     } else {
+        if monster || w.units.get(tid).is_some_and(|o| body::feral(w, o.id) || bestiary::lord_of(w, o.id).is_some()) {
+            body::give(w, u.id, State::Frightened, 80);
+        }
         flee_from(w, u, tx, ty, 40);
     }
 }
@@ -318,6 +441,13 @@ pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
     if u.attacker == Some(o.id) && w.tick.saturating_sub(u.last_hit) < 120 {
         return true;
     }
+    // a lobizón is everyone's enemy, and everything that lives its prey
+    if body::feral(w, u.id) {
+        return species::def(o.species).kind != Kind::Monster && !body::feral(w, o.id) && d2 < 49.0;
+    }
+    if body::feral(w, o.id) && d2 < 49.0 && !species::swims(u.species) {
+        return true;
+    }
     if w.hearts.sworn(u.id, o.id) && u.is_adult() && w.laws.get(Law::Feuds) {
         return true;
     }
@@ -332,6 +462,10 @@ pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
         (Kind::Predator, Kind::Sapient) => d2 < 36.0 && wary(u) && o.is_adult(),
         // the forest's guardian minds only the woodcutters
         (Kind::Monster, Kind::Sapient) if u.species == species::GUARDIAN => u.flags & FLAG_AWAKE != 0 && o.job == Job::Woodcutter && d2 < 49.0,
+        // hornets sting whoever comes too close to their hive, not passers-by
+        (Kind::Monster, Kind::Sapient) if u.species == species::HORNET => {
+            d2 < 16.0 && u.settle.is_some_and(|(hx, hy)| o.dist2(hx as f32 + 0.5, hy as f32 + 0.5) < 100.0)
+        }
         // a waking golem hunts people; a dozing one only swats the nosy
         (Kind::Monster, Kind::Sapient) => !species::swims(u.species) && d2 < if u.flags & FLAG_AWAKE != 0 { 49.0 } else { 4.0 },
         (Kind::Sapient | Kind::Grazer | Kind::Predator, Kind::Monster) => !species::swims(o.species) && d2 < 36.0,
@@ -379,6 +513,14 @@ pub(crate) fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64)
 // ------------------------------------------------------------ decisions
 
 fn decide(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if body::feral(w, u.id) {
+        decide_feral(w, u);
+        return;
+    }
+    if body::sleepy(w, u) {
+        lie_down(w, u, def);
+        return;
+    }
     match def.kind {
         Kind::Sapient => decide_sapient(w, u),
         Kind::Grazer | Kind::Predator if species::swims(u.species) => decide_swimmer(w, u, def),
@@ -389,8 +531,100 @@ fn decide(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         Kind::Monster if u.species == species::GUARDIAN => decide_guardian(w, u),
         Kind::Monster if u.species == species::EMBERBIRD => decide_ember(w, u),
         Kind::Monster if u.species == species::OGRE => decide_ogre(w, u),
+        Kind::Monster if u.species == species::WORM => decide_worm(w, u),
+        Kind::Monster if u.species == species::HIVE => u.task = Task::Wait { until: w.tick + 200 },
+        Kind::Monster if u.species == species::HORNET => decide_hornet(w, u),
+        Kind::Monster if u.species == species::THUNDERER => decide_thunderer(w, u),
+        Kind::Monster if u.species == species::CINDER => decide_undead(w, u),
         Kind::Monster => decide_golem(w, u),
     }
+}
+
+/// Worn out: people make for their town's hall to sleep, unless they are
+/// soldiers on campaign; beasts lie down where they are.
+fn lie_down(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
+    if def.kind == Kind::Sapient
+        && u.job != Job::Warrior
+        && !u.is_king()
+        && let Some((hx, hy)) = u.city.and_then(|c| w.city(c)).map(|c| (c.cx, c.cy))
+        && u.dist2(hx as f32 + 0.5, hy as f32 + 2.5) > 36.0
+    {
+        let (x, y) = (hx + w.rng.range(-3, 4), hy + 2 + w.rng.range(0, 3));
+        if go_to(w, u, x, y) {
+            return;
+        }
+    }
+    body::sleep(w, u);
+}
+
+/// A lobizón under the full moon falls on whatever lives near it, its own
+/// people first, and roams the wild if there is nobody.
+fn decide_feral(w: &mut World, u: &mut Unit) {
+    let r = u.sight() * 1.3;
+    let mut best: Option<(UnitId, f32)> = None;
+    w.spatial.for_each_near(u.x, u.y, r, |idx| {
+        let Some(o) = w.units.get_idx(idx) else { return };
+        if o.id == u.id || o.aboard() || species::def(o.species).kind == Kind::Monster || body::feral(w, o.id) {
+            return;
+        }
+        let d2 = u.dist2(o.x, o.y);
+        if d2 <= r * r && best.is_none_or(|b| d2 < b.1) {
+            best = Some((o.id, d2));
+        }
+    });
+    match best {
+        Some((id, _)) => attack(u, id),
+        None => wander(w, u, 10),
+    }
+}
+
+/// A worm goes under the ground for the nearest town, swallows what it can
+/// and goes on to the next.
+fn decide_worm(w: &mut World, u: &mut Unit) {
+    u.flags |= FLAG_AWAKE;
+    if let Some(city) = nearest_town(w, u, 90) {
+        u.task = Task::Rampage { city, until: w.tick + 700 };
+        return;
+    }
+    wander(w, u, 14);
+}
+
+/// Hornets keep near their hive and sting whoever comes close.
+fn decide_hornet(w: &mut World, u: &mut Unit) {
+    let Some((hx, hy)) = u.settle else {
+        wander(w, u, 6);
+        return;
+    };
+    let home = w.units.iter().any(|o| o.species == species::HIVE && o.tile() == (hx, hy));
+    if !home {
+        // the hive is gone: they scatter and die off
+        u.settle = None;
+        u.flags &= !FLAG_AWAKE;
+        wander(w, u, 10);
+        return;
+    }
+    if u.dist2(hx as f32 + 0.5, hy as f32 + 0.5) > 100.0 {
+        go_to(w, u, hx, hy);
+        return;
+    }
+    wander_near(w, u, hx, hy, 6);
+}
+
+/// A thunderer drifts under its clouds, over land and sea, towards whatever
+/// town it smells.
+fn decide_thunderer(w: &mut World, u: &mut Unit) {
+    u.flags |= FLAG_AWAKE;
+    if w.rng.chance(0.5) {
+        let near = w.living_cities().map(|c| (c.cx, c.cy, (c.cx - u.tile().0).pow(2) + (c.cy - u.tile().1).pow(2))).filter(|c| c.2 < 50 * 50).min_by_key(|c| c.2);
+        if let Some((cx, cy, _)) = near {
+            let (x, y) = (cx + w.rng.range(-6, 7), cy + w.rng.range(-6, 7));
+            if w.grid.in_bounds(x, y) && navigate(w, u, x, y, 0) == Nav::Ok {
+                u.task = Task::Move { x, y, tries: 1 };
+                return;
+            }
+        }
+    }
+    wander(w, u, 12);
 }
 
 /// A golem dozes among the rocks; now and then it wakes and goes to smash
@@ -450,7 +684,7 @@ fn decide_swimmer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     }
     // the emptier the sea, the more of their fry live to grow
     let fry = if u.species == species::FISH { elbow_room(w, def, u.species) } else { 1.0 };
-    let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w)) * fry;
+    let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w)) * fry * nature::fertility(w, u.lineage, false);
     if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(fertile)) && breed(w, u, def) {
         return;
     }
@@ -870,6 +1104,9 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         return;
     }
     if !soldier && heart::feasting(w, cid) {
+        if u.is_adult() && w.rng.chance(0.04) {
+            body::give(w, u.id, State::Tipsy, 4 * TICKS_PER_DAY);
+        }
         // the whole town gathers round the hall
         if u.dist2(hx as f32 + 0.5, hy as f32 + 2.5) < 20.0 && w.rng.chance(0.6) {
             u.task = Task::Wait { until: w.tick + 10 + w.rng.below(25) as u64 };
@@ -1043,7 +1280,7 @@ fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
 
 fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     if u.species == species::CRAB {
-        let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w));
+        let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w)) * nature::fertility(w, u.lineage, false);
         if u.is_adult() && w.rng.chance(per_day(fertile)) && breed(w, u, def) {
             return;
         }
@@ -1068,7 +1305,7 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             }
         }
     }
-    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w)))) && breed(w, u, def) {
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w)) * nature::fertility(w, u.lineage, false))) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.5) {
@@ -1211,7 +1448,7 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     }
     // wolves and bears have bigger litters where few of them are left
     let litter = if species::fierce(u.species) { elbow_room(w, def, u.species) } else { 1.0 };
-    let fertile = def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w)) * litter;
+    let fertile = def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w)) * litter * nature::fertility(w, u.lineage, false);
     if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(fertile)) && breed(w, u, def) {
         return;
     }
@@ -1644,7 +1881,7 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
     let road = if flier || swimmer { None } else { roads::pace(w.grid.surface[here]) };
     let mul = road.map_or(mul, |r| r.max(mul));
     let sick = if u.illness > 0 { 0.7 } else { 1.0 };
-    let speed = def.speed * u.mods.speed * mul * sick * if u.is_adult() { 1.0 } else { 0.8 };
+    let speed = def.speed * u.mods.speed * mul * sick * if u.is_adult() { 1.0 } else { 0.8 } * body::speed(w, u.id) * nature::pace(w, u.lineage);
     if d <= speed {
         u.x = tx;
         u.y = ty;
@@ -1796,7 +2033,7 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         // workshop tools and masonry speed up the builders too
         let tools = u.city.and_then(|c| w.city(c)).is_some_and(|c| c.workshop);
         let masons = u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Masonry));
-        let pace = u.mods.work * heart::pace(w, u.id) * if tools { crafts::TOOLS } else { 1.0 } * if masons { 1.2 } else { 1.0 };
+        let pace = u.mods.work * heart::pace(w, u.id) * if tools { crafts::TOOLS } else { 1.0 } * if masons { 1.2 } else { 1.0 } * body::work(w, u.id) * nature::knack(w, u.lineage);
         let extra = if pace > 1.0 && w.rng.chance(pace - 1.0) {
             1
         } else if pace < 1.0 && w.rng.chance(1.0 - pace) {
@@ -1829,7 +2066,7 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         (Work::Build | Work::Pave, Some(k)) if lore::knows(w, k, Lore::Masonry) => 1.2,
         _ => 1.0,
     };
-    let speed = u.mods.work * heart::pace(w, u.id) * knack * if tools { crafts::TOOLS } else { 1.0 };
+    let speed = u.mods.work * heart::pace(w, u.id) * knack * if tools { crafts::TOOLS } else { 1.0 } * body::work(w, u.id) * nature::knack(w, u.lineage);
     let needed = if work == Work::Graze { work.duration() } else { (work.duration() as f32 / speed).round() as u16 };
     if p >= needed.max(1) {
         complete_work(w, u, def, work, t);
@@ -2098,17 +2335,20 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
         dmg = (dmg as f32 * war::spur(w, u)).round() as i32;
     }
     dmg = (dmg as f32 * relics::edge(w, u.id)).round() as i32;
-    dmg += defense::WEAPONS[u.weapon.min(3) as usize].1;
+    dmg += smithy::damage(w, u);
+    dmg = (dmg as f32 * body::strength(w, u.id) * nature::might(w, u.lineage) * bestiary::might(w, u.id)).round() as i32;
     if !u.is_adult() {
         dmg /= 2;
     }
+    smithy::swung(w, u);
     wound(w, u, def, target, dmg);
 }
 
 /// `u` (out of its slot) deals a blow, by hand or by magic, with all that
 /// may follow from it: friends who rush in, scores settled, meat and fame.
 pub(crate) fn wound(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId, dmg: i32) {
-    let Some(dmg) = w.units.get(target).map(|t| defense::mitigate(w, t, dmg.max(1))) else { return };
+    let felt = |w: &World, t: &Unit| ((dmg.max(1) as f32) * body::frailty(w, t.id) * nature::hide(w, t.lineage)).round().max(1.0) as i32;
+    let Some(dmg) = w.units.get(target).map(|t| defense::mitigate(w, t, felt(w, t))) else { return };
     let now = w.tick;
     let Some(t) = w.units.get_mut(target) else { return };
     t.hp -= dmg;
@@ -2119,7 +2359,17 @@ pub(crate) fn wound(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitI
         t.dead = true;
     }
     let (tx, ty, killed, prey, side) = (t.x, t.y, t.dead, t.species, t.kingdom);
+    let (max_hp, t_lineage) = (t.max_hp, t.lineage);
     let victim = if killed && w.hearts.sworn(u.id, target) { t.name.clone() } else { String::new() };
+    body::struck(w, target, dmg, max_hp);
+    smithy::battered(w, target);
+    if nature::has(w, u.lineage, Nature::Venomous) || u.species == species::HORNET {
+        body::give(w, target, State::Poisoned, 120);
+    }
+    blight::blow(w, u, target);
+    if !killed && nature::has(w, t_lineage, Nature::Pack) && !species::is_sapient(prey) {
+        pack_call(w, target, t_lineage, u.id);
+    }
     let fighter = |s| species::is_sapient(s) || species::def(s).kind == species::Kind::Monster;
     w.push_event(Event::Hit { x: tx, y: ty, battle: fighter(u.species) && fighter(prey) });
     war::blow(w, u.kingdom, side, tx, ty);
@@ -2135,6 +2385,12 @@ pub(crate) fn wound(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitI
     }
     u.kills = u.kills.saturating_add(1);
     u.task = Task::Idle;
+    smithy::blooded(w, u);
+    bestiary::kill(w, u, target, species::def(prey).kind);
+    if w.possession.who == Some(u.id) {
+        w.possession.kills += 1;
+        w.possession.order = Some(Command::Stay);
+    }
     if u.kills >= VETERAN_KILLS && def.kind != Kind::Grazer {
         u.add_trait(Trait::Veteran);
     }
@@ -2150,6 +2406,25 @@ pub(crate) fn wound(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitI
         Kind::Predator => u.hunger = 0,
         Kind::Sapient if pd.kind != Kind::Sapient => give_food(u, pd.food_value as u8),
         _ => {}
+    }
+}
+
+/// A beast of a pack is attacked: up to two of its kin nearby come running.
+fn pack_call(w: &mut World, victim: UnitId, lineage: u32, attacker: UnitId) {
+    let Some((x, y)) = w.units.get(victim).map(|v| (v.x, v.y)) else { return };
+    let mut help = Vec::new();
+    w.spatial.for_each_near(x, y, 7.0, |idx| {
+        let Some(o) = w.units.get_idx(idx) else { return };
+        if o.id != victim && o.lineage == lineage && o.is_adult() && o.hp * 2 > o.max_hp && !matches!(o.task, Task::Attack { .. }) && o.dist2(x, y) <= 49.0 {
+            help.push(o.id);
+        }
+    });
+    for id in help.into_iter().take(2) {
+        body::clear(w, id, State::Asleep);
+        if let Some(o) = w.units.get_mut(id) {
+            o.path.clear();
+            o.task = Task::Attack { target: attacker };
+        }
     }
 }
 

@@ -163,13 +163,27 @@ pub fn of_realm(w: &World, kingdom: u32) -> Option<u32> {
 }
 
 /// Founds a faith in a town, preached by one of its adults.
+/// A preacher breaks away from the faith of a town and founds another: `who`,
+/// or someone of the town if not given.
+pub fn schism(w: &mut World, cid: u32, who: Option<crate::unit::UnitId>) -> Option<u32> {
+    let parent = w.city(cid)?.religion;
+    found_by(w, cid, parent, who.filter(|&id| w.units.get(id).is_some()).map(|id| id.idx))
+}
+
 fn found(w: &mut World, cid: u32, parent: Option<u32>) -> Option<u32> {
+    found_by(w, cid, parent, None)
+}
+
+fn found_by(w: &mut World, cid: u32, parent: Option<u32>, who: Option<u32>) -> Option<u32> {
     let members = w.census.city_members.get(cid as usize).cloned().unwrap_or_default();
     let preachers: Vec<u32> = members.into_iter().filter(|&i| w.units.get_idx(i).is_some_and(|u| u.city == Some(cid) && u.is_adult())).collect();
-    if preachers.is_empty() {
+    if preachers.is_empty() && who.is_none() {
         return None;
     }
-    let idx = preachers[w.rng.below(preachers.len() as u32) as usize];
+    let idx = match who {
+        Some(i) => i,
+        None => preachers[w.rng.below(preachers.len() as u32) as usize],
+    };
     let prophet = {
         let u = w.units.get_idx_mut(idx)?;
         u.add_trait(Trait::Prophet);

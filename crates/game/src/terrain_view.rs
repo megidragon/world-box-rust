@@ -9,7 +9,7 @@ use orbis_sim::rng::hash2;
 use orbis_sim::terrain::*;
 
 use crate::camera::Camera;
-use crate::palette::KINGDOM;
+use crate::palette::{KINGDOM, SPECIES};
 use crate::sky::Look;
 
 /// Texels per tile side in the detailed map.
@@ -539,23 +539,71 @@ pub fn picture(g: &Grid, seed: u64) -> Image {
     img
 }
 
-/// City index -> realm id and realm id -> banner colour, for one bake pass.
+/// What the land is painted by when the map shows who holds it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum MapLayer {
+    #[default]
+    Realms,
+    Cultures,
+    Faiths,
+    Tongues,
+    Houses,
+    Peoples,
+}
+
+impl MapLayer {
+    pub const ALL: [MapLayer; 6] = [MapLayer::Realms, MapLayer::Cultures, MapLayer::Faiths, MapLayer::Tongues, MapLayer::Houses, MapLayer::Peoples];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            MapLayer::Realms => "Reinos",
+            MapLayer::Cultures => "Culturas",
+            MapLayer::Faiths => "Fes",
+            MapLayer::Tongues => "Lenguas",
+            MapLayer::Houses => "Casas",
+            MapLayer::Peoples => "Pueblos",
+        }
+    }
+}
+
+/// A colour for a group with no colour of its own (cultures, languages,
+/// houses), the same every time.
+pub fn group_color(layer: MapLayer, id: u32) -> u32 {
+    KINGDOM[(id as usize * 7 + layer as usize * 3 + 1) % KINGDOM.len()]
+}
+
+/// The group each town belongs to on a layer of the map, and its colour.
+pub fn town_group(w: &World, layer: MapLayer, c: &orbis_sim::civ::City) -> Option<(u32, u32)> {
+    match layer {
+        MapLayer::Realms => w.kingdom(c.kingdom).map(|k| (k.id, KINGDOM[k.color as usize % KINGDOM.len()])),
+        MapLayer::Cultures => w.cultures.get(c.culture as usize).map(|k| (k.id, group_color(layer, k.id))),
+        MapLayer::Faiths => c.religion.and_then(|r| w.religions.get(r as usize)).map(|r| (r.id, r.color)),
+        MapLayer::Tongues => orbis_sim::tongue::of_city(w, c.id).map(|t| (t.id, group_color(layer, t.id))),
+        MapLayer::Houses => w.kingdom(c.kingdom).and_then(|k| k.dynasty).map(|d| (d, group_color(layer, d))),
+        MapLayer::Peoples => Some((c.species as u32, SPECIES[c.species as usize])),
+    }
+}
+
+/// City index -> (group, colour) on the layer shown, for one bake pass.
+#[derive(PartialEq)]
 struct Realms {
-    city_kingdom: Vec<i32>,
-    colors: Vec<u8>,
+    city: Vec<(i32, u32)>,
 }
 
 impl Realms {
-    fn new(w: &World) -> Self {
+    fn new(w: &World, layer: MapLayer) -> Self {
         Realms {
-            city_kingdom: w.cities.iter().map(|c| c.as_ref().map_or(-1, |c| c.kingdom as i32)).collect(),
-            colors: w.kingdoms.iter().map(|k| k.as_ref().map_or(0, |k| k.color)).collect(),
+            city: w
+                .cities
+                .iter()
+                .map(|c| c.as_ref().and_then(|c| town_group(w, layer, c)).map_or((-1, 0), |(g, c)| (g as i32, c)))
+                .collect(),
         }
     }
 
     #[inline]
-    fn of(&self, owner: u32) -> i32 {
-        if owner == 0 { -1 } else { self.city_kingdom.get(owner as usize - 1).copied().unwrap_or(-1) }
+    fn of(&self, owner: u32) -> (i32, u32) {
+        if owner == 0 { (-1, 0) } else { self.city.get(owner as usize - 1).copied().unwrap_or((-1, 0)) }
     }
 }
 
@@ -563,11 +611,10 @@ impl Realms {
 fn overlay_texels(g: &Grid, realms: &Realms, x: i32, y: i32, out: &mut [[u8; 4]; 16]) -> [u8; 4] {
     *out = [[0; 4]; 16];
     let i = g.idx(x, y);
-    let k = realms.of(g.owner[i]);
+    let (k, c) = realms.of(g.owner[i]);
     if k < 0 {
         return [0; 4];
     }
-    let c = KINGDOM[realms.colors.get(k as usize).copied().unwrap_or(0) as usize % KINGDOM.len()];
     let rgbc = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
     let with_a = |a: u8| [rgbc[0], rgbc[1], rgbc[2], a];
     for p in out.iter_mut() {
@@ -577,7 +624,7 @@ fn overlay_texels(g: &Grid, realms: &Realms, x: i32, y: i32, out: &mut [[u8; 4];
     for (edge, (dx, dy)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
         let (nx, ny) = (x + dx, y + dy);
         let n_owner = if g.in_bounds(nx, ny) { g.owner[g.idx(nx, ny)] } else { 0 };
-        let nk = realms.of(n_owner);
+        let nk = realms.of(n_owner).0;
         let (outer, inner): (u8, u8) = if nk != k {
             border = true;
             (235, 110)
@@ -625,6 +672,9 @@ pub struct TerrainView {
     clock: std::time::Instant,
     /// Bake every dirty chunk on the next update, however fresh.
     rush: bool,
+    /// The layer the overlays show, and the towns' groups they were baked with.
+    layer: MapLayer,
+    painted: Realms,
 }
 
 /// How often a chunk in view may be baked again. Plants grow somewhere in
@@ -665,9 +715,11 @@ impl TerrainView {
             baked: vec![f32::NEG_INFINITY; n],
             clock: std::time::Instant::now(),
             rush: true,
+            layer: MapLayer::Realms,
+            painted: Realms { city: Vec::new() },
         };
         world.grid.mark_all_dirty();
-        view.update(world, usize::MAX, None);
+        view.update(world, usize::MAX, None, MapLayer::Realms);
         view
     }
 
@@ -688,7 +740,28 @@ impl TerrainView {
 
     /// Re-bakes dirty chunks, nearest to the camera first, at most `budget`
     /// per call; a chunk baked moments ago waits a little (see FRESH_IN_VIEW).
-    pub fn update(&mut self, world: &mut World, budget: usize, cam: Option<&Camera>) {
+    pub fn update(&mut self, world: &mut World, budget: usize, cam: Option<&Camera>, layer: MapLayer) {
+        let realms = Realms::new(world, layer);
+        if layer != self.layer {
+            // another layer: everything is painted again at once
+            self.layer = layer;
+            self.rush = true;
+            world.grid.mark_all_dirty();
+        } else if realms != self.painted {
+            // towns that changed hands, faith, language...: their land again
+            let n = realms.city.len().max(self.painted.city.len());
+            let changed: Vec<bool> = (0..n).map(|i| realms.city.get(i) != self.painted.city.get(i)).collect();
+            let g = &mut world.grid;
+            for y in 0..g.h {
+                for x in 0..g.w {
+                    let o = g.owner[g.idx(x, y)];
+                    if o > 0 && changed.get(o as usize - 1).copied().unwrap_or(false) {
+                        g.mark_dirty(x, y);
+                    }
+                }
+            }
+        }
+        self.painted = realms;
         let now = self.clock.elapsed().as_secs_f32();
         let rush = std::mem::take(&mut self.rush) || cam.is_none();
         // chunks on screen; zoomed out, the whole map is
@@ -714,12 +787,13 @@ impl TerrainView {
                 ((x - cx).powi(2) + (y - cy).powi(2)) as i32
             });
         }
-        let realms = Realms::new(world);
+        let realms = std::mem::replace(&mut self.painted, Realms { city: Vec::new() });
         for &c in dirty.iter().take(budget) {
             world.grid.dirty[c] = false;
             self.baked[c] = now;
             self.bake(&world.grid, &realms, c);
         }
+        self.painted = realms;
         self.overview.update(&self.overview_img);
         self.overview_ov.update(&self.overview_ov_img);
     }

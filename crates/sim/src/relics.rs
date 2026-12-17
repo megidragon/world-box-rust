@@ -369,7 +369,8 @@ fn make(w: &mut World, kind: Kind, article: &str, name: String, realm: Option<u3
 }
 
 /// A name nobody has yet.
-fn unique(w: &mut World, draw: impl Fn(&mut Rng) -> (&'static str, String)) -> (&'static str, String) {
+/// A name no relic bears yet, drawn again if it is taken.
+pub(crate) fn unique(w: &mut World, draw: impl Fn(&mut Rng) -> (&'static str, String)) -> (&'static str, String) {
     for _ in 0..12 {
         let (a, n) = draw(&mut w.rng);
         if !w.relics.list.iter().any(|r| r.name == n) {
@@ -406,6 +407,29 @@ fn blade_name(rng: &mut Rng, town: &str) -> (&'static str, String) {
 }
 
 /// The smiths of a town forge a legendary weapon for one of theirs.
+/// A name for a blade made in `town`, that no relic bears yet.
+pub fn blade_title(w: &mut World, town: &str) -> (&'static str, String) {
+    let town = town.to_string();
+    unique(w, move |rng| blade_name(rng, &town))
+}
+
+/// A masterpiece of the smiths that has won enough fights becomes a legend
+/// in the hands of whoever wields it (see `smithy`).
+pub fn masterpiece(w: &mut World, holder: &Unit, article: &str, name: String, first: String, kills: u16) -> u32 {
+    let id = make(w, Kind::Blade, article, name, holder.kingdom, Place::Held(holder.id), first);
+    let r = &mut w.relics.list[id as usize];
+    let today = r.made;
+    r.story.push(Deed { day: today, text: format!("En manos de {} se cobra {kills} vidas: ya es leyenda", holder.name) });
+    let the = r.the();
+    let mut c = the.chars();
+    let the = c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect());
+    let text = format!("{the} de {} se ha vuelto legendari{}", holder.name, if r.article == "la" { "a" } else { "o" });
+    let (x, y) = holder.tile();
+    w.log(LogKind::Info, text, x, y);
+    w.push_event(Event::Magic { x: holder.x, y: holder.y, color: 0xffd040 });
+    id
+}
+
 fn forge(w: &mut World, cid: u32, gift: Option<UnitId>) -> Option<u32> {
     let c = w.city(cid)?;
     let (town, kid) = (c.name.clone(), c.kingdom);

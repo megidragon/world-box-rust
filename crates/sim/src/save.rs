@@ -12,10 +12,10 @@ use crate::worldgen::{Dial, GenParams, MapShape};
 
 const MAGIC: &[u8; 4] = b"ORBS";
 /// Bump whenever the serialized world layout changes.
-pub const FORMAT: u32 = 27;
+pub const FORMAT: u32 = 28;
 /// Formats still understood, the oldest first, with what each lacked: the
 /// encoded defaults of the fields added at the end of `World` right after it.
-const MISSING: [(u32, &[u8]); 10] = [
+const MISSING: [(u32, &[u8]); 11] = [
     // 18 added `roadworks`, an empty list
     (17, &[0]),
     // 19 added `hearts`: no minds and no feasts
@@ -36,6 +36,10 @@ const MISSING: [(u32, &[u8]); 10] = [
     (25, &[0; 8]),
     // 27 added `relics`: none, and three counts
     (26, &[0; 4]),
+    // 28 added `bodies`, `natures`, `armoury`, `blights`, `bestiary` and
+    // `plots`, all empty; the peoples woken from beasts and the new beasts
+    // get their lineages grafted on loading
+    (27, &[0; 32]),
 ];
 pub const HEADER_LEN: usize = 12;
 
@@ -174,6 +178,19 @@ mod tests {
     use crate::laws::Law;
 
     #[test]
+    fn whoever_was_held_is_loaded_free() {
+        use crate::body::{self, State};
+        let params = GenParams { width: 96, height: 64, seed: 11, ..Default::default() };
+        let mut w = World::new(&params);
+        let id = w.units.iter().next().map(|u| u.id).unwrap();
+        assert!(crate::possess::seize(&mut w, id));
+        let meta = SaveMeta::describe(&w, &params, (0.0, 0.0, 1), 0);
+        let (_, back) = decode(&encode(&w, &meta).unwrap()).unwrap();
+        assert_eq!(back.possession.who, None);
+        assert!(!body::has(&back, id, State::Possessed));
+    }
+
+    #[test]
     fn worlds_survive_a_round_trip() {
         let params = GenParams { width: 96, height: 64, seed: 11, ..Default::default() };
         let mut w = World::new(&params);
@@ -217,11 +234,19 @@ mod tests {
         w.warfare = Default::default();
         w.ruins = Default::default();
         w.relics = Default::default();
+        w.bodies = Default::default();
+        w.natures = Default::default();
+        w.armoury = Default::default();
+        w.blights = Default::default();
+        w.bestiary = Default::default();
+        w.plots = Default::default();
         let old = OldParams { width: 96, height: 64, seed: 11, shape: MapShape::Continents, animals: true, civilizations: false };
         let old = OldMeta { params: old, year: w.year(), population: 7, kingdoms: 0, cities: 0, era: "Era".into(), saved_at: 1, view: (3.0, 4.0, 2) };
         // up to 21 the metadata said less of the map
         let meta = postcard::to_stdvec(&old).unwrap();
         let mut bytes = [MAGIC.as_slice(), &21u32.to_le_bytes(), &(meta.len() as u32).to_le_bytes(), &meta, &postcard::to_stdvec(&w).unwrap()].concat();
+        // 27 and before knew no bodies, natures, arms, blights, beasts or plots
+        assert_eq!(bytes.split_off(bytes.len() - 32), [0; 32]);
         // 26 and before knew no relics
         assert_eq!(bytes.split_off(bytes.len() - 4), [0; 4]);
         // 25 and before knew no ruins

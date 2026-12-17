@@ -30,7 +30,9 @@ use crate::palette::{col, col_a, ui};
 use crate::scene::{Scene, SceneCtx};
 use crate::autosave::Autosave;
 use crate::saves::{self, Slot};
-use crate::terrain_view::TerrainView;
+use crate::terrain_view::{MapLayer, TerrainView};
+use orbis_sim::edit::Named;
+use orbis_sim::possess::{self, Order};
 use crate::tools::{self, Action, Category, Tool};
 
 /// Simulation speeds: label and ticks (days) per second.
@@ -112,6 +114,14 @@ pub struct Options {
     pub fps: Option<u32>,
     /// A left click at this screen point on the third frame (for tests).
     pub click: Option<(f32, f32)>,
+    /// The map painted by cultures, faiths... instead of realms.
+    pub layer: Option<MapLayer>,
+    /// The chronicles dialog open on this tab.
+    pub tales_tab: Option<usize>,
+    /// The editor open on the largest town.
+    pub edit_dialog: bool,
+    /// A god's hand on the fiercest creature around.
+    pub possess: bool,
 }
 
 impl Default for Options {
@@ -154,6 +164,10 @@ impl Default for Options {
             lore_dialog: false,
             letters_tab: None,
             wars_tab: None,
+            layer: None,
+            tales_tab: None,
+            edit_dialog: false,
+            possess: false,
             select_army: false,
             select_boat: false,
             quicksave: false,
@@ -254,6 +268,17 @@ impl Options {
                 "--battles" => o.wars_tab = Some(1),
                 "--honours" => o.wars_tab = Some(2),
                 "--relics" => o.wars_tab = Some(3),
+                "--layer" => {
+                    let v = val("--layer")?;
+                    let found = MapLayer::ALL.into_iter().find(|l| l.name().eq_ignore_ascii_case(&v));
+                    o.layer = Some(found.ok_or_else(|| format!("capa desconocida: {v}"))?);
+                }
+                "--plots" => o.tales_tab = Some(0),
+                "--bestiary" => o.tales_tab = Some(1),
+                "--forges" => o.tales_tab = Some(2),
+                "--blights" => o.tales_tab = Some(3),
+                "--edit" => o.edit_dialog = true,
+                "--possess" => o.possess = true,
                 "--select-army" => o.select_army = true,
                 "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
@@ -386,6 +411,15 @@ fn action_by_name(n: &str) -> Option<Action> {
         "ogre-spawn" => Power::Spawn(species::OGRE),
         "golem-spawn" => Power::Spawn(species::GOLEM),
         "serpent-spawn" => Power::Spawn(species::SERPENT),
+        "howler" => Power::Spawn(species::HOWLER),
+        "shaggy" => Power::Spawn(species::SHAGGY),
+        "burrower" => Power::Spawn(species::BURROWER),
+        "vixen" => Power::Spawn(species::VIXEN),
+        "cinder" => Power::Spawn(species::CINDER),
+        "worm" => Power::Spawn(species::WORM),
+        "hive" => Power::Spawn(species::HIVE),
+        "hornet" => Power::Spawn(species::HORNET),
+        "thunderer" => Power::Spawn(species::THUNDERER),
         "bless" => Power::Bless,
         "curse" => Power::Curse,
         "mutate" => Power::Mutate,
@@ -410,6 +444,12 @@ fn action_by_name(n: &str) -> Option<Action> {
         "rouse" => Power::Rouse,
         "delve" => Power::Delve,
         "bestow" => Power::Bestow,
+        "awaken" => Power::Awaken,
+        "moon" => Power::Moon,
+        "ember" => Power::Ember,
+        "legend" => Power::Legend,
+        "possess" => Power::Possess,
+        "edit" => return Some(Action::Edit),
         _ => return None,
     };
     Some(Action::Power(p))
@@ -486,6 +526,23 @@ pub struct Game {
     pub letters_city: Option<u32>,
     pub letters_page: usize,
     pub show_wars: bool,
+    /// What the map paints the land by, the menu to choose it and where
+    /// its button is.
+    pub map_layer: MapLayer,
+    pub show_layers: bool,
+    pub layers_anchor: f32,
+    /// Plots, beasts, forges and blights: the dialog and its tab.
+    pub show_tales: bool,
+    pub tales_tab: usize,
+    /// The realm the plot tool touched, to choose what to hatch there.
+    pub plot_realm: Option<u32>,
+    /// The editor of peoples: on a town, or on the selected creature's lineage.
+    pub show_edit: bool,
+    pub edit_city: Option<u32>,
+    /// A name being typed: what it names and the text so far.
+    pub naming: Option<(Named, String)>,
+    /// Walking orders follow the keys held.
+    walking: bool,
     /// Wars, battles or honours, and the page shown.
     pub wars_tab: usize,
     pub wars_page: usize,
@@ -593,6 +650,16 @@ impl Game {
             show_wars: false,
             wars_tab: opts.wars_tab.unwrap_or(0),
             wars_page: 0,
+            map_layer: opts.layer.unwrap_or_default(),
+            show_layers: false,
+            layers_anchor: 0.0,
+            show_tales: opts.tales_tab.is_some(),
+            tales_tab: opts.tales_tab.unwrap_or(0),
+            plot_realm: None,
+            show_edit: false,
+            edit_city: None,
+            naming: None,
+            walking: false,
             letters_tongue: None,
             held: Vec::new(),
             show_routes: opts.routes,
@@ -736,7 +803,58 @@ impl Game {
         if game.opts.lineages_dialog {
             game.toggle_lineages();
         }
+        if game.opts.edit_dialog
+            && let Some(c) = game.world.living_cities().max_by_key(|c| c.pop).map(|c| c.id)
+        {
+            game.open_editor(Some(c));
+        }
+        if game.opts.possess {
+            // the beast with the most kills, else any beast of prey
+            let w = &game.world;
+            let pick = w
+                .units
+                .iter()
+                .filter(|u| !u.aboard() && matches!(species::def(u.species).kind, species::Kind::Predator | species::Kind::Monster))
+                .max_by_key(|u| (u.kills, u.max_hp))
+                .map(|u| u.id);
+            if let Some(id) = pick {
+                game.take_hold(id);
+            }
+        }
         game
+    }
+
+    /// Opens the editor of peoples on a town, or on the selected creature's
+    /// lineage when there is no town.
+    pub fn open_editor(&mut self, city: Option<u32>) {
+        self.close_dialogs();
+        self.edit_city = city;
+        if let Some(c) = city {
+            self.selection = Selection::City(c);
+        }
+        self.show_edit = true;
+    }
+
+    /// Opens the chronicles of plots, beasts, forges and blights, or closes them.
+    pub fn toggle_tales(&mut self, tab: usize) {
+        let was = self.show_tales && self.tales_tab == tab;
+        self.close_dialogs();
+        self.show_tales = !was;
+        self.tales_tab = tab;
+    }
+
+    /// A god takes hold of a creature: the camera follows it and the keys
+    /// and clicks drive it.
+    pub fn take_hold(&mut self, id: UnitId) {
+        if possess::seize(&mut self.world, id) {
+            self.tool = None;
+            self.selection = Selection::Unit(id);
+            self.follow = true;
+            if let Some(u) = self.world.units.get(id) {
+                self.cam.center_on(u.x, u.y);
+            }
+            self.toast("Ahora la llevas tú".into());
+        }
     }
 
     /// Opens the lineages dialog on the species with the most living
@@ -746,7 +864,7 @@ impl Game {
         if self.show_lineages {
             let w = &self.world;
             let branches = |sp: usize| w.lineages.iter().filter(|l| l.species as usize == sp && l.extinct.is_none() && l.alive > 0).count();
-            let listed = species::SAPIENTS.iter().chain(species::ANIMALS.iter()).map(|&sp| sp as usize);
+            let listed = species::all_peoples().chain(species::ANIMALS).map(|sp| sp as usize);
             self.lineage_species = listed.max_by_key(|&sp| (branches(sp), w.census.species[sp])).unwrap_or(0);
         }
     }
@@ -769,6 +887,10 @@ impl Game {
         self.show_lore = false;
         self.show_letters = false;
         self.show_wars = false;
+        self.show_layers = false;
+        self.show_tales = false;
+        self.show_edit = false;
+        self.naming = None;
     }
 
     /// Opens the wars of the world and its battles, or closes them.
@@ -1028,7 +1150,7 @@ impl Game {
             // test screenshots show the land exactly as it is
             self.terrain.rush();
         }
-        self.terrain.update(&mut self.world, 12, Some(&self.cam));
+        self.terrain.update(&mut self.world, 12, Some(&self.cam), self.map_layer);
         self.terrain.draw(&self.cam, self.world.grid.w, self.world.grid.h, self.show_territory);
         let (selected_unit, selected_city, selected_boat) = match self.selection {
             Selection::Unit(id) => (Some(id), None, None),
@@ -1189,6 +1311,14 @@ impl Game {
         if self.draft.typing {
             return;
         }
+        if self.naming.is_some() {
+            self.type_name();
+            return;
+        }
+        let possessing = possess::held(&self.world).is_some();
+        if possessing {
+            self.drive();
+        }
         if is_key_pressed(KeyCode::Space) {
             self.paused = !self.paused;
         }
@@ -1199,7 +1329,7 @@ impl Game {
                 self.paused = false;
             }
         }
-        let pan = 700.0 * dt;
+        let pan = if possessing { 0.0 } else { 700.0 * dt };
         let (mut dx, mut dy) = (0.0, 0.0);
         if is_key_down(KeyCode::A) || is_key_down(KeyCode::Left) {
             dx += pan;
@@ -1231,7 +1361,15 @@ impl Game {
             self.brush = (self.brush + 1).min(12);
         }
         if is_key_pressed(KeyCode::K) {
-            self.show_territory = !self.show_territory;
+            if is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift) {
+                // on to the next layer of the map
+                let i = MapLayer::ALL.iter().position(|&l| l == self.map_layer).unwrap_or(0);
+                self.map_layer = MapLayer::ALL[(i + 1) % MapLayer::ALL.len()];
+                self.show_territory = true;
+                self.toast(format!("Mapa: {}", self.map_layer.name()));
+            } else {
+                self.show_territory = !self.show_territory;
+            }
         }
         if is_key_pressed(KeyCode::R) {
             self.show_kingdoms = !self.show_kingdoms;
@@ -1282,6 +1420,10 @@ impl Game {
         if is_key_pressed(KeyCode::J) {
             self.toggle_wars();
         }
+        if is_key_pressed(KeyCode::U) {
+            self.plot_realm = None;
+            self.toggle_tales(self.tales_tab);
+        }
         if is_key_pressed(KeyCode::C) {
             self.show_routes = !self.show_routes;
         }
@@ -1312,7 +1454,11 @@ impl Game {
         if is_key_pressed(KeyCode::Tab) {
             self.cat = (self.cat + 1) % self.cats.len();
         }
-        if is_key_pressed(KeyCode::Escape) {
+        if is_key_pressed(KeyCode::Escape) && possessing {
+            possess::release(&mut self.world);
+            self.follow = false;
+            self.toast("La criatura vuelve a su vida".into());
+        } else if is_key_pressed(KeyCode::Escape) {
             if self.show_help
                 || self.show_new_world
                 || self.show_laws
@@ -1325,6 +1471,9 @@ impl Game {
                 || self.show_lore
                 || self.show_letters
                 || self.show_wars
+                || self.show_layers
+                || self.show_tales
+                || self.show_edit
             {
                 self.close_dialogs();
             } else if self.tool.is_some() {
@@ -1339,6 +1488,56 @@ impl Game {
             get_screen_data().export_png(&path);
             self.toast(format!("Captura guardada: {path}"));
         }
+    }
+
+    /// The keys drive the creature in the god's hand.
+    fn drive(&mut self) {
+        let held = |k: [KeyCode; 2]| k.iter().any(|&k| is_key_down(k));
+        let dx = held([KeyCode::D, KeyCode::Right]) as i8 - held([KeyCode::A, KeyCode::Left]) as i8;
+        let dy = held([KeyCode::S, KeyCode::Down]) as i8 - held([KeyCode::W, KeyCode::Up]) as i8;
+        if dx != 0 || dy != 0 {
+            possess::command(&mut self.world, Order::Walk(dx, dy));
+            self.walking = true;
+            self.follow = true;
+        } else if self.walking {
+            possess::command(&mut self.world, Order::Stay);
+            self.walking = false;
+        }
+        if is_key_pressed(KeyCode::X) {
+            match possess::nearest_foe(&self.world, 12.0) {
+                Some(t) => possess::command(&mut self.world, Order::Attack(t)),
+                None => self.toast("No hay nadie a quien atacar cerca".into()),
+            }
+        }
+    }
+
+    /// Letters typed into a name; Enter gives it, Escape leaves it as it was.
+    fn type_name(&mut self) {
+        let Some((what, text)) = self.naming.as_mut() else { return };
+        while let Some(c) = get_char_pressed() {
+            if !c.is_control() && text.chars().count() < 40 {
+                text.push(c);
+            }
+        }
+        if is_key_pressed(KeyCode::Backspace) {
+            text.pop();
+        }
+        if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) {
+            let (what, text) = (*what, text.clone());
+            self.naming = None;
+            if orbis_sim::edit::rename(&mut self.world, what, &text) {
+                self.touch_world();
+            }
+        } else if is_key_pressed(KeyCode::Escape) {
+            self.naming = None;
+        }
+    }
+
+    /// Starts typing a new name for something, beginning from its own.
+    pub fn start_naming(&mut self, what: Named, current: &str) {
+        // whatever was pressed before does not go into the name
+        while get_char_pressed().is_some() {}
+        self.naming = Some((what, current.to_string()));
     }
 
     fn mouse_world(&mut self) {
@@ -1423,6 +1622,16 @@ impl Game {
     }
 
     fn click(&mut self, wx: f32, wy: f32, tile: (i32, i32)) {
+        if self.tool.is_none() && possess::held(&self.world).is_some() {
+            // orders for the creature in the god's hand
+            let order = match possess::creature_at(&self.world, wx, wy) {
+                Some(t) => Order::Attack(t),
+                None => Order::Go(tile.0, tile.1),
+            };
+            possess::command(&mut self.world, order);
+            self.follow = true;
+            return;
+        }
         if self.tool.is_none() {
             let reach = 0.8 + 6.0 / self.cam.tile_px;
             self.selection = if let Some(b) = self.world.boat_near(wx, wy, reach + 0.3) {
@@ -1483,6 +1692,28 @@ impl Game {
                 self.toast("Tendrá el don, pero la ley «Magia» está desactivada".into());
             }
         }
+        if let Action::Power(p @ (Power::Awaken | Power::Legend | Power::Possess | Power::Moon | Power::Ember)) = action {
+            let reach = brush.max(2) as f32 + 0.5;
+            let w = &self.world;
+            let near = |u: &&Unit| u.dist2(x as f32 + 0.5, y as f32 + 0.5) <= reach * reach;
+            let hint = match p {
+                Power::Awaken => (!w.units.iter().filter(near).any(|u| species::awakens_as(u.species).is_some()))
+                    .then_some("Haz clic sobre lobos, osos, conejos o zorros: solo ellos pueden despertar"),
+                Power::Legend => (!w.units.iter().filter(near).any(|u| species::def(u.species).kind == species::Kind::Monster && orbis_sim::bestiary::lord_of(w, u.id).is_none()))
+                    .then_some("Haz clic sobre un monstruo que aún no tenga nombre"),
+                Power::Possess => (!w.units.iter().any(|u| near(&u))).then_some("Haz clic sobre una criatura"),
+                _ => (!w.units.iter().filter(near).any(|u| species::is_sapient(u.species) || species::def(u.species).kind != species::Kind::Monster))
+                    .then_some("Aquí no hay nadie a quien maldecir"),
+            };
+            if let Some(hint) = hint {
+                self.toast(hint.into());
+                return;
+            }
+            if matches!(p, Power::Moon | Power::Ember) && !w.laws.get(Law::Blights) {
+                self.toast("La ley «Males que transforman» está desactivada".into());
+                return;
+            }
+        }
         if let Action::Power(p @ (Power::Promote | Power::Rouse)) = action {
             let reach = (brush - 1).max(1) as f32 + 0.5;
             let w = &self.world;
@@ -1519,8 +1750,23 @@ impl Game {
                     _ => brush - 1,
                 };
                 let (books, sent, made) = (self.world.books.list.len(), self.world.ruins.sent, self.world.relics.made);
+                let woken = self.world.natures.awakened;
+                if p == Power::Possess {
+                    // the creature nearest the click, wherever the brush reaches
+                    let reach = brush.max(2) as f32 + 0.5;
+                    let at = (x as f32 + 0.5, y as f32 + 0.5);
+                    let pick = self.world.units.iter().filter(|u| !u.aboard() && u.dist2(at.0, at.1) <= reach * reach).min_by(|a, b| a.dist2(at.0, at.1).total_cmp(&b.dist2(at.0, at.1))).map(|u| u.id);
+                    if let Some(id) = pick {
+                        self.audio.power(p);
+                        self.take_hold(id);
+                    }
+                    return;
+                }
                 powers::apply(&mut self.world, p, x, y, r);
                 self.audio.power(p);
+                if p == Power::Awaken && self.world.natures.awakened == woken {
+                    self.toast("Su ingenio crece: con unos cuantos más despertarán".into());
+                }
                 if p == Power::Muse && self.world.books.list.len() == books {
                     self.toast("Aquí no hay nadie de una ciudad a quien inspirar".into());
                 }
@@ -1541,6 +1787,17 @@ impl Game {
             Action::Peace => self.broker_peace(x, y),
             Action::Ally => self.seal_alliance(x, y),
             Action::Plot => self.hatch_plot(x, y),
+            Action::Edit => {
+                let reach = 0.8 + 6.0 / self.cam.tile_px;
+                if let Some(c) = self.world.city_at(x, y) {
+                    self.open_editor(Some(c));
+                } else if let Some(id) = self.world.unit_near(x as f32 + 0.5, y as f32 + 0.5, reach.max(1.5)) {
+                    self.selection = Selection::Unit(id);
+                    self.open_editor(None);
+                } else {
+                    self.toast("Haz clic sobre una ciudad o una criatura".into());
+                }
+            }
             // the hand works while the button is held (see mouse_world)
             Action::Hand => {}
             Action::Traits => {
@@ -1576,17 +1833,27 @@ impl Game {
         }
     }
 
+    /// The plot tool: the chronicles open on the plots of the realm, to
+    /// choose what its people should hatch.
     fn hatch_plot(&mut self, x: i32, y: i32) {
         let Some(k) = self.world.city_at(x, y).and_then(|c| self.world.city(c)).map(|c| c.kingdom) else {
             self.toast("Haz clic sobre el territorio de una ciudad".into());
             return;
         };
-        let before = self.world.log_seq;
-        politics::incite_plot(&mut self.world, k);
-        self.world.remove_dead();
-        if self.world.log_seq == before {
-            self.toast("En esta corte nadie se atreve a conspirar".into());
+        if !self.world.laws.get(Law::Plots) {
+            // without plots of their own, the old way: straight for the throne
+            let before = self.world.log_seq;
+            politics::incite_plot(&mut self.world, k);
+            self.world.remove_dead();
+            if self.world.log_seq == before {
+                self.toast("En esta corte nadie se atreve a conspirar".into());
+            }
+            return;
         }
+        self.close_dialogs();
+        self.plot_realm = Some(k);
+        self.show_tales = true;
+        self.tales_tab = 0;
     }
 
     fn sow_discord(&mut self, x: i32, y: i32) {
