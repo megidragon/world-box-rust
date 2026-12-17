@@ -70,6 +70,10 @@ fn tick_tile(w: &mut World, i: usize) {
             }
             return;
         }
+        Surface::Road | Surface::Paved => {
+            crate::roads::weather(g, i);
+            return;
+        }
         Surface::Natural => {}
     }
 

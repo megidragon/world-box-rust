@@ -16,6 +16,7 @@ use crate::grid::{Grid, nearest_walkable, nearest_water, search_ring};
 use crate::laws::Law;
 use crate::path::{Medium, PathResult, line_path};
 use crate::religion::{self, Tenet};
+use crate::roads;
 use crate::sea;
 use crate::season;
 use crate::society::{self, Custom};
@@ -120,6 +121,10 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
         decide(w, u, def);
     }
     execute(w, u, def);
+    if u.moving && !species::flies(u.species) {
+        let (x, y) = u.tile();
+        roads::tread(&mut w.grid, x, y);
+    }
 }
 
 // ------------------------------------------------------------ vitals
@@ -813,7 +818,7 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         Job::Gatherer => !food_full && (find_forage(w, u, Some((hx, hy))) || find_fish(w, u, hx, hy) || find_hunt(w, u, 12)),
         Job::Woodcutter => !wood_full && find_tree(w, u, cid, hx, hy),
         Job::Miner => !stone_full && find_rock(w, u, hx, hy),
-        Job::Builder => find_build(w, u, cid) || (!wood_full && find_tree(w, u, cid, hx, hy)),
+        Job::Builder => find_build(w, u, cid) || find_road(w, u, cid) || (!wood_full && find_tree(w, u, cid, hx, hy)),
         Job::None => false,
     };
     if !busy {
@@ -1203,6 +1208,12 @@ fn find_build(w: &mut World, u: &mut Unit, cid: u32) -> bool {
     start_work(w, u, Work::Build, pos, spot, bid)
 }
 
+/// The next tile of the road the town is opening.
+fn find_road(w: &mut World, u: &mut Unit, cid: u32) -> bool {
+    let Some(t) = roads::next_tile(w, cid) else { return false };
+    start_work(w, u, Work::Pave, t, t, cid)
+}
+
 /// A burning tile on the city's land, and an unburnt spot next to it to
 /// fight it from.
 fn find_fire(w: &mut World, u: &mut Unit, cid: u32, r: i32) -> bool {
@@ -1367,6 +1378,9 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
     } else {
         terrain_pace(u.species, terrain, swimmer)
     };
+    // a road beats any ground
+    let road = if flier || swimmer { None } else { roads::pace(w.grid.surface[here]) };
+    let mul = road.map_or(mul, |r| r.max(mul));
     let sick = if u.illness > 0 { 0.7 } else { 1.0 };
     let speed = def.speed * u.mods.speed * mul * sick * if u.is_adult() { 1.0 } else { 0.8 };
     if d <= speed {
@@ -1544,10 +1558,10 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
     let p = progress + 1;
     // a workshop's tools speed up the trades that use them, and so do the
     // plough in the fields and masonry on the building sites
-    let tools = matches!(work, Work::Chop | Work::Mine | Work::Farm | Work::Build) && u.city.and_then(|c| w.city(c)).is_some_and(|c| c.workshop);
+    let tools = matches!(work, Work::Chop | Work::Mine | Work::Farm | Work::Build | Work::Pave) && u.city.and_then(|c| w.city(c)).is_some_and(|c| c.workshop);
     let knack = match (work, u.kingdom) {
         (Work::Farm, Some(k)) if lore::knows(w, k, Lore::Plough) => 1.2,
-        (Work::Build, Some(k)) if lore::knows(w, k, Lore::Masonry) => 1.2,
+        (Work::Build | Work::Pave, Some(k)) if lore::knows(w, k, Lore::Masonry) => 1.2,
         _ => 1.0,
     };
     let speed = u.mods.work * knack * if tools { crafts::TOOLS } else { 1.0 };
@@ -1577,6 +1591,7 @@ fn work_valid(w: &World, work: Work, (tx, ty): (i32, i32), target: u32) -> bool 
         Work::Graze => matches!(g.flora[i], Flora::Grass | Flora::Bush) && g.flora_stage[i] > 0,
         Work::Build => w.building(target).is_some_and(|b| !b.done()),
         Work::Extinguish => return g.fire[i] > 0,
+        Work::Pave => roads::wanted(w, Some(target), i),
     }
 }
 
@@ -1678,6 +1693,11 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
                         w.grid.mark_dirty(x, y);
                     }
                 }
+            }
+        }
+        Work::Pave => {
+            if let Some(cid) = u.city {
+                roads::lay(w, cid, i);
             }
         }
     }

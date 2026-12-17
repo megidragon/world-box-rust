@@ -12,7 +12,13 @@ use crate::worldgen::GenParams;
 
 const MAGIC: &[u8; 4] = b"ORBS";
 /// Bump whenever the serialized world layout changes.
-pub const FORMAT: u32 = 17;
+pub const FORMAT: u32 = 18;
+/// Formats still understood, the oldest first, with what each lacked: the
+/// encoded defaults of the fields added at the end of `World` right after it.
+const MISSING: [(u32, &[u8]); 1] = [
+    // 18 added `roadworks`, an empty list
+    (17, &[0]),
+];
 pub const HEADER_LEN: usize = 12;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -66,7 +72,7 @@ pub fn meta_len(header: &[u8]) -> Result<usize, String> {
         return Err("no es una partida de Orbis".into());
     }
     let version = u32::from_le_bytes(header[4..8].try_into().unwrap());
-    if version != FORMAT {
+    if version != FORMAT && !MISSING.iter().any(|m| m.0 == version) {
         return Err(format!("partida de otra versión del juego (formato {version}, se esperaba {FORMAT})"));
     }
     Ok(u32::from_le_bytes(header[8..12].try_into().unwrap()) as usize)
@@ -89,7 +95,14 @@ pub fn read_meta(bytes: &[u8]) -> Result<SaveMeta, String> {
 pub fn decode(bytes: &[u8]) -> Result<(SaveMeta, World), String> {
     let (meta, body) = split(bytes)?;
     let meta: SaveMeta = postcard::from_bytes(meta).map_err(err)?;
-    let mut world: World = postcard::from_bytes(body).map_err(err)?;
+    let version = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+    let mut world: World = if version == FORMAT {
+        postcard::from_bytes(body).map_err(err)?
+    } else {
+        let mut whole = body.to_vec();
+        MISSING.iter().filter(|m| m.0 >= version).for_each(|m| whole.extend_from_slice(m.1));
+        postcard::from_bytes(&whole).map_err(err)?
+    };
     world.rebuild_runtime();
     Ok((meta, world))
 }
@@ -128,6 +141,25 @@ mod tests {
             back.step();
         }
         assert!(back.tick > w.tick);
+    }
+
+    #[test]
+    fn saves_from_before_the_roads_still_load() {
+        let params = GenParams { width: 96, height: 64, seed: 11, ..Default::default() };
+        let mut w = World::new(&params);
+        w.step_days(5);
+        w.roadworks.clear();
+        let mut bytes = encode(&w, &SaveMeta::describe(&w, &params, (0.0, 0.0, 0), 1)).unwrap();
+        // format 17 was the same without the last field, an empty list here
+        assert_eq!(bytes.pop(), Some(0));
+        bytes[4..8].copy_from_slice(&17u32.to_le_bytes());
+        let (meta, mut back) = decode(&bytes).unwrap();
+        assert_eq!((meta.year, back.tick, back.units.len()), (w.year(), w.tick, w.units.len()));
+        assert!(back.roadworks.is_empty() && back.laws.get(Law::Roads));
+        back.step_days(70);
+        // anything older is turned away
+        bytes[4..8].copy_from_slice(&16u32.to_le_bytes());
+        assert!(decode(&bytes).is_err());
     }
 
     #[test]

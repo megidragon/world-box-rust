@@ -76,6 +76,8 @@ const FARM_SOIL: u32 = 0x7d5433;
 const FARM_FURROW: u32 = 0x5e3e28;
 const CROP: [u32; 4] = [0x7dbb4a, 0x62a83c, 0xb0b84a, 0xe8c64a];
 const PLAZA: u32 = 0xa08058;
+const TRACK: [u32; 4] = [0xcca66e, 0xc49c64, 0xb88e58, 0xd6b27c];
+const PAVING: [u32; 4] = [0xd8d4cc, 0xc8c4bc, 0xaeaaa2, 0xe4e0d8];
 const FLOWERS: [u32; 4] = [0xf6f2e4, 0xf4d24a, 0xea82aa, 0xa884e4];
 const TREE_TOP: PerBiome<u32> = [0x2f7430, 0x6a8a30, 0x2e6a4c, 0x2f8a3a, 0x4e6a34, 0x8a9a3a, 0xe89ab8, 0x58b8cc];
 const ROOF: u32 = 0xa0502e;
@@ -119,6 +121,46 @@ fn snow_over(out: &mut [[u8; 4]; 16], cover: f32, shade: f32, noise: impl Fn(i32
         if ((n >> 4) % 64) as f32 / 64.0 < cover {
             let c = if n % 5 == 0 { hex(SNOW_SHADE) } else { hex(SNOW) };
             out[k as usize] = px(mul(c, shade.clamp(0.9, 1.04)));
+        }
+    }
+}
+
+/// A road over the tile: a strip from the middle towards each neighbour it
+/// goes on to, cutting the corner where it runs aslant.
+fn road_over(g: &Grid, x: i32, y: i32, snow: f32, shade: f32, noise: impl Fn(i32, i32) -> u32, out: &mut [[u8; 4]; 16]) {
+    let on = |dx: i32, dy: i32| {
+        let (nx, ny) = (x + dx, y + dy);
+        g.in_bounds(nx, ny) && {
+            let j = g.idx(nx, ny);
+            g.surface[j].is_road() || g.building[j] != 0
+        }
+    };
+    let (n, e, s, w) = (on(0, -1), on(1, 0), on(0, 1), on(-1, 0));
+    let (ne, se, sw, nw) = (!n && !e && on(1, -1), !s && !e && on(1, 1), !s && !w && on(-1, 1), !n && !w && on(-1, -1));
+    let tones = if g.surface[g.idx(x, y)] == Surface::Paved { PAVING } else { TRACK };
+    let laid = |tx: i32, ty: i32| {
+        let (mid_x, mid_y) = ((1..=2).contains(&tx), (1..=2).contains(&ty));
+        // (a corner and the two texels beside it carry the slanting stretch)
+        let corner = |cx: i32, cy: i32| (tx - cx).abs() + (ty - cy).abs() <= 1;
+        mid_x && mid_y
+            || mid_x && (ty == 0 && n || ty == 3 && s)
+            || mid_y && (tx == 0 && w || tx == 3 && e)
+            || ne && corner(3, 0)
+            || se && corner(3, 3)
+            || sw && corner(0, 3)
+            || nw && corner(0, 0)
+    };
+    for k in 0..16 {
+        let (tx, ty) = (k % 4, k / 4);
+        let r = noise(tx, ty);
+        if laid(tx, ty) {
+            // traffic keeps it clear of snow, more or less
+            if !(snow > 0.4 && r % 5 == 0) {
+                out[k as usize] = px(mul(hex(tones[(r >> 3) as usize % 4]), shade));
+            }
+        } else if [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dy)| (0..4).contains(&(tx + dx)) && (0..4).contains(&(ty + dy)) && laid(tx + dx, ty + dy)) {
+            // a worn verge sets it off from the ground
+            out[k as usize] = px(mul(rgb(out[k as usize]), 0.74));
         }
     }
 }
@@ -233,7 +275,7 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
             snow_over(out, snow, shade, noise);
             return;
         }
-        Surface::Natural => {}
+        Surface::Natural | Surface::Road | Surface::Paved => {}
     }
     if g.building[i] != 0 {
         for k in 0..16 {
@@ -262,6 +304,8 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
             let stage = match g.flora[i] {
                 Flora::Grass => g.flora_stage[i].clamp(1, 3) as usize,
                 Flora::Tree | Flora::Sapling | Flora::Bush => 2,
+                // grass grows along the verges
+                _ if g.surface[i].is_road() => 2,
                 _ => 0,
             };
             let mut base = if stage == 0 { hex(SOIL[b]) } else { hex(GRASS[b][stage - 1]) };
@@ -342,6 +386,9 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
         _ => snow,
     };
     snow_over(out, cover, shade, noise);
+    if g.surface[i].is_road() {
+        road_over(g, x, y, snow, shade, noise, out);
+    }
 
     // shadow along drops: cliffs and river banks
     if y + 1 < g.h {

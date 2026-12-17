@@ -69,6 +69,8 @@ pub enum Work {
     Graze,
     Build,
     Extinguish,
+    /// Opening or paving a road.
+    Pave,
 }
 
 impl Work {
@@ -82,6 +84,7 @@ impl Work {
             Work::Graze => 15,
             Work::Build => u16::MAX,
             Work::Extinguish => 12,
+            Work::Pave => 70,
         }
     }
 }
@@ -319,6 +322,7 @@ impl Unit {
                 Work::Graze => "Pastando",
                 Work::Build => "Construyendo",
                 Work::Extinguish => "Apagando un fuego",
+                Work::Pave => "Abriendo un camino",
             },
             Task::Deliver => "Llevando recursos",
             Task::Attack { .. } => "Combatiendo",

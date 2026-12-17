@@ -313,6 +313,7 @@ fn action_by_name(n: &str) -> Option<Action> {
         "savanna" => Power::Biome(Biome::Savanna),
         "blossom" => Power::Biome(Biome::Blossom),
         "radiant" => Power::Biome(Biome::Radiant),
+        "road" => Power::Road,
         "lava" => Power::Lava,
         "forest" => Power::Forest,
         "fertilize" => Power::Fertilize,
@@ -546,6 +547,20 @@ impl Game {
             frames: 0,
             opts,
         };
+        if let Some(slot) = game.opts.load {
+            game.load_slot(Slot::Own(slot));
+        } else if game.opts.resume {
+            game.resume();
+        } else if game.interactive() {
+            game.recall_last_world();
+        }
+        // a loaded world brings its own view, unless told otherwise
+        if let Some((x, y)) = game.opts.at {
+            game.cam.center_on(x, y);
+        }
+        if let Some(z) = game.opts.zoom {
+            game.cam = Camera::new(game.cam.x, game.cam.y, z);
+        }
         if game.opts.select_city {
             if let Some(c) = game.world.living_cities().max_by_key(|c| c.pop) {
                 game.selection = Selection::City(c.id);
@@ -598,13 +613,6 @@ impl Game {
         }
         if let Some(name) = game.opts.tool.clone() {
             game.select_tool_by_name(&name);
-        }
-        if let Some(slot) = game.opts.load {
-            game.load_slot(Slot::Own(slot));
-        } else if game.opts.resume {
-            game.resume();
-        } else if game.interactive() {
-            game.recall_last_world();
         }
         if game.opts.saves_dialog {
             game.open_saves();
@@ -1198,7 +1206,7 @@ impl Game {
                 if brush {
                     // fill the gap between mouse samples so strokes are continuous
                     let steps = (from.0 - tile.0).abs().max((from.1 - tile.1).abs()).max(1);
-                    let stride = (self.brush / 2).max(1);
+                    let stride = (self.reach() / 2).max(1);
                     let mut k = stride.min(steps);
                     while k <= steps {
                         let t = k as f32 / steps as f32;
@@ -1259,9 +1267,14 @@ impl Game {
         self.apply(tile);
     }
 
+    /// Width of the brush with the current tool: roads are drawn thin.
+    fn reach(&self) -> i32 {
+        if self.current_tool().is_some_and(|t| t.action == Action::Power(Power::Road)) { 1 } else { self.brush }
+    }
+
     fn apply(&mut self, (x, y): (i32, i32)) {
         let Some(action) = self.current_tool().map(|t| t.action) else { return };
-        self.run_action(action, x, y, self.brush);
+        self.run_action(action, x, y, self.reach());
     }
 
     fn run_action(&mut self, action: Action, x: i32, y: i32, brush: i32) {
@@ -1418,7 +1431,7 @@ impl Game {
         let (sx, sy) = self.cam.world_to_screen(tx, ty);
         let c = Color::new(1.0, 1.0, 1.0, 0.55);
         if tool.is_brush() {
-            let r = (self.brush as f32 - 0.5).max(0.5) * self.cam.tile_px;
+            let r = (self.reach() as f32 - 0.5).max(0.5) * self.cam.tile_px;
             draw_circle_lines(sx, sy, r, 1.5, c);
         } else {
             let r = match tool.action {

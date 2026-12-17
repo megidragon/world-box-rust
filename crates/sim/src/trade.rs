@@ -14,9 +14,10 @@ use crate::lore::{self, Lore};
 use crate::wonders::{self, Wonder};
 use crate::path::{Medium, PathResult};
 use crate::politics;
+use crate::roads;
 use crate::sea;
 use crate::species::{self, Kind};
-use crate::terrain::Terrain;
+use crate::terrain::{Biome, Terrain};
 use crate::unit::{Job, Resource};
 use crate::world::{DAYS_PER_MONTH, DAYS_PER_YEAR, TICKS_PER_DAY, World};
 
@@ -512,6 +513,10 @@ fn tick_caravan(w: &mut World, c: &mut Caravan) -> bool {
         }
     }
     travel(w, c);
+    if !c.sea {
+        let (x, y) = c.tile();
+        roads::tread(&mut w.grid, x, y);
+    }
     true
 }
 
@@ -530,17 +535,20 @@ fn travel(w: &World, c: &mut Caravan) {
     let (tx, ty) = (nx as f32 + 0.5, ny as f32 + 0.5);
     let (dx, dy) = (tx - c.x, ty - c.y);
     let d = (dx * dx + dy * dy).sqrt();
-    // carts crawl up hills and mountains and bog down in sand
+    // carts crawl up hills and mountains, bog down in sand and mud, and roll
+    // along on a good road
     let ground = if c.sea {
         1.0
     } else {
         let (x, y) = c.tile();
-        match w.grid.in_bounds(x, y).then(|| w.grid.terrain(x, y)) {
-            Some(Terrain::Hills) => 0.6,
-            Some(Terrain::Mountain) => 0.3,
-            Some(Terrain::Sand) => 0.8,
+        let here = w.grid.idx(x.clamp(0, w.grid.w - 1), y.clamp(0, w.grid.h - 1));
+        roads::pace(w.grid.surface[here]).unwrap_or(match w.grid.terrain_i(here) {
+            Terrain::Hills => 0.6,
+            Terrain::Mountain => 0.3,
+            Terrain::Sand => 0.8,
+            Terrain::Land if w.grid.biome[here] == Biome::Marsh => 0.6,
             _ => 1.0,
-        }
+        })
     };
     let speed = c.speed() * ground;
     if d <= speed {

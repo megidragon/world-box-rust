@@ -23,6 +23,7 @@ use crate::path::Pathfinder;
 use crate::politics::Alliance;
 use crate::rng::Rng;
 use crate::religion::{self, Religion};
+use crate::roads;
 use crate::sea::{self, Boat};
 use crate::society::{self, Clan, Culture, NO_CLAN};
 use crate::spatial::SpatialGrid;
@@ -104,6 +105,9 @@ pub struct World {
     pub graves: VecDeque<(i16, i16, u32)>,
     /// The world's great works, one of each.
     pub wonders: Vec<wonders::Site>,
+    /// The road each town is working on, by city id. New fields go last and
+    /// `save::MISSING` fills them in when loading older saves.
+    pub roadworks: Vec<roads::Works>,
 }
 
 impl World {
@@ -152,6 +156,7 @@ impl World {
             caravans: Vec::new(),
             graves: VecDeque::new(),
             wonders: vec![wonders::Site::default(); wonders::COUNT],
+            roadworks: Vec::new(),
         }
     }
 

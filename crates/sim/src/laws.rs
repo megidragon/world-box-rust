@@ -37,9 +37,11 @@ pub enum Law {
     DayNight,
     Trade,
     Knowledge,
+    /// Towns open and pave roads to one another.
+    Roads,
 }
 
-pub const LAW_COUNT: usize = 32;
+pub const LAW_COUNT: usize = 33;
 
 pub struct LawInfo {
     pub law: Law,
@@ -153,6 +155,7 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Los reinos acumulan saber y descubren técnicas que los hacen avanzar de edad.",
         true,
     ),
+    law(Law::Roads, "Civilización", "Caminos", "Las ciudades abren caminos hacia las amigas y, con cantería, los empiedran.", true),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

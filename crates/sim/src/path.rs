@@ -13,18 +13,21 @@ pub enum PathResult {
     Unreachable,
 }
 
-/// What a path may cross: dry land for walkers, open water for boats.
+/// What a path may cross: dry land for walkers, open water for boats. `Road`
+/// is dry land as a road builder sees it: what is already laid is kept to,
+/// and houses and fields are gone round.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Medium {
     Land,
     Water,
+    Road,
 }
 
 impl Medium {
     #[inline]
     fn passable(self, grid: &Grid, i: usize) -> bool {
         match self {
-            Medium::Land => grid.walkable_i(i),
+            Medium::Land | Medium::Road => grid.walkable_i(i),
             Medium::Water => grid.is_water_i(i),
         }
     }
@@ -109,7 +112,7 @@ impl Pathfinder {
         let si = grid.idx(start.0, start.1);
         let gi = grid.idx(goal.0, goal.1);
         let (rs, rg) = match medium {
-            Medium::Land => (grid.region[si], grid.region[gi]),
+            Medium::Land | Medium::Road => (grid.region[si], grid.region[gi]),
             Medium::Water => (grid.sea.get(si).copied().unwrap_or(0), grid.sea.get(gi).copied().unwrap_or(0)),
         };
         if rs != 0 && rs != rg {
@@ -165,7 +168,11 @@ impl Pathfinder {
                 if dx != 0 && dy != 0 && (!medium.passable_xy(grid, x + dx, y) || !medium.passable_xy(grid, x, y + dy)) {
                     continue;
                 }
-                let cost = if medium == Medium::Land { grid.move_cost_i(ni) } else { 10 };
+                let cost = match medium {
+                    Medium::Land => grid.move_cost_i(ni),
+                    Medium::Road => grid.road_cost_i(ni),
+                    Medium::Water => 10,
+                };
                 let ng = self.g[i] + base * cost / 10;
                 if self.open_stamp[ni] != stamp || ng < self.g[ni] {
                     self.g[ni] = ng;

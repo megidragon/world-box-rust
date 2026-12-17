@@ -991,6 +991,10 @@ impl Game {
                 lines.push(Line::Pair("Territorio", format!("{} casillas", c.tiles), col(ui::TEXT)));
                 let fields = if def.orchards { "Huertos" } else { "Cultivos" };
                 lines.push(Line::Pair(fields, c.farms.to_string(), col(ui::TEXT)));
+                if let Some(r) = w.roadworks.get(cid as usize).filter(|r| !r.tiles.is_empty()) {
+                    let to = w.city(r.to).map_or("", |c| c.name.as_str());
+                    lines.push(Line::Pair(if r.paving { "Empiedra" } else { "Abre camino" }, format!("a {to} ({})", r.tiles.len()), col(0xd0a872)));
+                }
                 let towers = c.buildings.iter().filter(|&&b| w.building(b).is_some_and(|b| b.kind == BuildingKind::Tower && b.done())).count();
                 if c.walls > 0 || towers > 0 {
                     let mut d = if c.walls > 0 { WALLS[c.walls.min(2) as usize].0.to_string() } else { String::new() };
@@ -1157,21 +1161,22 @@ impl Game {
         let s = cx.s;
         let art = &self.art;
         let pw = 172.0 * s;
-        let line_h = 10.0 * s;
         let content_w = pw - 12.0 * s;
-        let mut h = 8.0 * s;
-        for l in &lines {
-            h += match l {
+        let height = |line_h: f32, gap: f32| -> f32 {
+            let rows = lines.iter().map(|l| match l {
                 Line::Title(..) => 12.0 * s,
-                Line::Gap => 4.0 * s,
+                Line::Gap => gap,
                 Line::Text(t, _) => text::wrap(art, t, s, content_w).len().max(1) as f32 * line_h,
                 Line::Chips(ts) => chip_layout(art, ts, s, content_w).last().map_or(0, |c| c.2 + 1) as f32 * CHIP_ROW * s,
                 _ => line_h,
-            };
-        }
-        if follow_button {
-            h += 16.0 * s;
-        }
+            });
+            8.0 * s + rows.sum::<f32>() + if follow_button { 16.0 * s } else { 0.0 }
+        };
+        // a great city has a lot to tell: close up the lines to fit the screen
+        let room = screen_height() - 22.0 * s;
+        let spacing = [(10.0 * s, 4.0 * s), (9.0 * s, 3.0 * s), (8.0 * s, 2.0 * s)];
+        let (line_h, gap) = spacing.into_iter().find(|&(l, g)| height(l, g) <= room).unwrap_or(spacing[2]);
+        let h = height(line_h, gap);
         let r = Rect::new(screen_width() - pw - 4.0 * s, 20.0 * s, pw, h);
         cx.claim(r);
         panel(r, s);
@@ -1222,7 +1227,7 @@ impl Game {
                     draw_rectangle(bx, y + s, bw * f.clamp(0.0, 1.0), 5.0 * s, *c);
                     y += line_h;
                 }
-                Line::Gap => y += 4.0 * s,
+                Line::Gap => y += gap,
             }
         }
         if let Some((chip, cr)) = hovered {

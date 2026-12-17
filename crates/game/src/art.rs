@@ -64,6 +64,7 @@ pub struct Icons {
     pub clone: Spr,
     pub hand: Spr,
     pub traits: Spr,
+    pub road: Spr,
 }
 
 /// One season's plants, by biome and age like `Art::trees`.
@@ -742,6 +743,20 @@ const I_HAND: Rows = &[
     "...ccccc....",
     "...CCCCC....",
 ];
+const I_ROAD: Rows = &[
+    "............",
+    "....uu......",
+    "...uhhu.....",
+    "...uhhu.....",
+    "....uhhu....",
+    ".....uhhu...",
+    ".....uhhhu..",
+    "....uhhhu...",
+    "...uhhhhu...",
+    "..uhhhhu....",
+    ".uhhhhhu....",
+    "uhhhhhu.....",
+];
 const I_TRAITS: Rows = &[
     "..v......q..",
     "..vVVVVVVq..",
@@ -1230,6 +1245,7 @@ impl Art {
             clone: b.ascii(I_CLONE, ICON_PAL),
             hand: b.ascii(I_HAND, ICON_PAL),
             traits: b.ascii(I_TRAITS, ICON_PAL),
+            road: b.ascii(I_ROAD, &[('u', 0x7a5a36), ('h', 0xd0a872)]),
         };
 
         let mut glyphs = HashMap::new();

@@ -123,6 +123,12 @@ impl Grid {
     /// Movement cost of entering a tile (10 = open ground).
     #[inline]
     pub fn move_cost_i(&self, i: usize) -> u32 {
+        // cheaper than the straight line reckons, so that roads are followed
+        match self.surface[i] {
+            Surface::Road => return 7,
+            Surface::Paved => return 6,
+            _ => {}
+        }
         let base = match self.terrain_i(i) {
             Terrain::Sand => 11,
             Terrain::Hills => 16,
@@ -133,6 +139,29 @@ impl Grid {
         let veg = if self.flora[i] == Flora::Tree { 3 } else { 0 };
         let bld = if self.building[i] != 0 { 12 } else { 0 };
         base + veg + bld
+    }
+
+    /// Cost of taking a road over a tile, against 7 for one already there.
+    pub fn road_cost_i(&self, i: usize) -> u32 {
+        if self.surface[i].is_road() {
+            return 7;
+        }
+        let ground = match self.terrain_i(i) {
+            Terrain::Hills => 22,
+            Terrain::Mountain => 45,
+            Terrain::Land if self.biome[i] == crate::terrain::Biome::Marsh => 20,
+            _ => 16,
+        };
+        let way = if self.building[i] != 0 {
+            30
+        } else if self.surface[i] == Surface::Farmland {
+            14
+        } else if self.flora[i] == Flora::Tree {
+            2
+        } else {
+            0
+        };
+        ground + way
     }
 
     /// Ground where houses can stand.

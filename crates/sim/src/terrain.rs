@@ -186,6 +186,17 @@ pub enum Surface {
     Farmland,
     Ash,
     Lava,
+    /// A track opened by builders.
+    Road,
+    /// A road paved with stone.
+    Paved,
+}
+
+impl Surface {
+    #[inline]
+    pub fn is_road(self) -> bool {
+        matches!(self, Surface::Road | Surface::Paved)
+    }
 }
 
 /// Vegetation layer. The meaning of `flora_stage` depends on the kind:

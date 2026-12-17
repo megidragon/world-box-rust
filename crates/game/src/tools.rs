@@ -86,6 +86,12 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                 paint(Terrain::Hills, "Colinas", "Tierras altas, ricas en piedra."),
                 paint(Terrain::Mountain, "Montaña", "Roca escarpada, lenta de cruzar."),
                 paint(Terrain::Peak, "Cumbre", "Picos nevados e infranqueables."),
+                tool(
+                    "Camino",
+                    "Dibuja una senda por la que todos andan más deprisa. Si nadie la pisa, la hierba se la come.",
+                    Action::Power(Power::Road),
+                    Icon::Sprite(i.road),
+                ),
                 tool("Lava", "Roca fundida que fluye ladera abajo y lo quema todo.", Action::Power(Power::Lava), Icon::Sprite(i.lava)),
             ],
         },

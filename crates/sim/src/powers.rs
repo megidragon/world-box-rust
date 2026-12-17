@@ -6,6 +6,7 @@ use crate::ecology;
 use crate::events::Event;
 use crate::genetics;
 use crate::health;
+use crate::roads;
 use crate::sea;
 use crate::rng::hash2;
 use crate::species::{self, Kind, SpeciesId};
@@ -20,6 +21,8 @@ pub enum Power {
     Paint(Terrain),
     /// Turns the land into another biome, whatever grows on it included.
     Biome(Biome),
+    /// Draws a track, one tile wide.
+    Road,
     Lava,
     Forest,
     Fertilize,
@@ -61,7 +64,7 @@ impl Power {
     pub fn is_brush(self) -> bool {
         matches!(
             self,
-            Power::Raise | Power::Lower | Power::Paint(_) | Power::Biome(_) | Power::Lava | Power::Forest | Power::Fertilize | Power::Clear | Power::Fire
+            Power::Raise | Power::Lower | Power::Paint(_) | Power::Biome(_) | Power::Road | Power::Lava | Power::Forest | Power::Fertilize | Power::Clear | Power::Fire
         )
     }
 }
@@ -99,6 +102,14 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
                 g.mark_dirty(x, y);
             }
         }),
+        Power::Road => {
+            if w.grid.in_bounds(cx, cy) {
+                let i = w.grid.idx(cx, cy);
+                if roads::fits(&w.grid, i, false) {
+                    roads::pave(&mut w.grid, i, Surface::Road);
+                }
+            }
+        }
         Power::Lava => for_circle(w, cx, cy, radius, |w, x, y, _| {
             let i = w.grid.idx(x, y);
             ecology::set_lava(w, i, 0);

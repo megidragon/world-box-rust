@@ -55,6 +55,18 @@ fn main() {
             if std::env::var("CITIES").is_ok() && year % 10 == 0 {
                 print_cities(&w);
             }
+            if std::env::var("ROADS").is_ok() {
+                use orbis_sim::terrain::Surface;
+                let of = |s: Surface| w.grid.surface.iter().filter(|&&x| x == s).count();
+                let sites: Vec<String> = w
+                    .roadworks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| !r.tiles.is_empty())
+                    .map(|(c, r)| format!("{c}->{}{} ({})", r.to, if r.paving { " paving" } else { "" }, r.tiles.len()))
+                    .collect();
+                println!("roads: year {year}: tracks {} paved {} | works {}", of(Surface::Road), of(Surface::Paved), sites.join(", "));
+            }
             let ports = w.buildings.iter().flatten().filter(|b| b.kind == BuildingKind::Port && b.done()).count();
             let boats = w.boats.iter().flatten().filter(|b| b.kind == BoatKind::Fishing).count();
             let ships = w.boats.iter().flatten().filter(|b| b.kind == BoatKind::Transport).count();

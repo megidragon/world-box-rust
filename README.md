@@ -230,6 +230,16 @@ fuente e interfaz son propios.
     hay espadas de hierro ni cotas de malla, por mucho mineral que haya.
     Cada arma forjada suena a yunque y suelta chispas, y de noche la fragua
     brilla.
+- **Caminos**: las ciudades abren caminos hacia las de su reino, sus aliadas y
+  las que comercian con ellas por tierra.
+  - *Obras*: los constructores los abren casilla a casilla, y a menudo los de
+    las dos ciudades se encuentran a mitad de camino. Cuestan madera.
+  - *Calzadas*: cuando el reino domina la cantería, los empiedran.
+  - *Ritmo*: por una senda se anda un 35 % más deprisa, y por una calzada, un
+    60 %. Anulan el freno de pantanos, colinas y montañas. Sirven a todos: a
+    las caravanas y también a los ejércitos enemigos.
+  - *Cortafuegos*: el fuego no prende en ellos.
+  - *Olvido*: los que nadie pisa durante años se los come la hierba.
 - **Comercio y mercados**:
   - *Mercados*: las aldeas que crecen levantan un mercado, cuyo toldo lleva el
     color del reino. Cada mes recauda oro de la gente.
@@ -317,8 +327,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 32 interruptores para permitir o prohibir
-  asentamientos, colonias, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
+- **Leyes del mundo**: 33 interruptores para permitir o prohibir
+  asentamientos, colonias, caminos, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -335,7 +345,7 @@ fuente e interfaz son propios.
   - `--continue` retoma el último mundo al arrancar.
 - **Poderes divinos**:
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
-    montaña o cumbre, y lava.
+    montaña o cumbre, dibujar caminos y verter lava.
   - *Biomas*: un pincel para cada uno de los ocho. Lo que crece en la tierra
     cambia con ella.
   - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
@@ -370,7 +380,7 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 40 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 41 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
@@ -519,6 +529,8 @@ crates/
   forja).
 - `trade`: mercados, oro, rutas comerciales, caravanas y barcos mercantes
   (con su propio A* por tierra o por mar) y saqueos.
+- `roads`: trazado, obras y desgaste de los caminos. Se planean con costes
+  propios, que siguen lo ya abierto y rodean casas y campos.
 - `history`: el anuario del mundo, una instantánea por año para las gráficas.
 - `health`: enfermedades, contagio, letalidad e inmunidad.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
@@ -533,8 +545,9 @@ el calendario (ciudades, reinos, guerras, plantas, fe, salud, eras e historia)
 avanza en el primer paso de cada día y cuenta las fechas en días.
 
 Las partidas se guardan en `~/.local/share/orbis/saves/` (o `$XDG_DATA_HOME`,
-y su equivalente en macOS y Windows). El formato lleva versión, y las partidas
-guardadas con un formato anterior no se pueden cargar.
+y su equivalente en macOS y Windows). El formato lleva versión. Los campos
+nuevos van al final de `World`, y `save::MISSING` los rellena al leer partidas
+del formato 17 en adelante; las anteriores no se pueden cargar.
 
 **`orbis`** genera todo su arte al arrancar a partir de sprites definidos como
 texto, empaquetados en un único atlas:
@@ -572,6 +585,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
+# ROADS=1 cuenta cada 5 años las casillas de senda y calzada y las obras en curso
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 # LORE=1 muestra la edad y los saberes de cada reino
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras

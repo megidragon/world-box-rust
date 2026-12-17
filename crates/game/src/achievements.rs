@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 40] = [
+pub const ALL: [Achievement; 41] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -61,6 +61,7 @@ pub const ALL: [Achievement; 40] = [
     a("maravillas", "Las seis maravillas", "Que estén en pie a la vez las seis maravillas."),
     a("bosque", "El bosque despierta", "Que una tala excesiva despierte a un guardián del bosque."),
     a("ogro", "Matagigantes", "Que alguien abata a un ogro."),
+    a("caminos", "Red de caminos", "Que haya 200 casillas de camino en el mundo."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
@@ -186,6 +187,9 @@ impl Achievements {
         }
         if w.living_kingdoms().any(|k| k.cities >= 8) {
             self.unlock("imperio");
+        }
+        if w.grid.surface.iter().filter(|s| s.is_road()).count() >= 200 {
+            self.unlock("caminos");
         }
         if w.year() >= 100 {
             self.unlock("siglo");

@@ -11,6 +11,7 @@ use crate::names;
 use crate::rng::hash2;
 use crate::politics;
 use crate::religion::{self, Tenet};
+use crate::roads;
 use crate::sea;
 use crate::trade;
 use crate::crafts;
@@ -313,6 +314,7 @@ fn city_think(w: &mut World, cid: u32) {
     defense::city_think(w, cid);
     religion::city_think(w, cid);
     trade::city_think(w, cid);
+    roads::city_think(w, cid);
     crafts::city_think(w, cid);
     wonders::city_think(w, cid);
     plan_farms(w, cid);
@@ -463,7 +465,8 @@ fn assign_jobs(w: &mut World, cid: u32) {
     let mining = society::city_has(w, cid, Custom::Mining);
     let martial = if warlike { 0.05 } else { 0.0 };
     want[Job::Warrior as usize] = if c.adults >= 4 { share(if at_war { 0.35 } else { 0.12 } + martial).max(1) } else { 0 };
-    want[Job::Builder as usize] = (c.sites * 2).min(3).min(c.adults / 3 + 1);
+    let roadmen = if roads::busy(w, cid) { if c.adults >= 14 { 2 } else { 1 } } else { 0 };
+    want[Job::Builder as usize] = (c.sites * 2).min(3).min(c.adults / 3 + 1).max(roadmen);
     if def.farms {
         want[Job::Farmer as usize] = share(0.28 * pressure).max(1);
         want[Job::Gatherer as usize] = share(0.08 * pressure);
