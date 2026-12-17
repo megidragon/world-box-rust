@@ -10,6 +10,7 @@ use crate::geology;
 use crate::grid::{Grid, ring_point};
 use crate::heart;
 use crate::laws::Law;
+use crate::magic;
 use crate::names;
 use crate::rng::hash2;
 use crate::politics;
@@ -59,6 +60,8 @@ pub enum BuildingKind {
     Wonder,
     /// Shelves for the town's books and scholars to copy them.
     Library,
+    /// Where the gifted learn their arts.
+    School,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -331,6 +334,7 @@ fn city_think(w: &mut World, cid: u32) {
     roads::city_think(w, cid);
     crafts::city_think(w, cid);
     books::city_think(w, cid);
+    magic::city_think(w, cid);
     wonders::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
@@ -360,7 +364,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
             housing += match b.kind {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
                 BuildingKind::House => if roomy { 5 } else { 4 },
-                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market | BuildingKind::Wonder | BuildingKind::Library => 0,
+                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market | BuildingKind::Wonder | BuildingKind::Library | BuildingKind::School => 0,
                 BuildingKind::Granary => {
                     granaries += 1;
                     0
@@ -753,7 +757,7 @@ pub(crate) fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32
         BuildingKind::Market | BuildingKind::Granary => 100,
         BuildingKind::Workshop => 130,
         BuildingKind::Wonder => 600,
-        BuildingKind::Library => 150,
+        BuildingKind::Library | BuildingKind::School => 150,
     };
     w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
     if let Some(c) = w.city_mut(cid) {
@@ -1457,8 +1461,9 @@ fn crown(w: &mut World, kid: u32) {
 
 /// "el Belicoso", "el Gigante"...: the most telling trait of a ruler.
 pub fn epithet(traits: u64) -> Option<&'static str> {
-    const ORDER: [Trait; 17] = [
+    const ORDER: [Trait; 18] = [
         Trait::Prophet,
+        Trait::Mage,
         Trait::Blessed,
         Trait::Cursed,
         Trait::Warlike,

@@ -19,6 +19,7 @@ pub mod heart;
 pub mod history;
 pub mod laws;
 pub mod lore;
+pub mod magic;
 pub mod names;
 pub mod noise;
 pub mod path;

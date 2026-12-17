@@ -75,6 +75,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --languages           abre el árbol de las lenguas
   --traits              abre el editor de rasgos de la criatura seleccionada
   --select-ruler        selecciona al soberano del reino más poblado
+  --select-mage         selecciona a quien más sabe de magia
   --select-boat         selecciona un barco (una nave, si hay alguna)
   --select-caravan      selecciona una caravana o un barco mercante
   --select-wonder       selecciona la ciudad de una maravilla

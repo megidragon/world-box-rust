@@ -20,6 +20,7 @@ use crate::heart;
 use crate::history::{self, YearStats};
 use crate::laws::Laws;
 use crate::lore;
+use crate::magic;
 use crate::wonders;
 use crate::names;
 use crate::path::Pathfinder;
@@ -121,6 +122,8 @@ pub struct World {
     pub books: books::Books,
     /// Lodes, and what the sea has taken.
     pub earth: geology::Earth,
+    /// Those with the gift of magic, and what the realms make of them.
+    pub magic: magic::Arcana,
 }
 
 impl World {
@@ -174,6 +177,7 @@ impl World {
             tongues: Default::default(),
             books: Default::default(),
             earth: Default::default(),
+            magic: Default::default(),
         }
     }
 
@@ -223,6 +227,7 @@ impl World {
         sea::update(self);
         trade::update(self);
         defense::update(self);
+        magic::update(self);
         ecology::update(self);
         disasters::update(self);
         if self.new_day() {
@@ -239,6 +244,7 @@ impl World {
             religion::update(self);
             health::update(self);
             heart::update(self);
+            magic::update_day(self);
             era::update(self);
             disasters::update_day(self);
         }
@@ -281,6 +287,7 @@ impl World {
             }
             if species::is_sapient(u.species) {
                 heart::mourn(self, &u);
+                magic::lost(self, &u);
             }
             if u.is_king() {
                 if let Some(k) = u.kingdom.and_then(|k| self.kingdom(k)) {

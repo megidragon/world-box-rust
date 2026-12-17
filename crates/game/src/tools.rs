@@ -215,6 +215,18 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Icon::Sprite(i.muse),
                 ),
                 tool(
+                    "Don de la magia",
+                    "Da el don de la magia a la persona más cercana, o cambia de arte a quien ya lo tiene. Hay seis artes, cada una con sus hechizos.",
+                    Action::Power(Power::Gift),
+                    Icon::Sprite(i.gift),
+                ),
+                tool(
+                    "Apagar la magia",
+                    "Quita el don de la magia a toda la gente tocada.",
+                    Action::Power(Power::Silence),
+                    Icon::Sprite(i.silence),
+                ),
+                tool(
                     "Mano",
                     "Mantén pulsado para levantar a las criaturas bajo el pincel y suéltalas donde quieras. Ojo con el mar.",
                     Action::Hand,

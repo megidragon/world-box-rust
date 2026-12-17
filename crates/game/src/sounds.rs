@@ -44,6 +44,8 @@ pub enum Sfx {
     Anvil,
     /// A whale's long call from the deep.
     WhaleSong,
+    /// A spell: a quick shimmer that climbs.
+    Spell,
     // the chronicle
     Founding,
     WarHorn,
@@ -58,7 +60,7 @@ pub enum Sfx {
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 39] = [
+    pub const ALL: [Sfx; 40] = [
         Sfx::Click,
         Sfx::Chime,
         Sfx::Fanfare,
@@ -88,6 +90,7 @@ impl Sfx {
         Sfx::Coins,
         Sfx::Anvil,
         Sfx::WhaleSong,
+        Sfx::Spell,
         Sfx::Founding,
         Sfx::WarHorn,
         Sfx::Drums,
@@ -120,7 +123,7 @@ impl Sfx {
             Sfx::Death | Sfx::Birth => 0.18,
             Sfx::Build => 0.3,
             Sfx::Collapse | Sfx::Thunder => 0.25,
-            Sfx::Bless | Sfx::Curse | Sfx::Mutate | Sfx::Heal | Sfx::Ignite => 0.2,
+            Sfx::Bless | Sfx::Curse | Sfx::Mutate | Sfx::Heal | Sfx::Ignite | Sfx::Spell => 0.2,
             Sfx::Boom | Sfx::Quake | Sfx::Eruption | Sfx::Shower => 0.3,
             // one howl runs into the next
             Sfx::Whirl => 1.1,
@@ -324,6 +327,16 @@ fn sfx(s: Sfx, v: u8, seed: u32) -> Buf {
             b.hiss(0.0, 0.9, 6000.0, 9000.0, 4.0, 0.25, 0.2, seed);
             b.reverb(0.4, 1.0);
             b.normalize(0.4);
+            b
+        }
+        Sfx::Spell => {
+            let mut b = Buf::new(0.6);
+            for (k, n) in [81u8, 84, 88, 91].into_iter().enumerate() {
+                b.bell(k as f32 * 0.045, 0.3, midi_hz(n) * (1.0 + 0.06 * vf), 0.3);
+            }
+            b.tone(0.0, 0.35, Wave::Sine, 520.0, 1560.0 * (1.0 + 0.08 * vf), 0.25, 0.02);
+            b.hiss(0.0, 0.45, 3000.0, 8000.0, 3.0, 0.2, 0.08, seed);
+            b.normalize(0.32);
             b
         }
         Sfx::Curse => {
@@ -904,6 +917,6 @@ mod tests {
         let secs: f32 = catalogue().into_iter().map(|id| render(id).len() as f32 / RATE).sum();
         let notes: f32 = instrument_notes().into_iter().map(|id| render(id).len() as f32 / RATE).sum();
         let mb = (secs * 8.0 + notes * 4.0) * RATE / 1e6;
-        assert!(mb < 50.0, "{secs:.0} s of effects, {notes:.0} s of notes: {mb:.0} MB");
+        assert!(mb < 52.0, "{secs:.0} s of effects, {notes:.0} s of notes: {mb:.0} MB");
     }
 }

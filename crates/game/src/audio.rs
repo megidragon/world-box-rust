@@ -418,6 +418,7 @@ impl Audio {
             Event::Whirl { x, y } => (Sfx::Whirl, x, y, true, 0.9),
             Event::Trade { x, y } => (Sfx::Coins, x, y, false, 0.8),
             Event::Forge { x, y } => (Sfx::Anvil, x, y, false, 0.8),
+            Event::Spell { x0, y0, .. } => (Sfx::Spell, x0, y0, false, 0.7),
             Event::Spout { x, y } => (Sfx::WhaleSong, x, y, false, 0.7),
             Event::Rain { x, y, .. } => {
                 if Self::spatial(cam, x, y, true).is_some() {
@@ -455,8 +456,8 @@ impl Audio {
             Power::Lava => Sfx::Sizzle,
             Power::Spawn(_) => Sfx::Pop,
             Power::Fire => Sfx::Ignite,
-            Power::Bless | Power::Joy | Power::Muse => Sfx::Bless,
-            Power::Curse | Power::Spite | Power::Babel => Sfx::Curse,
+            Power::Bless | Power::Joy | Power::Muse | Power::Gift => Sfx::Bless,
+            Power::Curse | Power::Spite | Power::Babel | Power::Silence => Sfx::Curse,
             Power::Mutate => Sfx::Mutate,
             Power::Plague => Sfx::Plague,
             Power::Heal | Power::Love => Sfx::Heal,
@@ -501,6 +502,9 @@ impl Audio {
                 LogKind::Letters if text.contains("obra maestra") || text.contains("descifran") => Sfx::Choir,
                 LogKind::Letters if text.contains("ha nacido") || text.contains("el primer libro") => Sfx::Chime,
                 LogKind::Letters if text.starts_with("Muere una lengua") || text.starts_with("Se pierde") => Sfx::Toll,
+                LogKind::Arcane if text.contains("descubre que tiene") || text.contains("la cima de la magia") => Sfx::Chime,
+                LogKind::Arcane if text.contains("se le va de las manos") || text.contains("empieza a perseguirla") => Sfx::Omen,
+                LogKind::Arcane if text.contains("abre sus puertas") => Sfx::Choir,
                 LogKind::Life if text.contains("surge") => Sfx::Lineage,
                 LogKind::Life if text.ends_with("se han extinguido") => Sfx::Toll,
                 _ => return,

@@ -16,6 +16,7 @@ use crate::geology;
 use crate::grid::{Grid, nearest_walkable, nearest_water, search_ring};
 use crate::heart::{self, Cause};
 use crate::laws::Law;
+use crate::magic;
 use crate::path::{Medium, PathResult, line_path_in};
 use crate::religion::{self, Tenet};
 use crate::roads;
@@ -339,7 +340,7 @@ fn attack(u: &mut Unit, target: UnitId) {
     u.path.clear();
 }
 
-fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64) {
+pub(crate) fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64) {
     let (dx, dy) = (u.x - ox, u.y - oy);
     let len = (dx * dx + dy * dy).sqrt().max(0.01);
     let tx = ((u.x + dx / len * 7.0) as i32).clamp(0, w.grid.w - 1);
@@ -946,7 +947,7 @@ fn city_to_join(w: &World, u: &Unit) -> Option<(u32, i32, i32)> {
             continue;
         }
         let same_realm = u.kingdom == Some(c.kingdom);
-        if loyal && !same_realm {
+        if loyal && !same_realm || magic::barred(w, u, c.kingdom) {
             continue;
         }
         let d = u.dist2(c.cx as f32 + 0.5, c.cy as f32 + 0.5);
@@ -1175,7 +1176,7 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
 
 /// How many of a species the world has room for: for beasts it goes by dry
 /// land, so islands do not teem with them; for the sea's creatures, by water.
-fn animal_cap(w: &World, def: &SpeciesDef, sp: SpeciesId) -> u32 {
+pub(crate) fn animal_cap(w: &World, def: &SpeciesDef, sp: SpeciesId) -> u32 {
     let land = if w.grid.land > 0 { w.grid.land as f32 } else { w.grid.len() as f32 * 0.4 };
     let room = if species::swims(sp) { w.grid.len() as f32 - land } else { land };
     ((def.base_cap as f32 * room / 20_000.0) as u32).max(4)
@@ -2051,6 +2052,12 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
     if !u.is_adult() {
         dmg /= 2;
     }
+    wound(w, u, def, target, dmg);
+}
+
+/// `u` (out of its slot) deals a blow, by hand or by magic, with all that
+/// may follow from it: friends who rush in, scores settled, meat and fame.
+pub(crate) fn wound(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId, dmg: i32) {
     let Some(dmg) = w.units.get(target).map(|t| defense::mitigate(w, t, dmg.max(1))) else { return };
     let now = w.tick;
     let Some(t) = w.units.get_mut(target) else { return };

@@ -10,6 +10,7 @@ use orbis_sim::civ::BuildingKind;
 use orbis_sim::sea::BoatKind;
 use orbis_sim::religion;
 use orbis_sim::laws::Law;
+use orbis_sim::magic;
 use orbis_sim::society;
 use orbis_sim::terrain::Terrain;
 use orbis_sim::{DAYS_PER_YEAR, GenParams, MapShape, TICKS_PER_YEAR, World};
@@ -39,6 +40,9 @@ fn main() {
     }
     if std::env::var("NOFEEL").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Feelings, false);
+    }
+    if std::env::var("NOMAGIC").is_ok() {
+        w.laws.set(Law::Magic, false);
     }
     if std::env::var("NOEROSION").is_ok() {
         w.laws.set(Law::Erosion, false);
@@ -226,6 +230,9 @@ fn main() {
     }
     if std::env::var("LETTERS").is_ok() {
         letters(&w);
+    }
+    if std::env::var("MAGIC").is_ok() {
+        arcane(&w);
     }
     if std::env::var("CRAFTS").is_ok() {
         let cities: Vec<_> = w.living_cities().collect();
@@ -483,5 +490,29 @@ fn peoples(w: &World) {
             towns.iter().map(|c| c.farms).sum::<u32>(),
             houses.len(),
         );
+    }
+}
+
+/// Who has the gift of magic, and what each realm makes of it.
+fn arcane(w: &World) {
+    let m = &w.magic;
+    let schools = w.buildings.iter().flatten().filter(|b| b.kind == BuildingKind::School && b.done()).count();
+    println!(
+        "magia: {} con el don de {} ({} en total), {} hechizos, {} desbordes, {} huidas, {} refugios, {schools} escuelas",
+        m.mages.len(),
+        w.sapient_population(),
+        m.gifted,
+        m.cast,
+        m.slips,
+        m.banished,
+        m.sheltered
+    );
+    for k in w.living_kingdoms() {
+        let s = m.standing(k.id);
+        println!("  {}: {} ({:+.2}, hechos {:+.2}), {} con el don", k.name, s.stance.name(), magic::esteem(w, k.id), s.deeds, magic::of_kingdom(w, k.id).count());
+    }
+    for g in &m.mages {
+        let Some(u) = w.units.get(g.who) else { continue };
+        println!("  {} · {} · {} · {} años · fuerza {} · {} hechizos · {} desbordes", u.name, g.art.info().name, g.rank_name(), u.age_years(), g.power, g.casts, g.slips);
     }
 }

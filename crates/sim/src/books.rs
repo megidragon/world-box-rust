@@ -445,7 +445,7 @@ pub fn city_think(w: &mut World, cid: u32) {
 // ---------------------------------------------------------------- writing
 
 /// "de" and "a" before something with its article.
-fn of(the: &str) -> String {
+pub(crate) fn of(the: &str) -> String {
     the.strip_prefix("el ").map_or(format!("de {the}"), |s| format!("del {s}"))
 }
 
@@ -454,18 +454,18 @@ fn to(the: &str) -> String {
 }
 
 /// "el Reino de Valdor", "la Horda de Xotl".
-fn the_realm(name: &str) -> String {
+pub(crate) fn the_realm(name: &str) -> String {
     const SHE: [&str; 11] =
         ["Marca", "Concordia", "Arboleda", "Fortaleza", "Hermandad", "Cantera", "Horda", "Estirpe", "Corona", "Marea", "Liga"];
     let first = name.split(' ').next().unwrap_or("");
     format!("{} {name}", if SHE.contains(&first) { "la" } else { "el" })
 }
 
-fn of_realm(name: &str) -> String {
+pub(crate) fn of_realm(name: &str) -> String {
     of(&the_realm(name))
 }
 
-fn capitalise(s: &str) -> String {
+pub(crate) fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }

@@ -51,9 +51,11 @@ pub enum Trait {
     Gloomy,
     Vengeful,
     Forgiving,
+    // acquired too: the gift of magic (see `magic`)
+    Mage,
 }
 
-pub const TRAIT_COUNT: usize = 33;
+pub const TRAIT_COUNT: usize = 34;
 /// Traits `0..GENETIC` are carried by genes.
 pub const GENETIC: usize = 16;
 /// Bit mask of every hereditary trait.
@@ -306,6 +308,7 @@ pub const TRAITS: [TraitInfo; TRAIT_COUNT] = [
     trait_(Gloomy, Group::Character, "Melancólico", "Lo ve todo negro: vive con el ánimo bajo.", Bad, 0.05, Some(Cheerful), NONE),
     trait_(Vengeful, Group::Character, "Vengativo", "No olvida una ofensa: si matan a alguien de los suyos, irá a por quien lo hizo.", Mixed, 0.05, Some(Forgiving), NONE),
     trait_(Forgiving, Group::Character, "Indulgente", "Se lleva bien con casi todos y nunca jura venganza.", Good, 0.05, Some(Vengeful), NONE),
+    trait_(Mage, Group::Acquired, "Mago", "Tiene el don de la magia: conoce un arte y lo usa según lo que pase a su alrededor.", Good, 0.0, None, NONE),
 ];
 
 impl Trait {

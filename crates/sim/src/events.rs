@@ -20,6 +20,8 @@ pub enum LogKind {
     Faith,
     /// Books written and lost, languages born and forgotten.
     Letters,
+    /// Magic found, feared, sheltered and out of hand.
+    Arcane,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -59,6 +61,8 @@ pub enum Event {
     Emote { x: f32, y: f32, kind: Emote },
     /// A workshop's forge hammered out iron arms at (x, y).
     Forge { x: f32, y: f32 },
+    /// Someone at (x0, y0) casts a spell on (x1, y1), in the colour of its art.
+    Spell { x0: f32, y0: f32, x1: f32, y1: f32, color: u32 },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 49] = [
+pub const ALL: [Achievement; 53] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -70,10 +70,17 @@ pub const ALL: [Achievement; 49] = [
     a("descifrar", "Letra muerta", "Que unos sabios descifren una lengua que ya nadie habla."),
     a("filon", "Fiebre del oro", "Que los mineros de un mundo saquen 400 cargas de oro de las vetas."),
     a("mareas", "Obra de las mareas", "Que el mar se lleve 500 casillas de costa."),
+    a("don", "El don", "Que alguien descubra que tiene el don de la magia."),
+    a("cima", "La cima del arte", "Que alguien llegue a lo más alto de su magia."),
+    a("refugio", "Tierra de refugio", "Que una ciudad acoja a alguien perseguido por su magia."),
+    a("arcana", "Corona y magia", "Que un reino tenga un soberano con magia."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
-const PHRASES: [(&str, &str); 19] = [
+const PHRASES: [(&str, &str); 22] = [
+    ("descubre que tiene el don", "don"),
+    ("la cima de la magia", "cima"),
+    ("halla refugio en", "refugio"),
     ("Despierta un guardián del bosque", "bosque"),
     ("abate a un ogro", "ogro"),
     ("maravilla de", "maravilla"),
@@ -192,6 +199,9 @@ impl Achievements {
     pub fn on_world(&mut self, w: &World) {
         if w.living_cities().next().is_some() {
             self.unlock("ciudad");
+        }
+        if w.living_kingdoms().any(|k| k.king.is_some_and(|id| w.magic.mage(id).is_some())) {
+            self.unlock("arcana");
         }
         if w.living_kingdoms().any(|k| k.pop >= 100) {
             self.unlock("cien");

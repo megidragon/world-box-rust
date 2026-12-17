@@ -218,6 +218,26 @@ fuente e interfaz son propios.
     amistades, sus rencores y lo que más le pesa; la de la ciudad, el ánimo de
     sus vecinos. Al acercar la vista, corazones, notas, lágrimas y chispas
     flotan sobre quien siente algo fuerte.
+- **Magia**: unas pocas personas descubren de jóvenes que tienen el don. Se
+  da más en unos pueblos que en otros, y en algunas casas corre por la sangre.
+  - *Seis artes*, cada una con un hechizo para los días tranquilos y otro para
+    el peligro:
+    - *Savia*: madura los campos; ata con raíces a quien ataca.
+    - *Lluvia*: riega en verano y apaga incendios; descarga centellas.
+    - *Brasa*: da calor en invierno y aviva la fragua; lanza lenguas de fuego.
+    - *Bálsamo*: cura a enfermos y alivia penas; cierra heridas en combate.
+    - *Roca*: adelanta las obras y saca piedra; empuja a quien se acerca.
+    - *Voz*: hace crecer los rebaños; ahuyenta a fieras y enemigos.
+  - *Fuerza y práctica*: cada hechizo gasta fuerza, que vuelve con los días.
+    Con la práctica se pasa de aprendiz a hábil y a eminente.
+  - *Desbordes*: a veces un hechizo se va de las manos, sobre todo a quien
+    aprende: incendios, rayos, temblores, maleza en los campos o lobos.
+  - *Lo que piensa cada reino*: depende de sus costumbres, su fe, su soberano y
+    lo que la magia ha hecho por él. Unos buscan a quien tiene el don, le dan
+    un sitio en la corte y abren una escuela. Otros lo persiguen: hay quien lo
+    esconde, quien huye a un reino que lo acoja y quien acaba en el destierro.
+  - *Entre reinos*: dos que la aprecian se llevan mejor; uno que la busca y
+    otro que la teme, peor.
 - **Saberes y edades**:
   - *Saber*: cada reino acumula saber año tras año: más cuanto más grandes
     sus ciudades, con templos, mercados y talleres, y con socios comerciales,
@@ -461,8 +481,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 40 interruptores para permitir o prohibir
-  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
+- **Leyes del mundo**: 41 interruptores para permitir o prohibir
+  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, magia, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, la erosión, las vetas nuevas, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -495,6 +515,9 @@ fuente e interfaz son propios.
       amistad.
     - *Rencor*: enemista a la gente tocada.
     - *Musa*: la persona más cercana de una ciudad escribe una obra maestra.
+    - *Don de la magia*: se lo da a la persona más cercana; si ya lo tiene,
+      cambia de arte.
+    - *Apagar la magia*: quita el don a toda la gente tocada.
     - *Clonar*: un doble de cada criatura tocada, con sus genes, rasgos, edad
       y hogar.
     - *Mano*: levanta criaturas y las suelta donde quieras.
@@ -522,7 +545,7 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 49 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 53 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
@@ -606,6 +629,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--paused` | Empieza en pausa |
 | `--routes` | Muestra las rutas comerciales |
 | `--select-caravan` | Selecciona una caravana o un barco mercante |
+| `--select-mage` | Selecciona a quien más sabe de magia |
 | `--select-wonder` | Selecciona la ciudad de una maravilla |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`, `embers`, `ogre`, `tornado`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
@@ -681,6 +705,8 @@ crates/
   que dan.
 - `books`: libros, copias, bibliotecas, traducciones y pérdidas.
 - `heart`: ánimo, recuerdos, parejas, amistades, rencores, venganzas y fiestas.
+- `magic`: el don, las seis artes y sus hechizos, los desbordes, y lo que cada
+  reino hace con quien los lanza.
 - `wonders`: las seis maravillas, sus obras y sus efectos.
 - `crafts`: graneros (capacidad de la despensa) y talleres (herramientas y
   forja).
@@ -740,7 +766,7 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # EARTH=1 cuenta cada 5 años las vetas, lo que se ha sacado de ellas y lo que el mar se lleva y devuelve
@@ -750,6 +776,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # FEEL=1 resume ánimo, parejas, amistades, rencores y venganzas
 # PEOPLES=1 cuenta cada 5 años las ciudades, rebaños, campos, algas y casas sobre pilotes de cada pueblo
 # LETTERS=1 muestra las lenguas, lo que habla y lee cada ciudad y todos los libros
+# MAGIC=1 muestra lo que piensa de la magia cada reino y quién tiene el don
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras
 # GREP='ogro|guardián' imprime las líneas de la crónica que contienen esas palabras
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7

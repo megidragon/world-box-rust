@@ -58,6 +58,11 @@ pub enum Cause {
     Wrote,
     Read,
     Jewel,
+    Mended,
+    Consoled,
+    Marvel,
+    Dread,
+    Banished,
 }
 
 pub struct CauseInfo {
@@ -90,6 +95,11 @@ impl Cause {
             Cause::Wrote => ("Escribió un libro", 22, 3.0),
             Cause::Read => ("Leyó un libro que le llegó hondo", 8, 0.6),
             Cause::Jewel => ("Le regalaron una joya", 15, 2.0),
+            Cause::Mended => ("La magia le devolvió la salud", 18, 1.5),
+            Cause::Consoled => ("La magia le alivió las penas", 20, 1.5),
+            Cause::Marvel => ("Vio un hechizo que ayudó a los suyos", 7, 0.6),
+            Cause::Dread => ("Vio desbocarse un hechizo", -14, 0.8),
+            Cause::Banished => ("Tuvo que huir por su magia", -30, 3.0),
         };
         CauseInfo { text, weight, years }
     }
@@ -409,6 +419,7 @@ pub fn outlook(w: &World, u: &Unit) -> f32 {
         }
         None => v -= 12.0,
     }
+    v += crate::magic::welcome(w, u);
     v.clamp(-100.0, 100.0)
 }
 
@@ -725,8 +736,16 @@ fn leave(w: &mut World, id: UnitId) -> bool {
         .map(|c| (city_mood(w, c.id) as i32, c.id, c.kingdom))
         .max()
         .filter(|c| c.0 >= here + 12);
-    let Some((_, city, kingdom)) = best else { return false };
-    let old = home.id;
+    let Some((_, city, _)) = best else { return false };
+    relocate(w, id, city);
+    true
+}
+
+/// Moves someone to another town with their partner and young children.
+/// Nothing happens to those who live there already.
+pub fn relocate(w: &mut World, id: UnitId, city: u32) {
+    let Some(old) = w.units.get(id).and_then(|u| u.city).filter(|&old| old != city) else { return };
+    let Some(kingdom) = w.city(city).map(|c| c.kingdom) else { return };
     let mate = w.hearts.mate(id);
     let family: Vec<UnitId> = w
         .units
@@ -742,7 +761,6 @@ fn leave(w: &mut World, id: UnitId) -> bool {
         }
         remember(w, p, Cause::Moved);
     }
-    true
 }
 
 pub fn feasting(w: &World, cid: u32) -> bool {
@@ -852,7 +870,7 @@ pub fn court(w: &mut World, kid: u32) {
 // ---------------------------------------------------------------- gods
 
 /// People within `r` tiles of a point.
-fn people(w: &World, cx: i32, cy: i32, r: i32) -> Vec<UnitId> {
+pub(crate) fn people(w: &World, cx: i32, cy: i32, r: i32) -> Vec<UnitId> {
     let (x, y, reach) = (cx as f32 + 0.5, cy as f32 + 0.5, r as f32 + 0.5);
     w.units.iter().filter(|u| species::is_sapient(u.species) && !u.aboard() && u.dist2(x, y) <= reach * reach).map(|u| u.id).collect()
 }

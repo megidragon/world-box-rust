@@ -9,6 +9,7 @@ use crate::genetics;
 use crate::geology::{self, Mineral};
 use crate::health;
 use crate::heart;
+use crate::magic;
 use crate::roads;
 use crate::sea;
 use crate::rng::hash2;
@@ -71,6 +72,10 @@ pub enum Power {
     Weather,
     /// Lays a lode bare.
     Lode(Mineral),
+    /// Gives someone the gift of magic or, to those who have it, another art.
+    Gift,
+    /// Puts out the magic of everyone touched.
+    Silence,
 }
 
 /// Radius of the crater a cataclysm opens.
@@ -207,6 +212,8 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
                 geology::bury(w, i, m);
             }
         }
+        Power::Gift => magic::bestow(w, cx, cy, radius),
+        Power::Silence => magic::silence(w, cx, cy, radius),
         Power::Weather => for_circle(w, cx, cy, radius, |w, x, y, _| {
             let i = w.grid.idx(x, y);
             geology::weather(w, i);
@@ -574,7 +581,7 @@ fn rain(w: &mut World, cx: i32, cy: i32, r: i32) {
     });
 }
 
-fn quake(w: &mut World, cx: i32, cy: i32, r: i32) {
+pub(crate) fn quake(w: &mut World, cx: i32, cy: i32, r: i32) {
     w.push_event(Event::Explosion { x: cx as f32 + 0.5, y: cy as f32 + 0.5, radius: 0.0 });
     for_circle(w, cx, cy, r, |w, x, y, _| {
         let i = w.grid.idx(x, y);

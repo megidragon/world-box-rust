@@ -6,6 +6,8 @@ use orbis_sim::geology::{self, Mineral};
 use orbis_sim::World;
 use orbis_sim::civ::{Building, BuildingKind};
 use orbis_sim::disasters::Disaster;
+use orbis_sim::laws::Law;
+use orbis_sim::magic::ARTS;
 use orbis_sim::rng::hash2;
 use orbis_sim::sea::{Boat, BoatKind};
 use orbis_sim::species::{self, Kind};
@@ -362,6 +364,7 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         BuildingKind::Granary if b.done() => (art.granary, None),
         BuildingKind::Workshop if b.done() => (art.workshop, None),
         BuildingKind::Library if b.done() => (art.shelves, None),
+        BuildingKind::School if b.done() => (art.school, None),
         BuildingKind::House
         | BuildingKind::Port
         | BuildingKind::Tower
@@ -370,6 +373,7 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         | BuildingKind::Granary
         | BuildingKind::Workshop
         | BuildingKind::Library
+        | BuildingKind::School
         | BuildingKind::Wonder => (art.scaffold, None),
     };
     let (sw, sh) = art.size(spr);
@@ -393,6 +397,15 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
             let drift = (t * 3.0 + k as f32).sin() * 1.5 * s;
             let size = (1.0 + t * 2.0).round() * s;
             draw_rectangle(chimney.0 + drift, chimney.1 - t * 9.0 * s - size, size, size, col_a(0xb8b4b0, 0.55 * (1.0 - t)));
+        }
+    }
+    if b.kind == BuildingKind::School && b.done() && !ruined {
+        // motes of every art drift out of the dome
+        for k in 0..4u32 {
+            let t = ((ctx.time * 0.35 + k as f64 / 4.0 + b.id as f64 * 0.17) % 1.0) as f32;
+            let c = ARTS[((ctx.time * 0.35 + k as f64 / 4.0 + b.id as f64 * 0.17) as usize + k as usize) % ARTS.len()].color;
+            let drift = (t * 5.0 + k as f32 * 1.9).sin() * 2.5 * s;
+            draw_rectangle((sx + sw / 2.0 * s + drift).round(), (sy - t * 8.0 * s).round(), s, s, col_a(c, 0.9 * (1.0 - t)));
         }
     }
     if !b.done() {
@@ -578,6 +591,18 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         if phase != 3 {
             let gx = sx + ((w / 2.0).floor() + [-1.0, 0.0, 1.0][phase as usize]) * s;
             draw_rectangle(gx, sy - if u.is_king() { 5.0 } else { 2.0 } * s, s, s, col(c));
+        }
+    }
+    if u.has(Trait::Mage) && ctx.world.laws.get(Law::Magic) {
+        // motes in the colour of their art circle round them: the more they
+        // know, the more of them, and the brighter the stronger they are
+        if let Some(m) = ctx.world.magic.mage(u.id) {
+            let n = m.rank() + 1;
+            for k in 0..n {
+                let a = ctx.time as f32 * 2.4 + u.id.idx as f32 + k as f32 * std::f32::consts::TAU / n as f32;
+                let (mx, my) = (sx + (w / 2.0 + a.cos() * (w / 2.0 + 1.5)) * s, sy + (h * 0.35 + a.sin() * 1.6) * s);
+                draw_rectangle((mx - s / 2.0).round(), my.round(), s, s, col_a(m.art.info().color, 0.45 + 0.55 * m.power as f32 / 100.0));
+            }
         }
     }
     if u.is_king() {

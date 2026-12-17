@@ -61,6 +61,17 @@ struct Arrow {
 
 const ARROW_TIME: f32 = 0.3;
 
+/// A spell on its way: a wavering thread of light from hand to target.
+struct Thread {
+    from: (f32, f32),
+    to: (f32, f32),
+    color: u32,
+    life: f32,
+    twist: f32,
+}
+
+const THREAD_TIME: f32 = 0.7;
+
 struct Shower {
     x: f32,
     y: f32,
@@ -74,6 +85,7 @@ pub struct Fx {
     rings: Vec<Ring>,
     showers: Vec<Shower>,
     arrows: Vec<Arrow>,
+    threads: Vec<Thread>,
     flash: f32,
     shake: f32,
     rng: Rng,
@@ -87,6 +99,7 @@ impl Fx {
             rings: Vec::new(),
             showers: Vec::new(),
             arrows: Vec::new(),
+            threads: Vec::new(),
             flash: 0.0,
             shake: 0.0,
             rng: Rng::new(99),
@@ -289,6 +302,15 @@ impl Fx {
                     self.arrows.push(Arrow { from: (x0, y0), to: (x1, y1), life: ARROW_TIME });
                 }
             }
+            Event::Spell { x0, y0, x1, y1, color } => {
+                if self.threads.len() < 100 {
+                    let twist = self.rng.range_f32(0.0, 6.3);
+                    self.threads.push(Thread { from: (x0, y0 - 0.5), to: (x1, y1 - 0.3), color, life: THREAD_TIME, twist });
+                }
+                for _ in 0..6 {
+                    self.spawn(x1, y1, 0.4, 1.0, 1.6, 0.9, 1.0, color, 0.8);
+                }
+            }
             Event::BuildingLost { x, y } => {
                 for _ in 0..20 {
                     let c = *self.rng.pick(&[0x6a4a2a, 0x9a7a5a, 0x5a5a5a]);
@@ -319,6 +341,8 @@ impl Fx {
         self.rings.retain(|r| r.life > 0.0);
         self.arrows.iter_mut().for_each(|a| a.life -= dt);
         self.arrows.retain(|a| a.life > 0.0);
+        self.threads.iter_mut().for_each(|t| t.life -= dt);
+        self.threads.retain(|t| t.life > 0.0);
 
         // falling rain
         let mut drops = Vec::new();
@@ -418,6 +442,28 @@ impl Fx {
             let (tx, ty) = cam.world_to_screen(at((t - 0.12).max(0.0)).0, at((t - 0.12).max(0.0)).1);
             draw_line(tx, ty, hx, hy, s.max(1.0), col(0x5a3a22));
             draw_rectangle(hx - s / 2.0, hy - s / 2.0, s, s, col(0xe0e0e8));
+        }
+        for h in &self.threads {
+            // it shoots out, then fades from the tail
+            let age = 1.0 - h.life / THREAD_TIME;
+            let (head, tail) = ((age * 3.0).min(1.0), ((age - 0.4) / 0.6).max(0.0));
+            let (dx, dy) = (h.to.0 - h.from.0, h.to.1 - h.from.1);
+            let len = (dx * dx + dy * dy).sqrt().max(0.01);
+            let steps = (len * 4.0).clamp(6.0, 60.0) as i32;
+            for k in 0..=steps {
+                let t = k as f32 / steps as f32;
+                if t > head || t < tail {
+                    continue;
+                }
+                // two strands that wind round each other
+                for side in [-1.0f32, 1.0] {
+                    let sway = (t * len * 2.2 + h.twist + age * 7.0).sin() * 0.28 * side * (t * (1.0 - t) * 4.0).min(1.0);
+                    let (px, py) = cam.world_to_screen(h.from.0 + dx * t - dy / len * sway, h.from.1 + dy * t + dx / len * sway);
+                    let mut c = col(if side > 0.0 { h.color } else { 0xffffff });
+                    c.a = if side > 0.0 { 0.95 } else { 0.55 };
+                    draw_rectangle((px - s / 2.0).round(), (py - s / 2.0).round(), s, s, c);
+                }
+            }
         }
         for b in &self.bolts {
             let a = (b.life / 0.28).clamp(0.0, 1.0);

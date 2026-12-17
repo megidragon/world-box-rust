@@ -53,9 +53,11 @@ pub enum Law {
     Erosion,
     /// New lodes come to light over the years.
     Minerals,
+    /// Some people have a gift for magic, and use it.
+    Magic,
 }
 
-pub const LAW_COUNT: usize = 40;
+pub const LAW_COUNT: usize = 41;
 
 pub struct LawInfo {
     pub law: Law,
@@ -217,6 +219,13 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Naturaleza",
         "Vetas nuevas",
         "Con los años afloran vetas de hierro, oro, sal y gemas. Desactivada, las que se agotan no vuelven.",
+        true,
+    ),
+    law(
+        Law::Magic,
+        "Mundo",
+        "Magia",
+        "Hay quien nace con el don de la magia, y los reinos lo buscan o lo temen. Desactivada, nadie lanza hechizos.",
         true,
     ),
 ];

@@ -18,6 +18,7 @@ use orbis_sim::religion::{self, Tenet};
 use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
 use orbis_sim::heart;
+use orbis_sim::magic::{self, Stance};
 use orbis_sim::books::{self, Book, Genre, Volume};
 use orbis_sim::tongue;
 use orbis_sim::traits::{self, Group, Tone, Trait};
@@ -130,6 +131,7 @@ fn kind_color(k: LogKind) -> u32 {
         LogKind::Life => LIFE,
         LogKind::Faith => FAITH,
         LogKind::Letters => LETTERS,
+        LogKind::Arcane => ARCANE,
     }
 }
 
@@ -139,6 +141,8 @@ const LIFE: u32 = 0x6ad0b0;
 const FAITH: u32 = 0xf0d070;
 /// Languages and books.
 const LETTERS: u32 = 0xe0b48a;
+/// Magic and those who have it.
+const ARCANE: u32 = 0xb0a0ff;
 const GOLD: u32 = 0xf2c84a;
 const LORE_COLOR: u32 = 0x9ad0f0;
 
@@ -967,6 +971,14 @@ impl Game {
                     let mood = w.hearts.mood(u.id);
                     lines.push(Line::Pair("Ánimo", heart::mood_name(mood).to_string(), col(mood_color(mood))));
                 }
+                if let Some(m) = w.magic.mage(u.id).filter(|_| u.has(Trait::Mage)) {
+                    let i = m.art.info();
+                    lines.push(Line::Pair("Magia", format!("{} · {}", i.name, m.rank_name()), col(i.color)));
+                    lines.push(Line::Bar("Fuerza", m.power as f32 / 100.0, col(i.color)));
+                    if u.kingdom.is_some_and(|k| w.magic.standing(k).court == Some(u.id)) {
+                        lines.push(Line::Text("Sirve en la corte con su magia".to_string(), col(ARCANE)));
+                    }
+                }
                 if let Some(d) = (u.illness > 0).then(|| w.diseases.get(u.illness as usize - 1)).flatten() {
                     lines.push(Line::Pair("Enfermo de", d.name.clone(), col(0x9ad060)));
                 }
@@ -1036,7 +1048,12 @@ impl Game {
                 if shown.is_empty() {
                     lines.push(Line::Text("Sin rasgos destacables".to_string(), col(ui::DIM)));
                 } else {
-                    lines.push(Line::Chips(shown.into_iter().map(trait_chip).collect()));
+                    let mut chips: Vec<Chip> = shown.into_iter().filter(|&t| t != Trait::Mage).map(trait_chip).collect();
+                    if let Some(m) = w.magic.mage(u.id).filter(|_| u.has(Trait::Mage)) {
+                        let i = m.art.info();
+                        chips.push(Chip { label: Trait::Mage.info().name, color: i.color, kind: i.name, desc: i.desc });
+                    }
+                    lines.push(Line::Chips(chips));
                 }
                 let hidden: Vec<String> = traits::iter(genetics::carried(u.genes)).map(|t| t.info().name.to_lowercase()).collect();
                 if !hidden.is_empty() {
@@ -1220,6 +1237,17 @@ impl Game {
                             let pct = (k.lore / lore::cost(w, k.id, t) * 100.0).min(99.0) as u32;
                             lines.push(Line::Pair("Estudia", format!("{} ({pct} %)", t.info().name), col(ui::DIM)));
                         }
+                    }
+                    let gifted = magic::of_kingdom(w, k.id).count();
+                    let stance = magic::stance(w, k.id);
+                    if gifted > 0 || stance != Stance::Unmoved {
+                        let how = match stance {
+                            Stance::Unmoved => "tolerada",
+                            Stance::Welcome => "bien vista",
+                            Stance::Fear => "perseguida",
+                        };
+                        let who = if gifted > 0 { format!(" ({gifted})") } else { String::new() };
+                        lines.push(Line::Pair("Magia", format!("{how}{who}"), col(if stance == Stance::Fear { ui::RED } else { ARCANE })));
                     }
                     let treasury: i32 = w.living_cities().filter(|t| t.kingdom == k.id).map(|t| t.gold).sum();
                     if treasury > 0 {
@@ -1834,7 +1862,7 @@ impl Game {
             heads.push((group, y));
             y += 10.0 * s;
             let mut x = 0.0;
-            for t in Trait::ALL.into_iter().filter(|t| t.info().group == group) {
+            for t in Trait::ALL.into_iter().filter(|t| t.info().group == group && (sapient || *t != Trait::Mage)) {
                 let bw = text::width(art, t.info().name, s) + 8.0 * s;
                 if x + bw > room {
                     x = 0.0;
@@ -1845,6 +1873,7 @@ impl Game {
             }
             y += 18.0 * s;
         }
+        y += 4.0 * s;
         let h = y + 38.0 * s;
         let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
         cx.over = true;
@@ -1879,6 +1908,7 @@ impl Game {
             if let Some(u) = self.world.units.get_mut(id) {
                 orbis_sim::powers::give_trait(u, t, on);
             }
+            magic::muster(&mut self.world);
             self.touch_world();
         }
         if close || cx.outside(r) {

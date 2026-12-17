@@ -68,6 +68,8 @@ pub struct Icons {
     pub spite: Spr,
     pub babel: Spr,
     pub muse: Spr,
+    pub gift: Spr,
+    pub silence: Spr,
     pub hand: Spr,
     pub traits: Spr,
     pub road: Spr,
@@ -120,6 +122,7 @@ pub struct Art {
     pub granary: Spr,
     pub workshop: Spr,
     pub shelves: Spr,
+    pub school: Spr,
     /// The great works, in the order of `orbis_sim::wonders::ALL`; the
     /// sanctuary flies its faith's colour.
     pub wonders: [Spr; 6],
@@ -533,6 +536,9 @@ const SHELVES_PAL: Pal = &[
     ('d', 0x4a2e1a),
     ('s', 0x9a948a),
 ];
+/// A round hall of pale stone under a starry dome, open at the top.
+const SCHOOL: Rows = &["...yy...", "..vvvv..", ".vlvvvV.", "vvvlvvVV", "mmmmmmmM", "mcmmmmcM", "mcmddmcM", "mmmddmmM", "MMMMMMMM"];
+const SCHOOL_PAL: Pal = &[('y', 0xffe070), ('v', 0x5560c8), ('V', 0x383f94), ('l', 0xc8d4ff), ('m', 0xe6e0ea), ('M', 0xb0a6bc), ('c', 0x70e0d0), ('d', 0x3a2a50)];
 /// A covered wagon drawn by an ox, flying the realm's pennant.
 const CARAVAN: [Rows; 2] = [
     &["T........", "Twwww....", "wwwwww..h", "ccccccbbh", "cccccbbb.", ".o..o.b.b"],
@@ -1104,6 +1110,36 @@ const I_MUSE: Rows = &[
     "hCCCChCCCCh.",
     ".hhhhhhhhh..",
 ];
+/// A star in the colours of the arts over two cupped hands.
+const I_GIFT: Rows = &[
+    "......e.....",
+    ".o....e....b",
+    ".....eAe....",
+    "....eAlAe...",
+    "..ooAlllAbb.",
+    "....vAlAv...",
+    ".....vAv....",
+    ".p....v....y",
+    "......v.....",
+    ".uu.......uu",
+    "..uuuu.uuuu.",
+    "...hhhhhhh..",
+];
+/// The same star gone grey and struck out.
+const I_SILENCE: Rows = &[
+    "..........rr",
+    "......c..rr.",
+    "......c.rr..",
+    ".....csrr...",
+    "....csrrc...",
+    "..ccsrrskcc.",
+    "....rrskc...",
+    "...rrkkc....",
+    "..rr..c.....",
+    ".rr...c.....",
+    "rr..........",
+    "............",
+];
 /// What people feel, drawn over their heads: love, joy, sorrow and anger.
 const EMOTES: [Rows; 4] = [
     &[".pp.pp.", "pppplpp", "ppppppp", ".ppppp.", "..ppp..", "...p..."],
@@ -1389,6 +1425,7 @@ impl Art {
         let sanctuary_mask = b.mask_ex(SANCTUARY, true);
         let workshop = b.outlined(WORKSHOP, WORKSHOP_PAL);
         let shelves = b.outlined(SHELVES, SHELVES_PAL);
+        let school = b.outlined(SCHOOL, SCHOOL_PAL);
         let caravan = [b.outlined(CARAVAN[0], CARAVAN_PAL), b.outlined(CARAVAN[1], CARAVAN_PAL)];
         let caravan_mask = b.mask_ex(CARAVAN[0], true);
         let merchant = b.outlined(MERCHANT, MERCHANT_PAL);
@@ -1435,6 +1472,8 @@ impl Art {
             spite: b.ascii(I_SPITE, ICON_PAL),
             babel: b.ascii(I_BABEL, ICON_PAL),
             muse: b.ascii(I_MUSE, ICON_PAL),
+            gift: b.ascii(I_GIFT, ICON_PAL),
+            silence: b.ascii(I_SILENCE, ICON_PAL),
             hand: b.ascii(I_HAND, ICON_PAL),
             traits: b.ascii(I_TRAITS, ICON_PAL),
             road: b.ascii(I_ROAD, &[('u', 0x7a5a36), ('h', 0xd0a872)]),
@@ -1489,6 +1528,7 @@ impl Art {
             granary,
             workshop,
             shelves,
+            school,
             wonders,
             sanctuary_mask,
             caravan,

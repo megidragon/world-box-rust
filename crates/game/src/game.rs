@@ -11,7 +11,8 @@ use orbis_sim::powers::{self, Power};
 use orbis_sim::roads;
 use orbis_sim::species;
 use orbis_sim::terrain::{Biome, Terrain};
-use orbis_sim::unit::UnitId;
+use orbis_sim::unit::{Unit, UnitId};
+use orbis_sim::laws::Law;
 use orbis_sim::disasters::{self, Disaster};
 use orbis_sim::era::{self, Era};
 use orbis_sim::save::SaveMeta;
@@ -92,6 +93,7 @@ pub struct Options {
     pub hour: Option<f32>,
     pub paused: bool,
     pub select_ruler: bool,
+    pub select_mage: bool,
     /// Open the trait editor on the selected creature.
     pub traits_dialog: bool,
     pub lore_dialog: bool,
@@ -141,6 +143,7 @@ impl Default for Options {
             hour: None,
             paused: false,
             select_ruler: false,
+            select_mage: false,
             traits_dialog: false,
             lore_dialog: false,
             letters_tab: None,
@@ -232,6 +235,7 @@ impl Options {
                 }
                 "--volume" => o.volume = Some(val("--volume")?.parse::<f32>().map_err(|_| "volumen inválido")?.clamp(0.0, 100.0)),
                 "--select-ruler" => o.select_ruler = true,
+                "--select-mage" => o.select_mage = true,
                 "--traits" => o.traits_dialog = true,
                 "--lore" => o.lore_dialog = true,
                 "--books" => o.letters_tab = Some(0),
@@ -385,6 +389,8 @@ fn action_by_name(n: &str) -> Option<Action> {
         "spite" => Power::Spite,
         "babel" => Power::Babel,
         "muse" => Power::Muse,
+        "gift" => Power::Gift,
+        "silence" => Power::Silence,
         _ => return None,
     };
     Some(Action::Power(p))
@@ -601,9 +607,13 @@ impl Game {
                 }
             }
         }
-        if game.opts.select_ruler {
-            let ruler = game.world.living_kingdoms().max_by_key(|k| k.pop).and_then(|k| k.king);
-            if let Some((id, x, y)) = ruler.and_then(|id| game.world.units.get(id)).map(|u| (u.id, u.x, u.y)) {
+        if game.opts.select_ruler || game.opts.select_mage {
+            let someone = if game.opts.select_mage {
+                game.world.magic.mages.iter().filter(|m| game.world.units.get(m.who).is_some_and(|u| !u.aboard())).max_by_key(|m| m.skill).map(|m| m.who)
+            } else {
+                game.world.living_kingdoms().max_by_key(|k| k.pop).and_then(|k| k.king)
+            };
+            if let Some((id, x, y)) = someone.and_then(|id| game.world.units.get(id)).map(|u| (u.id, u.x, u.y)) {
                 game.selection = Selection::Unit(id);
                 if game.opts.at.is_none() {
                     game.cam.center_on(x, y);
@@ -1369,6 +1379,23 @@ impl Game {
             self.toast("Haz clic sobre el territorio de una ciudad".into());
             return;
         }
+        if let Action::Power(p @ (Power::Gift | Power::Silence)) = action {
+            let reach = (brush - 1).max(1) as f32 + 0.5;
+            let w = &self.world;
+            let near = |u: &Unit| u.dist2(x as f32 + 0.5, y as f32 + 0.5) <= reach * reach;
+            let (found, hint) = if p == Power::Gift {
+                (w.units.iter().any(|u| species::is_sapient(u.species) && near(u)), "Haz clic sobre una persona")
+            } else {
+                (w.magic.mages.iter().filter_map(|m| w.units.get(m.who)).any(near), "Aquí nadie tiene el don de la magia")
+            };
+            if !found {
+                self.toast(hint.into());
+                return;
+            }
+            if p == Power::Gift && !w.laws.get(Law::Magic) {
+                self.toast("Tendrá el don, pero la ley «Magia» está desactivada".into());
+            }
+        }
         // the player's own strokes show at once
         self.terrain.rush();
         self.autosave.touched();
@@ -1534,7 +1561,7 @@ impl Game {
                 Action::Power(Power::Cataclysm) => powers::CATACLYSM as f32,
                 Action::Power(Power::Unleash(Disaster::Storm)) => 10.0,
                 Action::Power(Power::Unleash(Disaster::Meteors)) => 14.0,
-                Action::Power(Power::Clone) | Action::Hand => self.brush as f32 - 0.5,
+                Action::Power(Power::Clone | Power::Gift | Power::Silence) | Action::Hand => self.brush as f32 - 0.5,
                 _ => 0.0,
             } * self.cam.tile_px;
             if r > 0.0 {
