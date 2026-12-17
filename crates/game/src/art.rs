@@ -72,6 +72,8 @@ pub struct Icons {
     pub silence: Spr,
     pub promote: Spr,
     pub rouse: Spr,
+    pub delve: Spr,
+    pub bestow: Spr,
     pub hand: Spr,
     pub traits: Spr,
     pub road: Spr,
@@ -143,6 +145,8 @@ pub struct Art {
     pub port_mask: Option<Spr>,
     pub boat: Spr,
     pub barrel: Spr,
+    /// Rubble of a great building and two of a small one.
+    pub rubble: [Spr; 3],
     pub ship: Spr,
     pub ship_mask: Option<Spr>,
     pub icons: Icons,
@@ -435,6 +439,14 @@ const BOAT: Rows = &["...p...", "...ps..", "...pss.", "uuuuuuu", ".UUUUU."];
 const SHIP: Rows = &[".....p.....", "...TTTTT...", "...TTTTT...", "...TTTTT...", ".....p.....", "uuuuuuuuuuu", ".uUUUUUUUu.", "..UUUUUUU.."];
 /// A barrel of black powder, its fuse unlit.
 const BARREL: Rows = &["..f..", ".uUu.", "kkkkk", "uhUhu", "kkkkk", ".UuU."];
+/// What is left of a town: broken columns over fallen blocks, and the
+/// stumps of a wall.
+const RUBBLE: [Rows; 3] = [
+    &["..cc........", "..cC....cc..", "..cC....cC..", "..cC....cC..", ".bcCb...cC..", "..cC...bcCm.", "m.cC.bb.cCb.", "bbcCbBBbcCbb", "BBBBBBmBBBBm"],
+    &["c.......", "cC...c..", "cCb..cCm", "cCbbbcCb", "BBmBBBBB"],
+    &["....cc..", "m...cC..", "bb..cCb.", "bBbbcCbb", "BBBBmBBB"],
+];
+const RUBBLE_PAL: Pal = &[('c', 0xb4b0a4), ('C', 0x8a867c), ('b', 0x9a968a), ('B', 0x6a665e), ('m', 0x5a7a3a)];
 const BARREL_PAL: Pal = &[('f', 0xd8c8a0), ('u', 0x9a5a2a), ('U', 0x6a3a1a), ('h', 0xb8763a), ('k', 0x3a3238)];
 const BOAT_PAL: Pal = &[('p', 0x5a3820), ('s', 0xeee8da), ('u', 0x9a6a3a), ('U', 0x5a3820)];
 
@@ -1193,6 +1205,36 @@ const I_PROMOTE: Rows = &[
     ".cCc.C.cc...",
     "..cc...c....",
 ];
+/// A pick over a broken column.
+const I_DELVE: Rows = &[
+    "....uuuu....",
+    "..uuccccuu..",
+    ".u..ccc..u..",
+    "u....tc...u.",
+    ".....tc.....",
+    "....t.......",
+    "...t...ss...",
+    "..t....sc...",
+    ".t.....sc...",
+    "t....M.sc.M.",
+    "...MMmMscmMM",
+    "..mmmmmmmmmm",
+];
+/// A sword raised to the sky, shining.
+const I_BESTOW: Rows = &[
+    "W....W....W.",
+    "..W..l..W...",
+    ".....Cs.....",
+    "....WCsW....",
+    ".....Cs.....",
+    ".....Cs.....",
+    ".....Cs.....",
+    ".....Cs.....",
+    "...yYYYYy...",
+    ".....tu.....",
+    ".....tu.....",
+    ".....YY.....",
+];
 /// A war horn being blown.
 const I_ROUSE: Rows = &[
     ".........y..",
@@ -1505,6 +1547,7 @@ impl Art {
         let port_mask = b.mask_ex(PORT, true);
         let boat = b.outlined(BOAT, BOAT_PAL);
         let barrel = b.outlined(BARREL, BARREL_PAL);
+        let rubble = RUBBLE.map(|r| b.outlined(r, RUBBLE_PAL));
         let ship = b.outlined(SHIP, BOAT_PAL);
         let ship_mask = b.mask_ex(SHIP, true);
 
@@ -1547,6 +1590,8 @@ impl Art {
             silence: b.ascii(I_SILENCE, ICON_PAL),
             promote: b.ascii(I_PROMOTE, ICON_PAL),
             rouse: b.ascii(I_ROUSE, ICON_PAL),
+            delve: b.ascii(I_DELVE, ICON_PAL),
+            bestow: b.ascii(I_BESTOW, ICON_PAL),
             hand: b.ascii(I_HAND, ICON_PAL),
             traits: b.ascii(I_TRAITS, ICON_PAL),
             road: b.ascii(I_ROAD, &[('u', 0x7a5a36), ('h', 0xd0a872)]),
@@ -1615,6 +1660,7 @@ impl Art {
             port_mask,
             boat,
             barrel,
+            rubble,
             ship,
             ship_mask,
             icons,

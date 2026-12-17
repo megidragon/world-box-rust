@@ -284,6 +284,8 @@ fn spread(w: &mut World) {
             if to.faith.is_some_and(|f| crate::books::preaches(w, to.id, f)) {
                 p *= 0.6;
             }
+            // and so do the relics of its prophets
+            p *= crate::relics::pilgrims(w, from.id, faith) * crate::relics::steadfast(w, to.id, to.faith);
             if w.rng.chance(p) && !converts.iter().any(|c| c.0 == to.id) {
                 converts.push((to.id, faith));
             }

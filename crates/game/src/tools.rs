@@ -291,6 +291,18 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Icon::Sprite(i.rouse),
                 ),
                 tool(
+                    "Llamada de las ruinas",
+                    "Haz clic en unas ruinas: la ciudad más cercana que pueda llegar a pie manda una expedición a excavarlas.",
+                    Action::Power(Power::Delve),
+                    Icon::Sprite(i.delve),
+                ),
+                tool(
+                    "Arma de leyenda",
+                    "Haz clic junto a alguien: los dioses le entregan un arma con nombre propio que golpea más fuerte y que, a su muerte, heredará su familia o se llevará quien lo mate.",
+                    Action::Power(Power::Bestow),
+                    Icon::Sprite(i.bestow),
+                ),
+                tool(
                     "Babel",
                     "Haz clic en las tierras de una ciudad: despierta hablando una lengua nueva que nadie más entiende.",
                     Action::Power(Power::Babel),

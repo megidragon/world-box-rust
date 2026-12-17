@@ -29,6 +29,8 @@ use crate::politics::Alliance;
 use crate::rng::Rng;
 use crate::religion::{self, Religion};
 use crate::roads;
+use crate::relics;
+use crate::ruins;
 use crate::sea::{self, Boat};
 use crate::society::{self, Clan, Culture, NO_CLAN};
 use crate::spatial::SpatialGrid;
@@ -127,6 +129,9 @@ pub struct World {
     pub magic: magic::Arcana,
     /// Armies in the field and battles past.
     pub warfare: war::Warfare,
+    /// What fallen towns left behind, and those who go to dig it up.
+    pub ruins: ruins::Ruins,
+    pub relics: relics::Relics,
 }
 
 impl World {
@@ -182,6 +187,8 @@ impl World {
             earth: Default::default(),
             magic: Default::default(),
             warfare: Default::default(),
+            ruins: Default::default(),
+            relics: Default::default(),
         }
     }
 
@@ -251,6 +258,8 @@ impl World {
             health::update(self);
             heart::update(self);
             magic::update_day(self);
+            ruins::update_day(self);
+            relics::update_day(self);
             era::update(self);
             disasters::update_day(self);
         }
@@ -293,6 +302,9 @@ impl World {
                 }
             }
             if species::is_sapient(u.species) {
+                // before they are mourned: their mate and children inherit
+                relics::fallen(self, &u);
+                relics::saint(self, &u);
                 heart::mourn(self, &u);
                 magic::lost(self, &u);
                 war::lost(self, &u);

@@ -281,9 +281,10 @@ pub fn burnt(w: &mut World, city: u32, kind: BuildingKind) {
     destroy_all(w, gone, x, y);
 }
 
-/// A town is gone: a few of its books are saved in the nearest one.
-pub fn ruined(w: &mut World, city: u32, x: i32, y: i32) {
-    let Some(all) = w.books.shelves.get_mut(city as usize).map(std::mem::take) else { return };
+/// A town is gone: a few of its books are saved in the nearest one. The
+/// rest are handed back, still on record, to be buried in its ruins or lost.
+pub fn ruined(w: &mut World, city: u32, x: i32, y: i32) -> Vec<Volume> {
+    let Some(all) = w.books.shelves.get_mut(city as usize).map(std::mem::take) else { return Vec::new() };
     let refuge = w.living_cities().map(|c| ((c.cx - x).pow(2) + (c.cy - y).pow(2), c.id)).min().filter(|r| r.0 <= 60 * 60).map(|r| r.1);
     let mut gone = Vec::new();
     for v in all {
@@ -292,7 +293,43 @@ pub fn ruined(w: &mut World, city: u32, x: i32, y: i32) {
             _ => gone.push(v),
         }
     }
+    gone
+}
+
+/// Copies that are gone, mourning those that were the last.
+pub(crate) fn lose(w: &mut World, gone: Vec<Volume>, x: i32, y: i32) {
     destroy_all(w, gone, x, y);
+}
+
+/// Copies left under the ruins of a town. Nobody can read them there, so
+/// they count as lost until someone digs them up.
+pub(crate) fn bury(w: &mut World, under: &[Volume], town: &str, x: i32, y: i32) {
+    let best = under.iter().map(|v| &w.books.list[v.book as usize]).filter(|b| b.copies == 1).max_by_key(|b| (b.great, b.peak)).map(|b| b.id);
+    for &v in under {
+        destroy(w, v);
+    }
+    if let Some(b) = best.map(|b| &w.books.list[b as usize]) {
+        let text = format!("Queda bajo las ruinas de {town} el último ejemplar de «{}», de {}", b.title, b.author);
+        w.log(LogKind::Letters, text, x, y);
+    }
+}
+
+/// A copy dug up from the ruins goes on a town's shelf. None if the town
+/// has it already or no room for it; otherwise the day it had been lost
+/// since, if it was the only one left.
+pub(crate) fn unearth(w: &mut World, city: u32, v: Volume) -> Option<Option<u64>> {
+    if w.city(city).is_none() || shelf(w, city).iter().any(|o| o.book == v.book) || !make_room(w, city) {
+        return None;
+    }
+    let lost = w.books.list[v.book as usize].lost;
+    shelve(w, city, v);
+    Some(lost)
+}
+
+#[cfg(test)]
+pub(crate) fn tests_book(w: &mut World, cid: u32) -> u32 {
+    let who = w.units.iter().find(|u| u.city == Some(cid)).unwrap().id;
+    write(w, cid, Some(who), true).unwrap()
 }
 
 impl Books {

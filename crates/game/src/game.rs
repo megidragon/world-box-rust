@@ -83,6 +83,8 @@ pub struct Options {
     pub routes: bool,
     pub select_caravan: bool,
     pub select_wonder: bool,
+    pub select_ruin: bool,
+    pub select_relic: bool,
     /// Sound in test screenshots too.
     pub audio: bool,
     /// Master volume for this session, 0-100.
@@ -139,6 +141,8 @@ impl Default for Options {
             routes: false,
             select_caravan: false,
             select_wonder: false,
+            select_ruin: false,
+            select_relic: false,
             audio: false,
             volume: None,
             season: None,
@@ -217,6 +221,8 @@ impl Options {
                 "--routes" => o.routes = true,
                 "--select-caravan" => o.select_caravan = true,
                 "--select-wonder" => o.select_wonder = true,
+                "--select-ruin" => o.select_ruin = true,
+                "--select-relic" => o.select_relic = true,
                 "--audio" => o.audio = true,
                 "--paused" => o.paused = true,
                 "--continue" => o.resume = true,
@@ -247,6 +253,7 @@ impl Options {
                 "--wars" => o.wars_tab = Some(0),
                 "--battles" => o.wars_tab = Some(1),
                 "--honours" => o.wars_tab = Some(2),
+                "--relics" => o.wars_tab = Some(3),
                 "--select-army" => o.select_army = true,
                 "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
@@ -401,6 +408,8 @@ fn action_by_name(n: &str) -> Option<Action> {
         "silence" => Power::Silence,
         "promote" => Power::Promote,
         "rouse" => Power::Rouse,
+        "delve" => Power::Delve,
+        "bestow" => Power::Bestow,
         _ => return None,
     };
     Some(Action::Power(p))
@@ -413,6 +422,7 @@ pub enum Selection {
     City(u32),
     Boat(u32),
     Caravan(u32),
+    Ruin(u32),
 }
 
 pub struct Toast {
@@ -667,6 +677,32 @@ impl Game {
                 game.selection = Selection::City(city);
                 if game.opts.at.is_none() {
                     game.cam.center_on(x as f32 + 0.5, y as f32 + 0.5);
+                }
+            }
+        }
+        if game.opts.select_ruin {
+            // ruins being dug if there are any, else the richest
+            let w = &game.world;
+            let worth = |r: &&orbis_sim::ruins::Ruin| (w.ruins.digging(r.id).is_some(), r.gold + 25 * r.books.len() as i32);
+            if let Some((id, x, y)) = w.ruins.iter().max_by_key(worth).map(|r| (r.id, r.x, r.y)) {
+                game.selection = Selection::Ruin(id);
+                if game.opts.at.is_none() {
+                    game.cam.center_on(x as f32 + 0.5, y as f32 + 0.5);
+                }
+            }
+        }
+        if game.opts.select_relic {
+            // whoever carries the weapon with the longest story
+            use orbis_sim::relics::{Kind, Place};
+            let w = &game.world;
+            let held = w.relics.list.iter().filter_map(|r| match r.place {
+                Place::Held(u) => w.units.get(u).map(|u| (r.kind == Kind::Blade, r.story.len(), u.id, u.x, u.y)),
+                _ => None,
+            });
+            if let Some((_, _, id, x, y)) = held.max_by_key(|h| (h.0, h.1)) {
+                game.selection = Selection::Unit(id);
+                if game.opts.at.is_none() {
+                    game.cam.center_on(x, y);
                 }
             }
         }
@@ -998,7 +1034,11 @@ impl Game {
             Selection::Unit(id) => (Some(id), None, None),
             Selection::City(c) => (None, Some(c), None),
             Selection::Boat(b) => (None, None, Some(b)),
-            Selection::Caravan(_) | Selection::None => (None, None, None),
+            Selection::Caravan(_) | Selection::Ruin(_) | Selection::None => (None, None, None),
+        };
+        let selected_ruin = match self.selection {
+            Selection::Ruin(r) => Some(r),
+            _ => None,
         };
         let selected_caravan = match self.selection {
             Selection::Caravan(c) => Some(c),
@@ -1014,6 +1054,7 @@ impl Game {
             selected_city,
             selected_boat,
             selected_caravan,
+            selected_ruin,
             look: self.sky.look,
         };
         self.scene.draw(&ctx);
@@ -1390,6 +1431,8 @@ impl Game {
                 Selection::Caravan(c)
             } else if let Some(id) = self.world.unit_near(wx, wy, reach) {
                 Selection::Unit(id)
+            } else if let Some(r) = orbis_sim::ruins::ruin_at(&self.world, wx, wy, 1.0) {
+                Selection::Ruin(r)
             } else if let Some(c) = self.world.city_at(tile.0, tile.1) {
                 Selection::City(c)
             } else {
@@ -1475,11 +1518,23 @@ impl Game {
                     Power::Earthquake => brush.max(5),
                     _ => brush - 1,
                 };
-                let books = self.world.books.list.len();
+                let (books, sent, made) = (self.world.books.list.len(), self.world.ruins.sent, self.world.relics.made);
                 powers::apply(&mut self.world, p, x, y, r);
                 self.audio.power(p);
                 if p == Power::Muse && self.world.books.list.len() == books {
                     self.toast("Aquí no hay nadie de una ciudad a quien inspirar".into());
+                }
+                if p == Power::Bestow && self.world.relics.made == made {
+                    self.toast("Aquí no hay nadie a quien armar".into());
+                }
+                if p == Power::Delve && self.world.ruins.sent == sent {
+                    let w = &self.world;
+                    let hint = match orbis_sim::ruins::ruin_at(w, x as f32 + 0.5, y as f32 + 0.5, r.max(3) as f32) {
+                        None => "Haz clic en unas ruinas",
+                        Some(id) if w.ruins.digging(id).is_some() => "Ya hay una expedición en estas ruinas",
+                        Some(_) => "Ninguna ciudad cercana puede mandar a nadie por tierra",
+                    };
+                    self.toast(hint.into());
                 }
             }
             Action::War => self.sow_discord(x, y),

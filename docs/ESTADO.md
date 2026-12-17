@@ -46,14 +46,13 @@ subió sin terminar de comprobar.
 | 17-12 | Criaturas | Peces y lobos dejan de extinguirse | `d8355a2`, `fe26038` |
 | 17-12 | Vida | Magia: el don, seis artes y reinos que la buscan o la temen | `70995fb` |
 | 17-12 | Guerra | Ejércitos, generales, estandartes, máquinas de asedio y batallas con nombre | `21f574a` |
+| 17-12 | Reinos | Ruinas con oro y libros enterrados, y expediciones que las excavan | sin subir |
+| 17-12 | Reinos | Reliquias con historia: armas legendarias, coronas, reliquias de profetas y trofeos que pasan de mano en mano | sin subir |
 
 ## Pendiente
 
 ### Ideas propuestas
 
-- **Ruinas y expediciones:** las ciudades caídas dejan ruinas con oro y libros,
-  y hay quien sale a explorarlas.
-- **Reliquias con historia:** objetos únicos que pasan de mano en mano.
 - **Controlar una criatura** directamente.
 
 ### Lo que aún separa a Orbis del género
@@ -89,3 +88,5 @@ que las diferencias pequeñas no se distinguen del azar.
 | Nívalos y mareños | Su agresividad se bajó al final y solo se miró a 30 años, no a 80 |
 | Magia | En 6 archipiélagos quedaron 5 pueblos en vez de 5,5: pocos mundos para saber si es real |
 | Ejércitos | A 80 años hay menos gente, 610 habitantes en vez de 695 en 12 continentes (−86 ± 81) y 529 en vez de 586 en 6 archipiélagos (−57 ± 86), con los mismos pueblos o más: puede ser azar o que las batallas maten de más |
+| Ruinas y expediciones | No cuestan gente: +59 ± 50 habitantes en 12 continentes y −31 ± 55 en 6 archipiélagos a 80 años. Pero de 296 expediciones no se perdió ninguna y los muertos casi nunca se alzan: el peligro existe, pero apenas se ve |
+| Reliquias | No cuestan gente: +3 ± 49 habitantes en 12 continentes y −6 ± 63 en 6 archipiélagos a 80 años, con 7 a 25 reliquias por mundo. No se midió si las coronas cambian de verdad las revueltas y los complots, ni si las reliquias de profetas extienden su fe |

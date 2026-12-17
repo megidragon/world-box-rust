@@ -12,10 +12,10 @@ use crate::worldgen::{Dial, GenParams, MapShape};
 
 const MAGIC: &[u8; 4] = b"ORBS";
 /// Bump whenever the serialized world layout changes.
-pub const FORMAT: u32 = 25;
+pub const FORMAT: u32 = 27;
 /// Formats still understood, the oldest first, with what each lacked: the
 /// encoded defaults of the fields added at the end of `World` right after it.
-const MISSING: [(u32, &[u8]); 8] = [
+const MISSING: [(u32, &[u8]); 10] = [
     // 18 added `roadworks`, an empty list
     (17, &[0]),
     // 19 added `hearts`: no minds and no feasts
@@ -32,6 +32,10 @@ const MISSING: [(u32, &[u8]); 8] = [
     (23, &[0; 7]),
     // 25 added `warfare`: no armies, battles or trophies, and two counts
     (24, &[0; 7]),
+    // 26 added `ruins`: none, no expeditions and six counts
+    (25, &[0; 8]),
+    // 27 added `relics`: none, and three counts
+    (26, &[0; 4]),
 ];
 pub const HEADER_LEN: usize = 12;
 
@@ -211,11 +215,17 @@ mod tests {
         w.earth = Default::default();
         w.magic = Default::default();
         w.warfare = Default::default();
+        w.ruins = Default::default();
+        w.relics = Default::default();
         let old = OldParams { width: 96, height: 64, seed: 11, shape: MapShape::Continents, animals: true, civilizations: false };
         let old = OldMeta { params: old, year: w.year(), population: 7, kingdoms: 0, cities: 0, era: "Era".into(), saved_at: 1, view: (3.0, 4.0, 2) };
         // up to 21 the metadata said less of the map
         let meta = postcard::to_stdvec(&old).unwrap();
         let mut bytes = [MAGIC.as_slice(), &21u32.to_le_bytes(), &(meta.len() as u32).to_le_bytes(), &meta, &postcard::to_stdvec(&w).unwrap()].concat();
+        // 26 and before knew no relics
+        assert_eq!(bytes.split_off(bytes.len() - 4), [0; 4]);
+        // 25 and before knew no ruins
+        assert_eq!(bytes.split_off(bytes.len() - 8), [0; 8]);
         // 24 and before knew no armies
         assert_eq!(bytes.split_off(bytes.len() - 7), [0; 7]);
         // 23 and before knew no magic

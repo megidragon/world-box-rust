@@ -69,6 +69,8 @@ pub enum Event {
     Boulder { x0: f32, y0: f32, x1: f32, y1: f32, fire: bool },
     /// A ram pounds a wall at (x, y).
     Batter { x: f32, y: f32 },
+    /// Someone digs in the ruins at (x, y).
+    Dig { x: f32, y: f32 },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

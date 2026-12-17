@@ -57,9 +57,13 @@ pub enum Law {
     Magic,
     /// Realms at war call armies, with a general and siege engines.
     Armies,
+    /// Fallen towns leave ruins, and their neighbours dig them up.
+    Ruins,
+    /// Legendary weapons, crowns, holy relics and trophies pass from hand to hand.
+    Relics,
 }
 
-pub const LAW_COUNT: usize = 42;
+pub const LAW_COUNT: usize = 44;
 
 pub struct LawInfo {
     pub law: Law,
@@ -235,6 +239,20 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Civilización",
         "Ejércitos",
         "Los reinos en guerra reúnen ejércitos con general, estandarte y máquinas de asedio. Desactivada, cada soldado marcha por su cuenta.",
+        true,
+    ),
+    law(
+        Law::Ruins,
+        "Civilización",
+        "Ruinas y expediciones",
+        "Las ciudades caídas dejan ruinas con oro y libros enterrados, y sus vecinos mandan expediciones a excavarlas. Desactivada, no queda nada de ellas.",
+        true,
+    ),
+    law(
+        Law::Relics,
+        "Civilización",
+        "Reliquias",
+        "Se forjan armas legendarias, los reinos labran coronas, los profetas dejan reliquias y los cazadores de monstruos trofeos. Pasan de mano en mano y cada una guarda su historia. Desactivada, no se hacen ni hacen nada.",
         true,
     ),
 ];

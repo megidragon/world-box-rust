@@ -15,6 +15,8 @@ use orbis_sim::terrain::{Biome, Flora, Terrain};
 use orbis_sim::trade::Caravan;
 use orbis_sim::traits::Trait;
 use orbis_sim::unit::{Resource, Unit, UnitId};
+use orbis_sim::relics;
+use orbis_sim::ruins::{self, Ruin, Stone};
 use orbis_sim::war::{self, Army, Engine};
 
 use crate::art::Art;
@@ -34,6 +36,7 @@ pub struct SceneCtx<'a> {
     pub selected_city: Option<u32>,
     pub selected_boat: Option<u32>,
     pub selected_caravan: Option<u32>,
+    pub selected_ruin: Option<u32>,
     /// The season's look.
     pub look: Look,
 }
@@ -130,6 +133,14 @@ impl Scene {
         // what armies leave standing on the ground
         let tents: Vec<(i32, i32, u32)> =
             ctx.world.warfare.armies.iter().flat_map(|a| war::tents(ctx.world, a).into_iter().map(|(x, y)| (x, y, a.realm))).collect();
+        // and what fallen towns left behind
+        let rubble: Vec<(&Ruin, &Stone)> = ctx
+            .world
+            .ruins
+            .iter()
+            .flat_map(|r| r.stones.iter().map(move |st| (r, st)))
+            .filter(|(_, st)| (st.x as i32) <= x1 + 1 && (st.x + st.w as i16) as i32 >= x0 - 1)
+            .collect();
         let s = ctx.cam.tile_px / 4.0;
         let mut row_units: Vec<&Unit> = Vec::new();
         let mut row_convoys: Vec<&Caravan> = Vec::new();
@@ -162,6 +173,9 @@ impl Scene {
                 if let Some(m) = ctx.art.tent_mask {
                     ctx.art.draw(m, sx, sy, s, false, team_color(ctx.world, Some(realm)));
                 }
+            }
+            for &(r, st) in rubble.iter().filter(|(_, st)| (st.y + st.h as i16 - 1) as i32 == y) {
+                draw_rubble(ctx, r, st, s);
             }
             for &bid in &self.building_rows[row] {
                 if let Some(b) = ctx.world.building(bid) {
@@ -353,6 +367,26 @@ fn draw_wonder(ctx: &SceneCtx, b: &Building, s: f32) {
         draw_rectangle(sx, fy + s, sw * s, 2.0 * s, col(ui::SHADOW));
         draw_rectangle(sx, fy + s, sw * s * p, 2.0 * s, col(ui::ACCENT));
     }
+}
+
+/// The rubble of a building that stood, unless something new stands there.
+fn draw_rubble(ctx: &SceneCtx, r: &Ruin, st: &Stone, s: f32) {
+    if ruins::built_over(ctx.world, st) {
+        return;
+    }
+    let (x, y, w, h) = (st.x as i32, st.y as i32, st.w as i32, st.h as i32);
+    let art = ctx.art;
+    let spr = art.rubble[if st.big { 0 } else { 1 + (hash2(x, y, 0x2B1) & 1) as usize }];
+    let (sw, sh) = art.size(spr);
+    let flip = hash2(x, y, 0x2B2) & 1 == 1;
+    let (fx, fy) = ctx.cam.world_to_screen(x as f32, (y + h) as f32);
+    let sx = fx + ((w as f32 * 4.0 - sw) / 2.0).floor() * s;
+    if st.big && ctx.selected_ruin == Some(r.id) && r.stones.first().is_some_and(|f| f.x == st.x && f.y == st.y) {
+        let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;
+        let (cx, cy) = ctx.cam.world_to_screen(x as f32 + w as f32 / 2.0, (y + h) as f32);
+        draw_ellipse_lines(cx, cy, (sw * 0.5 + 2.0) * s, 2.5 * s, 0.0, s.max(1.0), col_a(ui::ACCENT, 0.5 + 0.5 * pulse));
+    }
+    art.draw(spr, sx, fy - sh * s, s, flip, WHITE);
 }
 
 fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
@@ -643,7 +677,18 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     if u.is_king() {
         art.draw(art.crown, sx + ((w - 5.0) / 2.0).floor() * s, sy - 3.0 * s, s, false, WHITE);
     }
-    if u.weapon > 0 && u.carry.is_none() {
+    let legend = ctx.world.relics.list.iter().any(|r| r.kind == relics::Kind::Blade && r.place == relics::Place::Held(u.id));
+    if legend && u.carry.is_none() {
+        // a weapon of legend: longer than any other, golden at the hilt, and
+        // a glint running up the blade
+        let fx = if flip { sx - s } else { sx + w * s };
+        draw_rectangle(fx, sy - s, s, 4.0 * s, col(0xf4f0d8));
+        draw_rectangle(fx, sy + 3.0 * s, s, s, col(0xd8a030));
+        let k = ((ctx.time * 5.0) as u32).wrapping_add(u.id.idx) % 7;
+        if k < 4 {
+            draw_rectangle(fx, sy + (2.0 - k as f32) * s, s, s, WHITE);
+        }
+    } else if u.weapon > 0 && u.carry.is_none() {
         // the blade (or spear tip) its town gave it, held in front
         let c = [0x9a6a3a, 0x9a9aa6, 0xe0e6ee][(u.weapon as usize - 1).min(2)];
         let fx = if flip { sx - s } else { sx + w * s };

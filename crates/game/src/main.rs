@@ -76,6 +76,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --wars                abre las guerras en curso
   --battles             abre las batallas del pasado
   --honours             abre los generales y los estandartes perdidos
+  --relics              abre las reliquias y su historia
   --traits              abre el editor de rasgos de la criatura seleccionada
   --select-ruler        selecciona al soberano del reino más poblado
   --select-mage         selecciona a quien más sabe de magia
@@ -83,6 +84,8 @@ const USAGE: &str = "Uso: orbis [opciones]
   --select-boat         selecciona un barco (una nave, si hay alguna)
   --select-caravan      selecciona una caravana o un barco mercante
   --select-wonder       selecciona la ciudad de una maravilla
+  --select-ruin         selecciona unas ruinas (las que se excavan, si hay alguna)
+  --select-relic        selecciona a quien lleva un arma legendaria (u otra reliquia)
   --routes              muestra las rutas comerciales
   --screenshot RUTA     guarda una captura y sale (tras --frames N)";
 

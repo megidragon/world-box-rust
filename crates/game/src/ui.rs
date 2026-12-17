@@ -20,6 +20,7 @@ use orbis_sim::genetics::{self, Lineage};
 use orbis_sim::heart;
 use orbis_sim::magic::{self, Stance};
 use orbis_sim::books::{self, Book, Genre, Volume};
+use orbis_sim::relics::{self, Place, Relic};
 use orbis_sim::tongue;
 use orbis_sim::traits::{self, Group, Tone, Trait};
 use orbis_sim::{DAYS_PER_YEAR, TICKS_PER_DAY, TICKS_PER_YEAR};
@@ -1025,7 +1026,14 @@ impl Game {
                     Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::wades(u.species) && w.grid.terrain(u.tile().0, u.tile().1) == Terrain::Shallow => "Nadando",
                     _ => u.activity(),
                 };
-                lines.push(Line::Pair("Hace", doing.to_string(), col(ui::TEXT)));
+                let doing = orbis_sim::ruins::doing(w, u).unwrap_or_else(|| doing.to_string());
+                lines.push(Line::Pair("Hace", doing, col(ui::TEXT)));
+                if w.ruins.party_of(u.id).is_some_and(|p| p.members.first() == Some(&u.id)) {
+                    lines.push(Line::Text("Encabeza la expedición".to_string(), col(GOLD)));
+                }
+                for r in w.relics.held_by(u.id) {
+                    lines.push(Line::Text(format!("Lleva {}", r.the()), col(GOLD)));
+                }
                 if sapient {
                     let mood = w.hearts.mood(u.id);
                     lines.push(Line::Pair("Ánimo", heart::mood_name(mood).to_string(), col(mood_color(mood))));
@@ -1175,6 +1183,9 @@ impl Game {
                 if held > 0 || books::library_of(w, cid).is_some() {
                     let place = if books::library_of(w, cid).is_some() { " en la biblioteca" } else { "" };
                     lines.push(Line::Pair("Libros", format!("{held}{place}"), col(LETTERS)));
+                }
+                for r in w.relics.kept_in(cid) {
+                    lines.push(Line::Text(format!("Guarda {}", r.the()), col(GOLD)));
                 }
                 let mut kin: Vec<(u32, u32)> = Vec::new();
                 for &idx in w.census.city_members.get(cid as usize).map_or(&[][..], |m| &m[..]) {
@@ -1416,6 +1427,59 @@ impl Game {
                     lines.push(Line::Pair("Desde", format!("el año {}", r.founded / DAYS_PER_YEAR), col(ui::DIM)));
                 }
                 follow_button = true;
+            }
+            Selection::Ruin(id) => {
+                let Some(r) = w.ruins.get(id) else {
+                    self.selection = Selection::None;
+                    return;
+                };
+                lines.push(Line::Title(r.title(), col(ui::TEXT)));
+                let people = species::def(r.species).plural.to_lowercase();
+                lines.push(Line::Text(format!("{} de los {people}", orbis_sim::civ::TIER_NAMES[r.tier as usize]), col(ui::DIM)));
+                if !r.realm.is_empty() {
+                    lines.push(Line::Text(r.realm.clone(), crate::palette::kingdom(r.color)));
+                }
+                lines.push(Line::Gap);
+                lines.push(Line::Pair("Fundada", format!("el año {}", r.founded / DAYS_PER_YEAR), col(ui::TEXT)));
+                let ago = w.year().saturating_sub(r.fell_year());
+                let ago = match ago {
+                    0 => "este año".to_string(),
+                    1 => "hace un año".to_string(),
+                    n => format!("hace {n} años"),
+                };
+                lines.push(Line::Pair("Cayó", format!("el año {}, {ago}", r.fell_year()), col(ui::TEXT)));
+                let gold = if r.gold > 0 { format!("{} monedas", r.gold) } else { "nada".to_string() };
+                lines.push(Line::Pair("Oro enterrado", gold, col(GOLD)));
+                lines.push(Line::Pair("Libros", if r.books.is_empty() { "ninguno".to_string() } else { r.books.len().to_string() }, col(LETTERS)));
+                for v in r.books.iter().take(3) {
+                    if let Some(b) = w.books.list.get(v.book as usize) {
+                        let last = if b.copies == 0 { ", sin otra copia" } else { "" };
+                        lines.push(Line::Text(format!("«{}»{last}", b.title), col(LETTERS)));
+                    }
+                }
+                let visits = match r.searched {
+                    0 => "nadie ha excavado aún".to_string(),
+                    1 => "una vez".to_string(),
+                    n => format!("{n} veces"),
+                };
+                for o in w.relics.buried_in(id) {
+                    lines.push(Line::Text(format!("{}, entre los escombros", o.title()), col(GOLD)));
+                }
+                lines.push(Line::Pair("Exploradas", visits, col(ui::TEXT)));
+                if r.dread > 0 && w.laws.get(Law::Monsters) {
+                    lines.push(Line::Text("Sus muertos no descansan".to_string(), col(ui::RED)));
+                }
+                if let Some(p) = w.ruins.digging(id) {
+                    let town = w.city(p.city).map_or("?".to_string(), |c| c.name.clone());
+                    let text = match p.leg {
+                        orbis_sim::ruins::Leg::Out => format!("Viene una expedición de {town}"),
+                        orbis_sim::ruins::Leg::Dig => format!("Excava aquí una expedición de {town}"),
+                        orbis_sim::ruins::Leg::Back => format!("Una expedición vuelve de aquí a {town}"),
+                    };
+                    lines.push(Line::Gap);
+                    lines.push(Line::Text(text, col(GOLD)));
+                    lines.push(Line::Pair("La encabeza", p.leader.clone(), col(ui::TEXT)));
+                }
             }
             Selection::None => return,
         }
@@ -1932,7 +1996,7 @@ impl Game {
         let (left, right) = (r.x + 8.0 * s, r.x + dw - 8.0 * s);
         let (mut tab, mut page) = (self.wars_tab, self.wars_page);
         let mut bx = left;
-        for (i, name) in ["Guerras", "Batallas", "Honores"].iter().enumerate() {
+        for (i, name) in ["Guerras", "Batallas", "Honores", "Reliquias"].iter().enumerate() {
             let (b, clicked) = text_button(cx, art, name, bx, r.y + 4.0 * s, 12.0 * s, self.wars_tab == i);
             if clicked {
                 (tab, page) = (i, 0);
@@ -2078,6 +2142,79 @@ impl Game {
                     }
                     None => foot(&[("Pasa el ratón por una batalla para saber cómo fue; haz clic para ir al lugar.".to_string(), ui::DIM)]),
                 }
+            }
+            3 => {
+                // those with most story first, the lost ones last; the story
+                // of the one under the mouse on the right
+                const EACH: usize = 2;
+                let half = (right - left) * 0.46;
+                let x1 = left + half + 8.0 * s;
+                draw_rectangle(x1 - 6.0 * s, top - 2.0 * s, s, (ROWS + 1) as f32 * row_h, col(ui::BORDER));
+                let mut list: Vec<&Relic> = w.relics.list.iter().collect();
+                list.sort_by_key(|r| (r.place == Place::Lost, std::cmp::Reverse(r.story.len()), r.id));
+                let per = ROWS / EACH;
+                pages = list.len().div_ceil(per).max(1);
+                page = page.min(pages - 1);
+                let about_n = w.relics.about().count();
+                about(match (about_n, w.relics.lost) {
+                    (1, 0) => "1 reliquia".to_string(),
+                    (n, 0) => format!("{n} reliquias"),
+                    (n, l) => format!("{n} reliquias y {l} perdidas"),
+                });
+                let mut read = list.get(page * per).copied();
+                for (k, r) in list.iter().skip(page * per).take(per).enumerate() {
+                    let y = top + (k * EACH) as f32 * row_h;
+                    let row = Rect::new(left - 3.0 * s, y - 2.0 * s, half + 2.0 * s, EACH as f32 * row_h);
+                    let lost = r.place == Place::Lost;
+                    if cx.hit(row) {
+                        draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+                        read = Some(r);
+                        if cx.pressed {
+                            go = relics::spot(w, r);
+                        }
+                    }
+                    chip(left, y, if r.realm.is_some() { crate::palette::kingdom(r.color) } else { col(ui::DIM) });
+                    let ink = if lost { ui::DIM } else if matches!(r.kind, relics::Kind::Blade | relics::Kind::Crown) { GOLD } else { ui::TEXT };
+                    cut(&r.title(), left + 9.0 * s, y, half - 9.0 * s, col(ink));
+                    cut(&relics::whereabouts(w, r), left + 9.0 * s, y + 9.0 * s, half - 9.0 * s, col(ui::DIM));
+                }
+                if list.is_empty() {
+                    text::draw(art, "Aún no hay reliquias en este mundo.", left, top, s, col(ui::DIM));
+                }
+                if let Some(r) = read {
+                    let room = right - x1;
+                    let mut y = top;
+                    text::draw(art, &text::fit(art, &r.title(), s, room), x1, y, s, col(GOLD));
+                    y += row_h;
+                    let hands = match r.hands {
+                        0 => "sin dueño".to_string(),
+                        1 => "1 mano".to_string(),
+                        n => format!("{n} manos"),
+                    };
+                    let made = format!("{} · año {} · {hands}", r.kind.name(), r.year());
+                    cut(&made, x1, y, room, col(ui::DIM));
+                    y += row_h;
+                    let mut told: Vec<(String, u32)> = Vec::new();
+                    for d in &r.story {
+                        for (j, part) in text::wrap(art, &format!("Año {}: {}", d.year(), d.text), s, room).into_iter().enumerate() {
+                            told.push((if j == 0 { part } else { format!("  {part}") }, ui::TEXT));
+                        }
+                    }
+                    let fits = ROWS - 2;
+                    if told.len() > fits {
+                        // the first line, how it all began, and the latest
+                        let tail = told.split_off(told.len() - (fits - 2));
+                        told.truncate(1);
+                        told.push(("…".to_string(), ui::DIM));
+                        told.extend(tail);
+                    }
+                    for (part, c) in told {
+                        text::draw(art, &part, x1, y, s, col(c));
+                        y += row_h;
+                    }
+                }
+                let effect = read.map_or("", |r| r.kind.effect());
+                foot(&[(format!("{effect} Haz clic en una reliquia para ir a donde está."), ui::DIM)]);
             }
             _ => {
                 let half = (right - left) / 2.0;

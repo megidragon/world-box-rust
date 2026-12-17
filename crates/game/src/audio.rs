@@ -463,6 +463,8 @@ impl Audio {
             Power::Bless | Power::Joy | Power::Muse | Power::Gift => Sfx::Bless,
             Power::Promote => Sfx::Accord,
             Power::Rouse => Sfx::WarHorn,
+            Power::Delve => Sfx::Dig,
+            Power::Bestow => Sfx::Bless,
             Power::Curse | Power::Spite | Power::Babel | Power::Silence => Sfx::Curse,
             Power::Mutate => Sfx::Mutate,
             Power::Plague => Sfx::Plague,

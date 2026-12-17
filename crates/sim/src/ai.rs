@@ -18,6 +18,8 @@ use crate::heart::{self, Cause};
 use crate::laws::Law;
 use crate::magic;
 use crate::war::{self, Order};
+use crate::relics;
+use crate::ruins::{self, Errand};
 use crate::path::{Medium, PathResult, line_path_in};
 use crate::religion::{self, Tenet};
 use crate::roads;
@@ -858,6 +860,10 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         u.task = Task::Deliver;
         return;
     }
+    if let Some(e) = ruins::errand(w, u) {
+        expedition(w, u, e);
+        return;
+    }
     let soldier = u.job == Job::Warrior || u.is_king() && war::leads(w, u);
     // newcomers and strays make for their town
     if u.dist2(hx as f32 + 0.5, hy as f32 + 0.5) > 26.0 * 26.0 && !soldier && go_to(w, u, hx, hy + 2) {
@@ -906,6 +912,20 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
     };
     if !busy {
         wander_near(w, u, hx, hy + 2, 6);
+    }
+}
+
+/// Off to some ruins, digging there, or on the way back.
+fn expedition(w: &mut World, u: &mut Unit, e: Errand) {
+    let (Errand::Go(x, y) | Errand::Dig(x, y)) = e;
+    let far = if matches!(e, Errand::Dig(..)) { 25.0 } else { 6.0 };
+    if u.dist2(x as f32 + 0.5, y as f32 + 0.5) > far && go_to(w, u, x, y) {
+        return;
+    }
+    if matches!(e, Errand::Dig(..)) && w.rng.chance(0.5) {
+        wander_near(w, u, x, y, 3);
+    } else {
+        u.task = Task::Wait { until: w.tick + 15 + w.rng.below(30) as u64 };
     }
 }
 
@@ -2077,6 +2097,7 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
         }
         dmg = (dmg as f32 * war::spur(w, u)).round() as i32;
     }
+    dmg = (dmg as f32 * relics::edge(w, u.id)).round() as i32;
     dmg += defense::WEAPONS[u.weapon.min(3) as usize].1;
     if !u.is_adult() {
         dmg /= 2;
@@ -2123,6 +2144,7 @@ pub(crate) fn wound(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitI
         let what = if pd.fem && !pd.name.starts_with("Ave") { "una" } else { "un" };
         let text = format!("{} abate a {what} {}", u.name, pd.name.to_lowercase());
         w.log(crate::events::LogKind::War, text, tx as i32, ty as i32);
+        relics::trophy(w, u, prey);
     }
     match def.kind {
         Kind::Predator => u.hunger = 0,

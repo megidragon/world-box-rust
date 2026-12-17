@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 57] = [
+pub const ALL: [Achievement; 61] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -78,11 +78,17 @@ pub const ALL: [Achievement; 57] = [
     a("estratega", "Genio militar", "Que alguien gane cinco batallas al mando de su ejército."),
     a("estandarte", "El honor recobrado", "Que un reino recupere el estandarte que perdió."),
     a("brecha", "Brecha", "Que una máquina de asedio abra una brecha en una muralla."),
+    a("rescate", "Rescate", "Que una expedición rescate de unas ruinas un libro que se daba por perdido."),
+    a("tesoros", "Cazatesoros", "Que las expediciones traigan de las ruinas 500 monedas de oro."),
+    a("leyenda", "Leyenda", "Que una reliquia pase por diez manos."),
+    a("usurpada", "Corona usurpada", "Que un reino conquiste la capital de otro y se quede con su corona."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
-const PHRASES: [(&str, &str); 24] = [
+const PHRASES: [(&str, &str); 26] = [
     ("recupera su estandarte", "estandarte"),
+    ("perdido desde el año", "rescate"),
+    ("pasa a coronar a los soberanos", "usurpada"),
     ("abre brecha", "brecha"),
     ("descubre que tiene el don", "don"),
     ("la cima de la magia", "cima"),
@@ -289,6 +295,12 @@ impl Achievements {
         }
         if w.living_cities().any(|c| c.gold >= 250) {
             self.unlock("arcas");
+        }
+        if w.ruins.gold >= 500 {
+            self.unlock("tesoros");
+        }
+        if w.relics.list.iter().any(|r| r.hands >= 10) {
+            self.unlock("leyenda");
         }
     }
 }

@@ -314,10 +314,11 @@ fuente e interfaz son propios.
   - *Bibliotecas*: en el ayuntamiento caben tres libros. Las ciudades que lo
     llenan levantan una biblioteca para doce más, con sabios que traducen lo
     que nadie entiende y, con mucha paciencia, descifran las lenguas muertas.
-  - *Pérdidas*: si cae la biblioteca o la ciudad, arden sus libros. Los
-    conquistadores se llevan los mejores a su capital, y los de una fe de
-    guerra santa queman los ajenos. Sin copias, un libro se pierde para
-    siempre.
+  - *Pérdidas*: si cae la biblioteca, arden sus libros; si cae la ciudad,
+    quedan enterrados en sus ruinas hasta que alguien los desentierre o se
+    pudran. Los conquistadores se llevan los mejores a su capital, y los de
+    una fe de guerra santa queman los ajenos. Sin copias, un libro se da por
+    perdido.
   - *En el juego* (`I`, o el botón de la ficha de una ciudad): todos los
     libros del mundo o los de una ciudad, con autor, resumen y paradero, y el
     árbol de las lenguas con su vocabulario.
@@ -431,6 +432,53 @@ fuente e interfaz son propios.
     del lugar («Segunda batalla de las colinas de Valdor») y pasa a la crónica
     con su vencedor, sus generales y sus caídos. Deja recuerdos en quienes la
     vivieron, y quien pierde varias pide antes la paz.
+- **Ruinas y expediciones**: una ciudad que cae, tomada, quemada o vacía, deja
+  ruinas en el mapa.
+  - *Escombros*: columnas rotas donde estaban el ayuntamiento, el templo o la
+    biblioteca, y muros bajos donde estaban las casas. Con los años se
+    desmoronan, y cuando no queda ninguno las ruinas desaparecen.
+  - *Lo enterrado*: el oro de su tesoro (más cuanto mayor fue la ciudad) y los
+    libros que nadie salvó, que cuentan como perdidos y se pudren poco a poco.
+  - *Expediciones*: las ciudades con gente de sobra mandan de tres a cinco
+    personas, las más valientes y ambiciosas, a excavar las ruinas que tienen
+    a pie a menos de 64 casillas. Van, excavan unas semanas y vuelven con el
+    oro para las arcas y los libros para sus estantes. Un libro que se daba
+    por perdido vuelve a leerse. Las bibliotecas, las arcas vacías y los
+    soberanos ambiciosos animan a ir; la guerra lo frena. Nadie excava en
+    tierras de otra ciudad.
+  - *Peligro*: donde murió mucha gente, los muertos pueden alzarse contra
+    quienes excavan, y hay expediciones que no vuelven. Lo que llevaban se
+    queda en las ruinas.
+  - *Ciudades nuevas*: la ciudad que crece sobre unas ruinas las desescombra
+    al construir encima (o poco a poco) y se queda con lo que guardaban.
+  - *En el juego*: un clic en los escombros muestra qué ciudad fue, cuándo
+    cayó, qué guarda y quién la está excavando.
+- **Reliquias**: objetos únicos, con nombre propio, que sobreviven a quien los
+  tiene y guardan su historia: quién los llevó, quién los heredó, a quién se
+  los arrebataron, bajo qué ruinas estuvieron y quién los desenterró.
+  - *Armas legendarias*: los reinos que saben forjar el hierro y tienen taller
+    forjan de vez en cuando una para su mejor guerrero («la Espada del
+    Alba»). Quien la lleva golpea un 30 % más fuerte.
+  - *Coronas*: un reino de tres ciudades o más con oro en su capital labra la
+    suya. Guardada en la capital, corona a cada soberano y aplaca revueltas y
+    complots. Si otro reino la toma al conquistar la capital, se la queda
+    para coronar a los suyos, o la guarda como botín. Al reino que la pierde
+    le cuesta más revueltas y rencor hacia quien la tiene.
+  - *Reliquias sagradas*: al morir un profeta, los fieles guardan algo suyo
+    (su báculo, su manto, sus huesos). Su fe se predica mejor desde esa
+    ciudad y resiste allí a las demás. Un reino de guerra santa destruye las
+    de otras fes al conquistar.
+  - *Trofeos*: quien abate un gólem, una sierpe, un guardián, un ave de brasa
+    o un ogro se queda algo de la bestia, y su ciudad está más contenta.
+  - *De mano en mano*: un arma o un trofeo pasa a quien mata a su dueño; si
+    muere de otro modo, a su pareja, a su descendencia o a su casa, o a la
+    ciudad, que se lo da a su mejor guerrero. Lo que queda en el suelo lo
+    recoge el siguiente que pasa, o se olvida. Lo que guarda una ciudad se lo
+    llevan sus conquistadores, y si cae queda bajo sus ruinas, donde las
+    expediciones pueden encontrarlo.
+  - *En el juego*: el inspector dice qué lleva cada persona y qué guarda cada
+    ciudad o ruina, quien lleva un arma legendaria la luce en el mapa, y la
+    pestaña *Reliquias* de las guerras cuenta la historia de cada una.
 - **Vetas**: hierro, oro, sal y gemas que asoman donde el terreno las favorece
   (la sal, en playas y desiertos; las gemas, en las cumbres y en los bosques
   luminosos).
@@ -503,8 +551,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 42 interruptores para permitir o prohibir
-  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, magia, religiones, alianzas, complots, guerras, ejércitos, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
+- **Leyes del mundo**: 44 interruptores para permitir o prohibir
+  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, magia, religiones, alianzas, complots, guerras, ejércitos, ruinas y expediciones, reliquias, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, la erosión, las vetas nuevas, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -558,11 +606,15 @@ fuente e interfaz son propios.
     instigar un complot o confundir la lengua de una ciudad (*Babel*).
     - *Nombrar general*: da el mando de un ejército a quien tú quieras.
     - *Arenga*: cura a los soldados y enardece a sus ejércitos durante un mes.
+    - *Llamada de las ruinas*: la ciudad más cercana que pueda llegar a pie
+      manda una expedición a las ruinas que elijas.
+    - *Arma de leyenda*: entrega un arma legendaria a quien esté más cerca.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
   - *Inspector*: de criaturas (con linaje, casa, generación, rasgos, genes
     recesivos que portan y armas), de ciudades (con su cultura, religión,
-    dinastía, defensas y puerto) y de barcos (con su rumbo y su pasaje).
+    dinastía, defensas, puerto y reliquias), de barcos (con su rumbo y su
+    pasaje) y de ruinas (con lo que guardan y quién las excava).
   - *Árbol de linajes* de cada especie.
   - *Historia en gráficas*: población de cada pueblo y de la fauna, de los
     reinos más poblados y del mundo (ciudades, reinos, guerras, barcos y
@@ -570,15 +622,17 @@ fuente e interfaz son propios.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
   - *Guerras*: las que hay en curso, con sus ejércitos, ciudades tomadas y
-    caídos; las últimas 80 batallas; y los generales y estandartes perdidos.
+    caídos; las últimas 80 batallas; los generales y estandartes perdidos; y
+    las reliquias, con su paradero y su historia.
     Un clic lleva al lugar. En el mapa, dos espadas cruzadas marcan cada
     batalla con los que quedan en cada bando.
-  - *Logros*: 57 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 61 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
     rebosar, diez talleres, una pesca milagrosa, la Edad de Oro, las seis
-    maravillas, un guardián del bosque despierto, un ogro abatido...). Se anuncian al conseguirse y se guardan
+    maravillas, un guardián del bosque despierto, un ogro abatido, un libro
+    rescatado de unas ruinas, una corona usurpada...). Se anuncian al conseguirse y se guardan
     entre partidas en `~/.local/share/orbis/logros.txt`.
   - *Lista de reinos*.
   - *Etiquetas* de ciudad.
@@ -647,7 +701,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--lore` | Abre el árbol de saberes del mayor reino |
 | `--books` | Abre los libros del mundo |
 | `--languages` | Abre el árbol de las lenguas |
-| `--wars`, `--battles`, `--honours` | Abre las guerras, las batallas o los generales y estandartes |
+| `--wars`, `--battles`, `--honours`, `--relics` | Abre las guerras, las batallas, los generales y estandartes o las reliquias |
 | `--stats` | Abre la historia en gráficas (con las rutas comerciales) |
 | `--sound` | Abre el diálogo de sonido y rendimiento |
 | `--fps N` | Fotogramas por segundo como máximo en esta sesión (0 = sin límite) |
@@ -660,6 +714,8 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--select-caravan` | Selecciona una caravana o un barco mercante |
 | `--select-mage` | Selecciona a quien más sabe de magia |
 | `--select-army` | Selecciona al general del mayor ejército |
+| `--select-ruin` | Selecciona unas ruinas (las que se excavan, si hay alguna) |
+| `--select-relic` | Selecciona a quien lleva un arma legendaria (u otra reliquia) |
 | `--select-wonder` | Selecciona la ciudad de una maravilla |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`, `embers`, `ogre`, `tornado`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
@@ -728,6 +784,10 @@ crates/
 - `traits` y `genetics`: catálogo de rasgos, herencia mendeliana, mutaciones,
   carácter aprendido y árbol de linajes con especiación.
 - `defense`: torres de vigía, murallas y armas de los guerreros.
+- `ruins`: las ruinas de las ciudades caídas, lo que guardan y las
+  expediciones que van a excavarlas.
+- `relics`: armas legendarias, coronas, reliquias sagradas y trofeos, su
+  paradero y su historia de mano en mano.
 - `war`: ejércitos, generales, estandartes, máquinas de asedio y batallas. Las
   batallas no se preparan: se anotan allí donde llueven bastantes golpes.
 - `society`: casas, dinastías, culturas y sus costumbres.
@@ -799,7 +859,7 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; NOARMIES=1, los ejércitos; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; NOARMIES=1, los ejércitos; NORUINS=1, las ruinas; NORELICS=1, las reliquias; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # EARTH=1 cuenta cada 5 años las vetas, lo que se ha sacado de ellas y lo que el mar se lleva y devuelve
@@ -811,6 +871,8 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # LETTERS=1 muestra las lenguas, lo que habla y lee cada ciudad y todos los libros
 # MAGIC=1 muestra lo que piensa de la magia cada reino y quién tiene el don
 # WARS=1 muestra los ejércitos en pie y todas las batallas recordadas
+# RUINS=1 cuenta las ruinas en pie, lo que guardan y las expediciones enviadas, perdidas y su botín
+# RELICS=1 cuenta las reliquias hechas y perdidas, y cuenta la historia de cada una
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras
 # GREP='ogro|guardián' imprime las líneas de la crónica que contienen esas palabras
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7

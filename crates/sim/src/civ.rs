@@ -14,8 +14,10 @@ use crate::magic;
 use crate::names;
 use crate::rng::hash2;
 use crate::politics;
+use crate::relics;
 use crate::religion::{self, Tenet};
 use crate::roads;
+use crate::ruins;
 use crate::sea;
 use crate::trade;
 use crate::crafts;
@@ -37,7 +39,7 @@ pub const KINGDOM_COLORS: usize = 16;
 const CITY_THINK: u64 = 60;
 const KINGDOM_THINK: u64 = 120;
 const SIEGE_TO_CAPTURE: u32 = 600;
-const TIER_POP: [u32; 4] = [0, 8, 22, 45];
+pub(crate) const TIER_POP: [u32; 4] = [0, 8, 22, 45];
 pub const TIER_NAMES: [&str; 4] = ["Campamento", "Aldea", "Pueblo", "Ciudad"];
 const TIER_ARTICLE: [&str; 4] = ["un campamento", "una aldea", "un pueblo", "una ciudad"];
 
@@ -1293,6 +1295,7 @@ pub fn damage_building(w: &mut World, bid: u32, dmg: i32) {
 
 pub fn destroy_city(w: &mut World, cid: u32) {
     let Some(c) = w.cities.get_mut(cid as usize).and_then(|c| c.take()) else { return };
+    let stones = ruins::footprints(w, &c);
     for &b in &c.buildings {
         remove_building(w, b);
     }
@@ -1318,7 +1321,7 @@ pub fn destroy_city(w: &mut World, cid: u32) {
         }
     }
     w.log(LogKind::Disaster, format!("{} ha quedado en ruinas", c.name), c.cx, c.cy);
-    books::ruined(w, cid, c.cx, c.cy);
+    ruins::fall(w, &c, stones);
 }
 
 // ---------------------------------------------------------------- realms
@@ -1386,6 +1389,7 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
             * capital.map_or(1.0, |cap| 1.25 - 0.25 * tongue::between(w, cid, cap))
             * books::unrest(w, cid, kid)
             * heart::unrest(w, cid)
+            * relics::unrest(w, kid)
             * unrest;
         if w.rng.chance(p) {
             rebel(w, cid, kid);
@@ -1457,6 +1461,7 @@ fn crown(w: &mut World, kid: u32) {
     let text = format!("{name}{epithet} es coronado en {}", k.name);
     w.log(LogKind::Info, text, x, y);
     society::crowned(w, kid, clan, &name);
+    relics::crowned(w, kid, &name);
     heart::remember(w, id, heart::Cause::Crowned);
 }
 
@@ -1748,6 +1753,7 @@ fn capture_city(w: &mut World, cid: u32, new_k: u32) {
     war::taken(w, old_k, new_k, cx, cy);
     lore::learn_by_conquest(w, old_k, new_k);
     books::looted(w, cid, new_k);
+    relics::seized(w, cid, new_k);
     heart::conquered(w, cid, new_k);
     if !w.cities.iter().flatten().any(|c| c.kingdom == old_k) {
         dissolve_kingdom(w, old_k);

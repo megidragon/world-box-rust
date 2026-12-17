@@ -66,6 +66,8 @@ pub enum Cause {
     Triumph,
     Defeat,
     Roused,
+    Unearthed,
+    Delved,
 }
 
 pub struct CauseInfo {
@@ -106,6 +108,8 @@ impl Cause {
             Cause::Triumph => ("Luchó en una batalla ganada", 16, 2.0),
             Cause::Defeat => ("Luchó en una batalla perdida", -12, 1.0),
             Cause::Roused => ("Los dioses le dieron ánimos en la guerra", 14, 1.0),
+            Cause::Unearthed => ("Volvió de unas ruinas con un tesoro", 20, 2.0),
+            Cause::Delved => ("Exploró unas ruinas sin hallar gran cosa", 4, 0.5),
         };
         CauseInfo { text, weight, years }
     }
@@ -419,6 +423,7 @@ pub fn outlook(w: &World, u: &Unit) -> f32 {
                 v += 4.0;
             }
             v += crate::books::delight(w, c.id);
+            v += crate::relics::pride(w, c.id);
             if w.wars.iter().any(|r| r.a == c.kingdom || r.b == c.kingdom) {
                 v += if u.has(Trait::Warlike) { 8.0 } else { -8.0 };
             }

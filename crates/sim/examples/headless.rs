@@ -47,6 +47,12 @@ fn main() {
     if std::env::var("NOARMIES").is_ok() {
         w.laws.set(Law::Armies, false);
     }
+    if std::env::var("NORUINS").is_ok() {
+        w.laws.set(Law::Ruins, false);
+    }
+    if std::env::var("NORELICS").is_ok() {
+        w.laws.set(Law::Relics, false);
+    }
     if std::env::var("NOEROSION").is_ok() {
         w.laws.set(Law::Erosion, false);
     }
@@ -236,6 +242,12 @@ fn main() {
     }
     if std::env::var("WARS").is_ok() {
         wars(&w);
+    }
+    if std::env::var("RUINS").is_ok() {
+        ruins(&w);
+    }
+    if std::env::var("RELICS").is_ok() {
+        relics(&w);
     }
     if std::env::var("MAGIC").is_ok() {
         arcane(&w);
@@ -555,6 +567,50 @@ fn wars(w: &World) {
             b.winner.map(|k| &b.names[k as usize]),
             b.generals,
             b.last - b.since
+        );
+    }
+}
+
+/// Ruins still standing, and the expeditions sent to them.
+fn relics(w: &World) {
+    use orbis_sim::relics::{self, KINDS};
+    let r = &w.relics;
+    let by_kind: Vec<String> = KINDS.iter().map(|&k| format!("{} {}", r.list.iter().filter(|o| o.kind == k).count(), k.name().to_lowercase())).collect();
+    println!("reliquias: {} hechas ({}) | {} en circulación, {} perdidas, {} tomadas al conquistar", r.made, by_kind.join(", "), r.about().count(), r.lost, r.seized);
+    for o in &r.list {
+        println!("  {} · año {} · {} manos · {}", o.title(), o.year(), o.hands, relics::whereabouts(w, o));
+        for d in &o.story {
+            println!("      año {}: {}", d.year(), d.text);
+        }
+    }
+}
+
+fn ruins(w: &World) {
+    let r = &w.ruins;
+    let standing: Vec<_> = r.iter().collect();
+    let gold: i32 = standing.iter().map(|o| o.gold).sum();
+    let books: usize = standing.iter().map(|o| o.books.len()).sum();
+    println!(
+        "ruinas: {} en pie ({gold} de oro y {books} libros enterrados) | expediciones: {} enviadas, {} de vuelta, {} perdidas, {} en curso | traído: {} de oro, {} libros ({} perdidos)",
+        standing.len(),
+        r.sent,
+        r.back,
+        r.lost,
+        r.parties.len(),
+        r.gold,
+        r.books,
+        r.rescued
+    );
+    for o in &standing {
+        println!(
+            "  {} · cayó el año {} · {} de oro, {} libros, {} escombros, pavor {}, {} visitas",
+            o.title(),
+            o.fell_year(),
+            o.gold,
+            o.books.len(),
+            o.stones.len(),
+            o.dread,
+            o.searched
         );
     }
 }

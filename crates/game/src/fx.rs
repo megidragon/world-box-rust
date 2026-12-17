@@ -341,6 +341,13 @@ impl Fx {
                 }
             }
             Event::Clash { x, y } => self.rings.push(Ring { x, y, radius: 5.0, life: 0.6 }),
+            Event::Dig { x, y } => {
+                // earth and grit thrown up by the spade
+                for _ in 0..4 {
+                    let c = *self.rng.pick(&[0x8a6a4a, 0x6a5038, 0xa8a49a]);
+                    self.spawn(x, y + 0.3, 0.3, 0.7, 1.4, 0.7, 1.0, c, 5.0);
+                }
+            }
             Event::Spell { x0, y0, x1, y1, color } => {
                 if self.threads.len() < 100 {
                     let twist = self.rng.range_f32(0.0, 6.3);

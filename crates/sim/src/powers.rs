@@ -13,6 +13,8 @@ use crate::magic;
 use crate::roads;
 use crate::sea;
 use crate::war;
+use crate::relics;
+use crate::ruins;
 use crate::rng::hash2;
 use crate::species::{self, Kind, SpeciesId};
 use crate::terrain::*;
@@ -81,6 +83,10 @@ pub enum Power {
     Promote,
     /// Heals soldiers and stirs their armies.
     Rouse,
+    /// The nearest town sends an expedition to the ruins.
+    Delve,
+    /// Gives a legendary weapon to the nearest soul.
+    Bestow,
 }
 
 /// Radius of the crater a cataclysm opens.
@@ -223,6 +229,12 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
             war::promote(w, cx, cy, radius);
         }
         Power::Rouse => war::rouse(w, cx, cy, radius),
+        Power::Delve => {
+            ruins::summon(w, cx, cy, radius);
+        }
+        Power::Bestow => {
+            relics::bestow(w, cx, cy, radius);
+        }
         Power::Weather => for_circle(w, cx, cy, radius, |w, x, y, _| {
             let i = w.grid.idx(x, y);
             geology::weather(w, i);

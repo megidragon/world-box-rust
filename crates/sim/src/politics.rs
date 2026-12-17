@@ -96,6 +96,8 @@ pub fn opinion(w: &World, a: u32, b: u32) -> f32 {
     o += crate::magic::regard(w, a, b);
     // nor is a lost standard soon forgotten
     o += crate::war::regard(w, a, b);
+    // nor a crown kept by the enemy
+    o += crate::relics::regard(w, a, b);
     // trading partners value the peace
     if crate::trade::partners(w, a, b) {
         o += 0.25;
@@ -287,6 +289,7 @@ fn plot_with(w: &mut World, kid: u32, forced: bool) {
             risk *= f;
         }
     }
+    risk *= crate::relics::plots(w, kid);
     if !forced && !w.rng.chance(risk) {
         return;
     }
