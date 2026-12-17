@@ -75,6 +75,9 @@ const ASH: [u32; 3] = [0x4a4542, 0x36322f, 0xa83c1c];
 const FARM_SOIL: u32 = 0x7d5433;
 const FARM_FURROW: u32 = 0x5e3e28;
 const CROP: [u32; 4] = [0x7dbb4a, 0x62a83c, 0xb0b84a, 0xe8c64a];
+/// Beds of seaweed, by stage, and the floating ropes they hang from.
+const KELP: [u32; 4] = [0x2c8a50, 0x1f7238, 0x3a6a1c, 0x8a7a18];
+const KELP_ROPE: u32 = 0xd8c090;
 const PLAZA: u32 = 0xa08058;
 const TRACK: [u32; 4] = [0xcca66e, 0xc49c64, 0xb88e58, 0xd6b27c];
 const PAVING: [u32; 4] = [0xd8d4cc, 0xc8c4bc, 0xaeaaa2, 0xe4e0d8];
@@ -291,6 +294,26 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
                 }
                 let o = (iy * 4 + ix) as usize;
                 out[o] = px(mix(rgb(out[o]), hex(SHALLOW_LIGHT), 0.35));
+            }
+        }
+        if g.surface[i] == Surface::Farmland {
+            // a bed of seaweed: fronds seen through the water, taller as they
+            // grow, between the ropes that hold them
+            let stage = if g.flora[i] == Flora::Crop { g.flora_stage[i].min(3) as usize } else { 0 };
+            for k in 0..16usize {
+                let (tx, ty) = (k % 4, k / 4);
+                if ty == 0 && tx % 2 == 0 {
+                    out[k] = px(hex(KELP_ROPE));
+                } else if ty <= stage + 1 {
+                    let c = mul(hex(KELP[stage]), if (x + y + ty as i32) % 2 == 0 { 0.85 } else { 1.0 });
+                    let dense = if tx % 2 == 0 { 0.95 } else { 0.2 + 0.12 * stage as f32 };
+                    out[k] = px(mix(rgb(out[k]), c, dense));
+                }
+            }
+        } else if g.building[i] != 0 {
+            // the shade under a house on stilts
+            for t in out.iter_mut() {
+                *t = px(mul(rgb(*t), 0.72));
             }
         }
         if g.surface[i].is_bridge() {

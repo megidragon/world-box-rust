@@ -430,6 +430,7 @@ fn grow_territory(w: &mut World, cid: u32) {
         return;
     }
     let (cx, cy, me) = (c.cx, c.cy, cid + 1);
+    let seaward = species::wades(c.species);
     let g = &w.grid;
     let mut cands: Vec<(i32, usize)> = Vec::new();
     for y in (cy - r).max(0)..=(cy + r).min(g.h - 1) {
@@ -446,7 +447,8 @@ fn grow_territory(w: &mut World, cid: u32) {
                 .iter()
                 .any(|&(dx, dy)| g.in_bounds(x + dx, y + dy) && g.owner[g.idx(x + dx, y + dy)] == me);
             if adjacent {
-                cands.push((d2 * 8 + (hash2(x, y, me) % 8) as i32, i));
+                let near = if seaward && g.terrain_i(i) == Terrain::Shallow { d2 / 3 } else { d2 };
+                cands.push((near * 8 + (hash2(x, y, me) % 8) as i32, i));
             }
         }
     }
@@ -561,7 +563,9 @@ fn plan_construction(w: &mut World, cid: u32) {
     if c.sites >= max_sites || c.pop + 3 < c.housing || c.wood < wood || c.stone < stone {
         return;
     }
-    let Some((x, y)) = find_site(w, cid, 2, 2, true) else {
+    // the people of the tides like to live over the water
+    let afloat = if species::wades(c.species) && w.rng.chance(0.6) { find_stilt_site(w, cid) } else { None };
+    let Some((x, y)) = afloat.or_else(|| find_site(w, cid, 2, 2, true)) else {
         w.city_mut(cid).unwrap().cramped = true;
         return;
     };
@@ -670,6 +674,40 @@ fn find_site(w: &mut World, cid: u32, bw: i32, bh: i32, hills: bool) -> Option<(
     Some(found[k])
 }
 
+/// A spot for a house on stilts: shallow water of the town's own, near the
+/// shore and clear of its port.
+fn find_stilt_site(w: &mut World, cid: u32) -> Option<(i32, i32)> {
+    let (cx, cy, r) = w.city(cid).map(|c| (c.cx, c.cy, c.radius()))?;
+    let port = sea::port_of(w, cid).map(|b| (b.x, b.y));
+    let g = &w.grid;
+    let free = |x: i32, y: i32| {
+        (y - 1..=y + 2).all(|yy| {
+            (x - 1..=x + 2).all(|xx| {
+                g.in_bounds(xx, yy) && {
+                    let i = g.idx(xx, yy);
+                    let inside = (x..x + 2).contains(&xx) && (y..y + 2).contains(&yy);
+                    g.building[i] == 0 && (!inside || g.terrain_i(i) == Terrain::Shallow && g.surface[i] == Surface::Natural && g.owner[i] == cid + 1)
+                }
+            })
+        })
+    };
+    let mut found: Vec<(i32, i32)> = Vec::new();
+    for ring in 2..=r {
+        for k in 0..8 * ring {
+            let (dx, dy) = ring_point(ring, k);
+            let (x, y) = (cx + dx, cy + dy);
+            let clear = port.is_none_or(|(px, py)| (px - x).abs().max((py - y).abs()) > 4);
+            if clear && free(x, y) && g.count_around(x, y, 3, |i| g.walkable_i(i)) >= 3 {
+                found.push((x, y));
+            }
+        }
+        if found.len() >= 4 {
+            break;
+        }
+    }
+    if found.is_empty() { None } else { Some(*w.rng.pick(&found)) }
+}
+
 /// Can a `bw`x`bh` building stand with its top-left at (x, y)? Buildings
 /// keep a one-tile gap between them so that streets stay open.
 pub fn footprint_ok(g: &Grid, x: i32, y: i32, bw: i32, bh: i32, hills: bool, owner: Option<u32>) -> bool {
@@ -738,6 +776,7 @@ fn plan_farms(w: &mut World, cid: u32) {
     }
     let (cx, cy, r, me) = (c.cx, c.cy, c.radius(), cid + 1);
     let terraces = c.species == STONEBORN;
+    let seaweed = species::wades(c.species);
     let missing = (want - c.farms) as usize;
     let g = &w.grid;
     let mut cands: Vec<(i32, usize)> = Vec::new();
@@ -748,7 +787,7 @@ fn plan_farms(w: &mut World, cid: u32) {
                 || g.surface[i] != Surface::Natural
                 || g.building[i] != 0
                 || g.fire[i] != 0
-                || !(g.terrain_i(i) == Terrain::Land || (terraces && g.terrain_i(i) == Terrain::Hills))
+                || !(g.terrain_i(i) == Terrain::Land || (terraces && g.terrain_i(i) == Terrain::Hills) || (seaweed && g.terrain_i(i) == Terrain::Shallow))
                 || g.flora[i] == Flora::Tree
             {
                 continue;
@@ -761,7 +800,9 @@ fn plan_farms(w: &mut World, cid: u32) {
                 .iter()
                 .filter(|&&(dx, dy)| g.in_bounds(x + dx, y + dy) && g.surface[g.idx(x + dx, y + dy)] == Surface::Farmland)
                 .count() as i32;
-            cands.push((d2 - 12 * adj, i));
+            // beds of seaweed before any field ashore
+            let wet = if g.is_water_i(i) { 1000 } else { 0 };
+            cands.push((d2 - 12 * adj - wet, i));
         }
     }
     cands.sort_unstable();
@@ -827,7 +868,11 @@ fn births(w: &mut World, cid: u32) {
     let prolific = if society::city_has(w, cid, Custom::Prolific) { 1.2 } else { 1.0 }
         * if religion::city_holds(w, cid, Tenet::Fertility) { 1.15 } else { 1.0 };
     let pilgrims = if wonders::owns(w, kingdom, Wonder::Sanctuary) { 1.15 } else { 1.0 };
-    let odds = species::def(species).breed * era::def(w.era.era).births * season::births(season::of(w)) * fertility * prolific * pilgrims;
+    let mut thaw = season::births(season::of(w));
+    if species::winters_well(species) {
+        thaw = thaw.max(1.0);
+    }
+    let odds = species::def(species).breed * era::def(w.era.era).births * thaw * fertility * prolific * pilgrims;
     if !w.rng.chance(odds) {
         return;
     }
@@ -927,8 +972,14 @@ fn expansion(w: &mut World, cid: u32) {
             continue;
         }
         if site_ok(w, x, y, species) {
-            site = Some((x, y));
-            break;
+            // the first that will do, unless one they like better turns up
+            let liked = suits(&w.grid, x, y, species);
+            if liked || site.is_none() {
+                site = Some((x, y));
+            }
+            if liked {
+                break;
+            }
         }
     }
     let Some((sx, sy)) = site else {
@@ -969,6 +1020,18 @@ pub fn recruit_settlers(w: &mut World, cid: u32, site: (i32, i32), max: usize) -
         chosen.push(u.id);
     }
     chosen
+}
+
+/// Is this the kind of country a people likes to settle in? Most do not
+/// mind; the folk of the snows and of the tides do.
+pub fn suits(g: &Grid, x: i32, y: i32, species: SpeciesId) -> bool {
+    if species::wades(species) {
+        g.count_around(x, y, 5, |i| g.terrain_i(i) == Terrain::Shallow) >= 12
+    } else if species::herds(species) {
+        g.in_bounds(x, y) && g.biome[g.idx(x, y)] == Biome::Cold
+    } else {
+        true
+    }
 }
 
 /// Is (x, y) a good spot for a new town hall?
@@ -1099,6 +1162,7 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         k.capital = Some(cid);
     }
     let realm = k.name.clone();
+    crafts::arrive(w, cid);
     let text = if existing.is_some() {
         format!("{realm} funda {name}")
     } else {

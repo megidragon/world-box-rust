@@ -27,9 +27,11 @@ pub const CRAB: SpeciesId = 19;
 pub const GUARDIAN: SpeciesId = 20;
 pub const EMBERBIRD: SpeciesId = 21;
 pub const OGRE: SpeciesId = 22;
-pub const COUNT: usize = 23;
+pub const NIVAL: SpeciesId = 23;
+pub const TIDEFOLK: SpeciesId = 24;
+pub const COUNT: usize = 25;
 
-pub const SAPIENTS: [SpeciesId; 4] = [HUMAN, SYLVAN, STONEBORN, SAURIAN];
+pub const SAPIENTS: [SpeciesId; 6] = [HUMAN, SYLVAN, STONEBORN, SAURIAN, NIVAL, TIDEFOLK];
 pub const ANIMALS: [SpeciesId; 13] = [SHEEP, RABBIT, DEER, GOAT, CAMEL, CRAB, WOLF, FOX, BEAR, EAGLE, FISH, WHALE, SHARK];
 pub const MONSTERS: [SpeciesId; 6] = [GOLEM, SERPENT, SKELETON, GUARDIAN, EMBERBIRD, OGRE];
 
@@ -52,6 +54,8 @@ pub enum Habitat {
     Sea,
     /// Beaches by the water.
     Coast,
+    /// The cold lands.
+    Tundra,
 }
 
 #[derive(Debug)]
@@ -693,6 +697,58 @@ pub static SPECIES: [SpeciesDef; COUNT] = [
         fem: false,
         genes: &[],
     },
+    SpeciesDef {
+        name: "Nívalo",
+        plural: "Nívalos",
+        description: "Gente grande y velluda de las tierras frías. Viven de ordeñar sus rebaños, y el invierno no los frena.",
+        kind: Kind::Sapient,
+        hp: 40,
+        damage: 6,
+        attack_cooldown: 22,
+        speed: 0.1,
+        lifespan: (70, 100),
+        adult_age: 16,
+        eat_every: 210,
+        breed: 0.33,
+        aggression: 0.2,
+        sight: 8,
+        habitat: Habitat::Tundra,
+        base_cap: 0,
+        farms: false,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 7,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[(Trait::Giant, 1.8), (Trait::Robust, 1.5), (Trait::Albino, 1.6), (Trait::Sluggish, 1.3)],
+    },
+    SpeciesDef {
+        name: "Mareño",
+        plural: "Mareños",
+        description: "Gente anfibia de las costas. Nadan por las aguas bajas, cultivan algas en ellas y levantan casas sobre pilotes.",
+        kind: Kind::Sapient,
+        hp: 28,
+        damage: 5,
+        attack_cooldown: 17,
+        speed: 0.1,
+        lifespan: (55, 80),
+        adult_age: 14,
+        eat_every: 200,
+        breed: 0.35,
+        aggression: 0.15,
+        sight: 9,
+        habitat: Habitat::Coast,
+        base_cap: 0,
+        farms: true,
+        orchards: false,
+        plants_trees: false,
+        house_wood: 8,
+        house_stone: 0,
+        food_value: 0,
+        fem: false,
+        genes: &[(Trait::Small, 1.5), (Trait::KeenEyed, 1.4), (Trait::Fecund, 1.2), (Trait::Melanic, 1.5)],
+    },
 ];
 
 #[inline]
@@ -703,6 +759,36 @@ pub fn def(id: SpeciesId) -> &'static SpeciesDef {
 #[inline]
 pub fn is_sapient(id: SpeciesId) -> bool {
     def(id).kind == Kind::Sapient
+}
+
+/// Place of a people among the peoples, for tables that list only them.
+pub fn people(id: SpeciesId) -> Option<usize> {
+    SAPIENTS.iter().position(|&s| s == id)
+}
+
+/// Walks on land and swims through shallow water just the same.
+#[inline]
+pub fn wades(id: SpeciesId) -> bool {
+    id == TIDEFOLK
+}
+
+/// Lives off its herds rather than off fields or orchards.
+#[inline]
+pub fn herds(id: SpeciesId) -> bool {
+    id == NIVAL
+}
+
+/// Winter is their season: it neither slows their births nor whets their
+/// hunger.
+#[inline]
+pub fn winters_well(id: SpeciesId) -> bool {
+    id == NIVAL
+}
+
+/// Beasts that let people milk them.
+#[inline]
+pub fn tame(id: SpeciesId) -> bool {
+    matches!(id, SHEEP | GOAT | CAMEL | DEER)
 }
 
 /// Flies over land and water alike, paying no heed to the ground.
@@ -743,4 +829,148 @@ pub fn self_feeding(id: SpeciesId) -> bool {
 #[inline]
 pub fn swims(id: SpeciesId) -> bool {
     def(id).habitat == Habitat::Sea
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::civ::{self, BuildingKind};
+    use crate::genetics;
+    use crate::season;
+    use crate::terrain::{Biome, Flora, H_LAND, Surface, Terrain};
+    use crate::world::World;
+
+    /// A meadow to the west and a shallow bay to the east, from x = 34 on.
+    fn shore() -> World {
+        let mut w = World::empty(64, 48, 4);
+        for y in 0..48 {
+            for x in 0..64 {
+                let i = w.grid.idx(x, y);
+                w.grid.height[i] = if x < 34 { H_LAND + 20 } else { H_LAND - 25 };
+                if x < 34 {
+                    (w.grid.flora[i], w.grid.flora_stage[i]) = (Flora::Grass, 3);
+                }
+            }
+        }
+        assert_eq!(w.grid.terrain(40, 24), Terrain::Shallow);
+        w.grid.compute_regions();
+        w.regions_dirty = false;
+        w
+    }
+
+    /// A town of eight grown people at (x, 24).
+    fn town(w: &mut World, sp: SpeciesId, x: i32) -> u32 {
+        let id = w.spawn_unit(sp, x, 24, 25.0).unwrap();
+        let mut founder = w.units.take(id.idx as usize).unwrap();
+        let cid = civ::found_city(w, &mut founder, x, 24, None).unwrap();
+        w.units.put_back(id.idx as usize, founder);
+        for k in 0..7 {
+            let id = w.spawn_unit(sp, x - 3 + k, 27, 20.0).unwrap();
+            let mut u = w.units.take(id.idx as usize).unwrap();
+            civ::join_city(w, &mut u, cid);
+            w.units.put_back(id.idx as usize, u);
+        }
+        civ::census(w);
+        cid
+    }
+
+    #[test]
+    fn every_people_has_its_place() {
+        assert_eq!(SPECIES.len(), COUNT);
+        for (k, sp) in SAPIENTS.into_iter().enumerate() {
+            assert_eq!(people(sp), Some(k));
+            assert!(is_sapient(sp));
+        }
+        assert_eq!((0..COUNT as u8).filter(|&s| is_sapient(s)).count(), SAPIENTS.len());
+        assert_eq!(people(SHEEP), None);
+    }
+
+    #[test]
+    fn the_tidefolk_farm_and_live_on_the_shallows() {
+        let mut w = shore();
+        let cid = town(&mut w, TIDEFOLK, 30);
+        w.city_mut(cid).unwrap().wood = 200;
+        let (mut swam, mut beds) = (false, 0);
+        for _ in 0..500 {
+            w.step_days(1);
+            let wet = |x: f32, y: f32| w.grid.terrain(x as i32, y as i32) == Terrain::Shallow;
+            swam |= w.units.iter().any(|u| u.species == TIDEFOLK && wet(u.x, u.y));
+            beds = beds.max((0..w.grid.len()).filter(|&i| w.grid.surface[i] == Surface::Farmland && w.grid.is_water_i(i)).count());
+        }
+        assert!(swam, "they go into the water");
+        assert!(beds >= 3, "and tend seaweed there: {beds} beds");
+        let c = w.city(cid).unwrap();
+        assert!(c.pop >= 8, "nobody drowns or starves: {}", c.pop);
+        let stilts = w.buildings.iter().flatten().filter(|b| b.kind == BuildingKind::House && b.done() && w.grid.terrain(b.x, b.y) == Terrain::Shallow).count();
+        assert!(stilts >= 1, "some houses stand on stilts");
+    }
+
+    #[test]
+    fn warriors_of_the_tides_march_from_the_water_too() {
+        let mut w = shore();
+        let (ours, theirs) = (town(&mut w, TIDEFOLK, 30), town(&mut w, HUMAN, 8));
+        let realm = |w: &World, c: u32| w.city(c).unwrap().kingdom;
+        let (a, b) = (realm(&w, ours), realm(&w, theirs));
+        civ::declare_war(&mut w, a, b);
+        w.kingdoms[a as usize].as_mut().unwrap().target = Some(theirs);
+        let swimmers: Vec<_> = (0..8).map(|k| w.spawn_unit(TIDEFOLK, 36, 20 + k, 20.0).unwrap()).collect();
+        for &id in &swimmers {
+            let mut u = w.units.take(id.idx as usize).unwrap();
+            civ::join_city(&mut w, &mut u, ours);
+            u.job = crate::unit::Job::Warrior;
+            w.units.put_back(id.idx as usize, u);
+        }
+        w.step();
+        let off = |u: &&crate::unit::Unit| matches!(u.task, crate::unit::Task::March { .. });
+        let mut marching = 0;
+        for _ in 0..40 {
+            w.step();
+            marching = marching.max(swimmers.iter().filter_map(|&id| w.units.get(id)).filter(off).count());
+        }
+        assert!(marching >= 3, "only {marching} set out");
+    }
+
+    #[test]
+    fn others_still_stay_out_of_the_water() {
+        let mut w = shore();
+        town(&mut w, HUMAN, 30);
+        for _ in 0..200 {
+            w.step_days(1);
+            assert!(w.units.iter().filter(|u| u.species == HUMAN && !u.aboard()).all(|u| w.grid.walkable(u.tile().0, u.tile().1)));
+        }
+        assert!((0..w.grid.len()).all(|i| w.grid.surface[i] != Surface::Farmland || !w.grid.is_water_i(i)));
+    }
+
+    #[test]
+    fn the_nivals_live_off_their_herds_through_the_winter() {
+        let mut w = shore();
+        w.grid.biome.fill(Biome::Cold);
+        let cid = town(&mut w, NIVAL, 18);
+        assert!(w.units.iter().filter(|u| tame(u.species)).count() >= 4, "they bring their first beasts");
+        // past the winter, with neither fields nor bushes
+        w.tick = season::LENGTH * 2;
+        w.step_days(420);
+        let c = w.city(cid).unwrap();
+        assert!(c.pop >= 8 && c.food > 0, "{} people, {} food", c.pop, c.food);
+        assert_eq!(c.farms, 0);
+        assert!(crate::crafts::herd(&w, cid) >= 4, "the herd is kept");
+    }
+
+    #[test]
+    fn new_peoples_find_their_roots_in_old_worlds() {
+        let mut w = shore();
+        // a world from before them, where a branch has taken their index
+        w.lineages.truncate(23);
+        let mut branch = w.lineages[SHEEP as usize].clone();
+        (branch.id, branch.parent) = (23, Some(SHEEP as u32));
+        w.lineages.push(branch);
+        w.rebuild_runtime();
+        assert_eq!(w.lineages.len(), COUNT + 1);
+        for sp in 0..COUNT as u8 {
+            let root = &w.lineages[genetics::root(&w.lineages, sp) as usize];
+            assert!(root.species == sp && root.is_root());
+        }
+        let id = w.spawn_unit(NIVAL, 10, 10, 20.0).unwrap();
+        assert_eq!(w.lineages[w.units.get(id).unwrap().lineage as usize].species, NIVAL);
+    }
 }

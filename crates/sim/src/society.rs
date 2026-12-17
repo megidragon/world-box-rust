@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::events::LogKind;
 use crate::names;
 use crate::rng::Rng;
-use crate::species::{HUMAN, SAURIAN, STONEBORN, SYLVAN, SpeciesId};
+use crate::species::{HUMAN, NIVAL, SAURIAN, STONEBORN, SYLVAN, SpeciesId, TIDEFOLK};
 use crate::world::{DAYS_PER_MONTH, World};
 
 /// Clan of creatures that have none (animals).
@@ -128,6 +128,12 @@ fn bias(species: SpeciesId, c: Custom) -> f32 {
         (SAURIAN, Custom::Prolific) => 2.0,
         (SAURIAN, Custom::Expansive) => 1.5,
         (HUMAN, Custom::Seafaring | Custom::Farming) => 1.4,
+        (NIVAL, Custom::Loyal) => 3.0,
+        (NIVAL, Custom::Craftsmen) => 2.0,
+        (NIVAL, Custom::Seafaring) => 0.3,
+        (TIDEFOLK, Custom::Seafaring) => 3.0,
+        (TIDEFOLK, Custom::Expansive) => 1.5,
+        (TIDEFOLK, Custom::Mining) => 0.3,
         _ => 1.0,
     }
 }

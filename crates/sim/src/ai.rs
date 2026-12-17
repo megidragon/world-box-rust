@@ -15,7 +15,7 @@ use crate::genetics::Heritage;
 use crate::grid::{Grid, nearest_walkable, nearest_water, search_ring};
 use crate::heart;
 use crate::laws::Law;
-use crate::path::{Medium, PathResult, line_path};
+use crate::path::{Medium, PathResult, line_path_in};
 use crate::religion::{self, Tenet};
 use crate::roads;
 use crate::sea;
@@ -31,6 +31,10 @@ use crate::world::{TICKS_PER_DAY, World};
 const STARVING: u16 = 4;
 const MELEE: f32 = 1.2;
 const CLAIM_TICKS: u32 = 500;
+/// Food a beast of the herd gives when milked, and how long until it can be
+/// milked again, in ticks.
+const MILK: u8 = 4;
+const MILKED: u16 = 30 * TICKS_PER_DAY as u16;
 /// Victories that turn a fighter into a veteran.
 const VETERAN_KILLS: u16 = 5;
 
@@ -65,7 +69,8 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     if my_hour {
         if w.laws.get(Law::Hunger) {
             // harsh eras and winters make creatures hungrier, kind eras less so
-            let extra = era::def(w.era.era).hunger * season::hunger(season::of(w)) - 1.0;
+            let chill = if species::winters_well(u.species) { 1.0 } else { season::hunger(season::of(w)) };
+            let extra = era::def(w.era.era).hunger * chill - 1.0;
             let inc = if extra > 0.0 && w.rng.chance(extra) {
                 2
             } else if extra < 0.0 && w.rng.chance(-extra) {
@@ -171,6 +176,9 @@ fn hazards(w: &mut World, u: &mut Unit) {
         }
     }
     let t = w.grid.terrain_i(i);
+    if t == Terrain::Shallow && species::wades(u.species) {
+        return;
+    }
     if t.is_water() && !w.grid.surface[i].is_bridge() || t == Terrain::Peak {
         // Stranded by a terrain change: head for dry land or drown.
         if u.path.is_empty() {
@@ -841,7 +849,7 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         }
         // with full stores there is nothing to fetch: idle hands stay home
         Job::Farmer => !food_full && (find_farm(w, u, cid) || find_forage(w, u, Some((hx, hy)))),
-        Job::Gatherer => !food_full && (find_forage(w, u, Some((hx, hy))) || find_fish(w, u, hx, hy) || find_hunt(w, u, 12)),
+        Job::Gatherer => !food_full && (find_herd(w, u, hx, hy) || find_forage(w, u, Some((hx, hy))) || find_fish(w, u, hx, hy) || find_hunt(w, u, 12)),
         Job::Woodcutter => !wood_full && find_tree(w, u, cid, hx, hy),
         Job::Miner => !stone_full && find_rock(w, u, hx, hy),
         Job::Builder => find_build(w, u, cid) || find_road(w, u, cid) || (!wood_full && find_tree(w, u, cid, hx, hy)),
@@ -871,7 +879,8 @@ fn nomad(w: &mut World, u: &mut Unit) {
         }
     }
     let (tx, ty) = u.tile();
-    if w.laws.get(Law::Founding) && civ::site_ok(w, tx, ty, u.species) {
+    // they look for the lands they like best, but not for ever
+    if w.laws.get(Law::Founding) && civ::site_ok(w, tx, ty, u.species) && (civ::suits(&w.grid, tx, ty, u.species) || w.rng.chance(0.04)) {
         let kingdom = u.kingdom;
         if civ::found_city(w, u, tx, ty, kingdom).is_some() {
             u.task = Task::Wait { until: w.tick + 10 };
@@ -911,6 +920,14 @@ fn city_to_join(w: &World, u: &Unit) -> Option<(u32, i32, i32)> {
     best
 }
 
+/// The region a creature stands on or, for one swimming, that of the shore
+/// next to it.
+fn land_of(g: &Grid, u: &Unit) -> Option<u32> {
+    let (x, y) = u.tile();
+    let (x, y) = if species::wades(u.species) { nearest_walkable(g, x, y, 5)? } else { (x, y) };
+    g.in_bounds(x, y).then(|| g.region[g.idx(x, y)])
+}
+
 fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
     if let Some(kid) = u.kingdom {
         let target = w.kingdom(kid).and_then(|k| k.target);
@@ -918,8 +935,7 @@ fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
         if let (Some(target), true) = (target, u.id.idx % 4 != 0) {
             if let Some(tc) = w.city(target) {
                 // only those who can get there on foot; the rest wait for the fleet
-                let (ux, uy) = u.tile();
-                let same_land = w.grid.in_bounds(ux, uy) && w.grid.region[w.grid.idx(ux, uy)] == w.grid.region[w.grid.idx(tc.cx, tc.cy)];
+                let same_land = land_of(&w.grid, u).is_some_and(|r| r == w.grid.region[w.grid.idx(tc.cx, tc.cy)]);
                 if same_land && w.at_war(kid, tc.kingdom) {
                     let near = u.dist2(tc.cx as f32 + 0.5, tc.cy as f32 + 0.5) <= 36.0;
                     u.task = if near { Task::Siege { city: target } } else { Task::March { city: target } };
@@ -1181,9 +1197,46 @@ fn shallow_neighbor(g: &Grid, x: i32, y: i32) -> Option<(i32, i32)> {
         .find(|&(nx, ny)| g.in_bounds(nx, ny) && g.terrain(nx, ny) == Terrain::Shallow)
 }
 
+/// A beast of the town's herd that nobody has milked lately. It stands still
+/// while the herder walks up to it.
+fn find_herd(w: &mut World, u: &mut Unit, hx: i32, hy: i32) -> bool {
+    if !species::herds(u.species) {
+        return false;
+    }
+    let mut best: Option<(UnitId, (i32, i32), f32)> = None;
+    w.spatial.for_each_near(u.x, u.y, 14.0, |idx| {
+        let Some(o) = w.units.get_idx(idx).filter(|o| species::tame(o.species) && o.is_adult() && o.cooldown == 0) else { return };
+        let (d2, t) = (u.dist2(o.x, o.y), o.tile());
+        if best.is_none_or(|b| d2 < b.2) && within(t.0, t.1, hx, hy, crafts::HERD_REACH as i32 + 3) && matches!(o.task, Task::Idle | Task::Wait { .. } | Task::Move { .. }) {
+            best = Some((o.id, t, d2));
+        }
+    });
+    let Some((id, t, d2)) = best else { return false };
+    if !start_work(w, u, Work::Milk, t, t, id.idx) {
+        return false;
+    }
+    if !matches!(u.task, Task::Work { .. }) {
+        return true;
+    }
+    let walk = (d2.sqrt() / 0.07) as u64;
+    if let Some(o) = w.units.get_mut(id) {
+        o.path.clear();
+        o.task = Task::Wait { until: w.tick + walk + Work::Milk.duration() as u64 };
+        o.cooldown = MILKED;
+    }
+    true
+}
+
 fn find_fish(w: &mut World, u: &mut Unit, hx: i32, hy: i32) -> bool {
     let now = w.tick as u32;
     let (ux, uy) = u.tile();
+    if species::wades(u.species) {
+        // straight into the water after them
+        let found = search_ring(&w.grid, &mut w.rng, ux, uy, 14, |g, i, x, y| {
+            g.terrain_i(i) == Terrain::Shallow && g.building[i] == 0 && g.claim[i] <= now && within(x, y, hx, hy, 22)
+        });
+        return found.is_some_and(|t| start_work(w, u, Work::Fish, t, t, 0));
+    }
     let found = search_ring(&w.grid, &mut w.rng, ux, uy, 14, |g, i, x, y| {
         g.walkable_i(i) && g.claim[i] <= now && within(x, y, hx, hy, 22) && shallow_neighbor(g, x, y).is_some()
     });
@@ -1195,11 +1248,13 @@ fn find_fish(w: &mut World, u: &mut Unit, hx: i32, hy: i32) -> bool {
 fn find_farm(w: &mut World, u: &mut Unit, cid: u32) -> bool {
     let (now, me) = (w.tick as u32, cid + 1);
     let (ux, uy) = u.tile();
+    let swims = species::wades(u.species);
     // Ripe crops first, then any field that needs tending.
     for pass in 0..2 {
         let found = search_ring(&w.grid, &mut w.rng, ux, uy, 16, |g, i, _, _| {
             g.owner[i] == me
                 && g.surface[i] == Surface::Farmland
+                && (swims || !g.is_water_i(i))
                 && g.claim[i] <= now
                 && g.fire[i] == 0
                 && if pass == 0 {
@@ -1231,7 +1286,9 @@ fn find_build(w: &mut World, u: &mut Unit, cid: u32) -> bool {
     }
     let Some((bid, pos, _)) = best else { return false };
     let door = w.building(bid).map(|b| b.door()).unwrap();
-    let Some(spot) = nearest_walkable(&w.grid, door.0, door.1, 2) else { return false };
+    let afloat = species::wades(u.species) && w.grid.in_bounds(door.0, door.1) && w.grid.terrain(door.0, door.1) == Terrain::Shallow;
+    let spot = if afloat { Some(door) } else { nearest_walkable(&w.grid, door.0, door.1, 2) };
+    let Some(spot) = spot else { return false };
     start_work(w, u, Work::Build, pos, spot, bid)
 }
 
@@ -1269,6 +1326,10 @@ fn find_hunt(w: &mut World, u: &mut Unit, r: i32) -> bool {
         if species::def(o.species).kind != Kind::Grazer || species::swims(o.species) {
             return;
         }
+        // and herders, their own herd, unless they are starving
+        if species::herds(u.species) && species::tame(o.species) && u.hunger <= u.eat_every() * 2 {
+            return;
+        }
         let d2 = u.dist2(o.x, o.y);
         if d2 <= rr && best.is_none_or(|b| d2 < b.1) {
             best = Some((o.id, d2));
@@ -1284,6 +1345,12 @@ fn find_hunt(w: &mut World, u: &mut Unit, r: i32) -> bool {
 }
 
 // ------------------------------------------------------------ movement
+
+/// Where those who go on foot can go.
+#[inline]
+fn ground(sp: SpeciesId) -> Medium {
+    if species::wades(sp) { Medium::Shore } else { Medium::Land }
+}
 
 /// Plans a path to (gx, gy) into `u.path`.
 pub fn navigate(w: &mut World, u: &mut Unit, gx: i32, gy: i32, max_nodes: u32) -> Nav {
@@ -1313,13 +1380,14 @@ pub fn navigate(w: &mut World, u: &mut Unit, gx: i32, gy: i32, max_nodes: u32) -
             PathResult::Unreachable => Nav::Unreachable,
         };
     }
-    if !w.grid.walkable(gx, gy) {
+    let medium = ground(u.species);
+    if !medium.passable_xy(&w.grid, gx, gy) {
         return Nav::Unreachable;
     }
     let far = (start.0 - gx).abs().max((start.1 - gy).abs());
     // short trips go straight, unless the straight line climbs a mountain:
     // then the route is planned, so it goes round if it can
-    if far <= 14 && line_path(&w.grid, start, (gx, gy), &mut u.path) {
+    if far <= 14 && line_path_in(&w.grid, medium, start, (gx, gy), &mut u.path) {
         let climbs = u.path.iter().any(|&(x, y)| w.grid.terrain(x as i32, y as i32) == Terrain::Mountain);
         if !climbs || matches!(u.species, species::GOAT | species::GOLEM) {
             return Nav::Ok;
@@ -1329,7 +1397,7 @@ pub fn navigate(w: &mut World, u: &mut Unit, gx: i32, gy: i32, max_nodes: u32) -
     if w.path_budget < 150 {
         return Nav::Busy;
     }
-    let (res, used) = w.pathfinder.find(&w.grid, start, (gx, gy), max_nodes.min(w.path_budget), &mut u.path);
+    let (res, used) = w.pathfinder.find_in(&w.grid, medium, start, (gx, gy), max_nodes.min(w.path_budget), &mut u.path);
     w.path_budget = w.path_budget.saturating_sub(used.max(1));
     match res {
         PathResult::Found | PathResult::Partial => Nav::Ok,
@@ -1361,7 +1429,7 @@ fn wander_near(w: &mut World, u: &mut Unit, cx: i32, cy: i32, r: i32) {
     for _ in 0..4 {
         let x = cx + w.rng.range(-r, r + 1);
         let y = cy + w.rng.range(-r, r + 1);
-        if !(w.grid.walkable(x, y) || flies && w.grid.in_bounds(x, y)) {
+        if !(ground(u.species).passable_xy(&w.grid, x, y) || flies && w.grid.in_bounds(x, y)) {
             continue;
         }
         match navigate(w, u, x, y, 300) {
@@ -1386,7 +1454,7 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
     } else if swimmer {
         w.grid.in_bounds(nx, ny) && w.grid.is_water_i(w.grid.idx(nx, ny))
     } else {
-        w.grid.walkable(nx, ny)
+        ground(u.species).passable_xy(&w.grid, nx, ny)
     };
     if !open {
         u.path.clear();
@@ -1428,7 +1496,9 @@ fn step(w: &World, u: &mut Unit, def: &SpeciesDef) {
 pub fn biome_pace(sp: SpeciesId, b: Biome) -> f32 {
     match (sp, b) {
         // saurians are at home in the mud
-        (species::SAURIAN | species::CRAB, Biome::Marsh) => 1.0,
+        (species::SAURIAN | species::CRAB | species::TIDEFOLK, Biome::Marsh) => 1.0,
+        // long legs for the snow
+        (species::NIVAL, Biome::Cold) => 1.1,
         (_, Biome::Marsh) => 0.65,
         (_, Biome::Savanna) => 1.1,
         _ => 1.0,
@@ -1444,7 +1514,8 @@ pub fn terrain_pace(sp: SpeciesId, t: Terrain, swimmer: bool) -> f32 {
         (species::GOAT | species::GOLEM, Terrain::Mountain) => 0.85,
         (species::STONEBORN | species::OGRE, Terrain::Hills) => 0.9,
         (species::STONEBORN | species::OGRE, Terrain::Mountain) => 0.6,
-        (species::CAMEL, Terrain::Sand) => 1.0,
+        (species::CAMEL | species::TIDEFOLK, Terrain::Sand) => 1.0,
+        (species::TIDEFOLK, Terrain::Shallow) => 1.3,
         (_, Terrain::Hills) => 0.7,
         (_, Terrain::Mountain) => 0.35,
         (_, Terrain::Sand) => 0.85,
@@ -1619,6 +1690,7 @@ fn work_valid(w: &World, work: Work, (tx, ty): (i32, i32), target: u32) -> bool 
         Work::Build => w.building(target).is_some_and(|b| !b.done()),
         Work::Extinguish => return g.fire[i] > 0,
         Work::Pave => roads::wanted(w, Some(target), i),
+        Work::Milk => w.units.get_idx(target).is_some_and(|o| species::tame(o.species) && o.dist2(tx as f32 + 0.5, ty as f32 + 0.5) < 6.5),
     }
 }
 
@@ -1685,7 +1757,7 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             };
             let harvest = 10 + water + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 } + season::harvest_bonus(season) + stars as i32 + 2 * observatory as i32;
             // frozen fields in the cold lands' winter barely move along
-            let field = season::fieldwork(season, w.grid.biome[i]);
+            let field = if w.grid.is_water_i(i) { 1.0 } else { season::fieldwork(season, w.grid.biome[i]) };
             let field = if observatory { 1.0 } else if stars { (field + 1.0) / 2.0 } else { field };
             let thaw = w.rng.chance(field);
             let g = &mut w.grid;
@@ -1732,6 +1804,10 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             if let Some(cid) = u.city {
                 roads::lay(w, cid, i);
             }
+        }
+        Work::Milk => {
+            let skilled = u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Husbandry));
+            give_food(u, MILK + skilled as u8);
         }
     }
 }

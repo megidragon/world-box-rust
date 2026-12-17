@@ -29,6 +29,7 @@ use crate::roads;
 use crate::sea::{self, Boat};
 use crate::society::{self, Clan, Culture, NO_CLAN};
 use crate::spatial::SpatialGrid;
+use crate::terrain::Terrain;
 use crate::tongue;
 use crate::trade::{self, Caravan, Route};
 use crate::species::{self, Kind, SpeciesId};
@@ -91,7 +92,7 @@ pub struct World {
     pub laws: Laws,
     pub era: EraState,
     pub ongoing: Vec<Ongoing>,
-    /// Family tree of every species; the first `species::COUNT` are the roots.
+    /// Family tree of every species; `genetics::root` finds where each starts.
     pub lineages: Vec<Lineage>,
     /// Every boat afloat, by id (slots are never reused).
     pub boats: Vec<Option<Boat>>,
@@ -185,6 +186,7 @@ impl World {
         self.regions_dirty = false;
         self.path_budget = PATH_BUDGET;
         self.laws.normalize();
+        genetics::graft(&mut self.lineages);
         for u in self.units.iter_mut() {
             u.refresh_mods();
         }
@@ -371,7 +373,8 @@ impl World {
             traits |= genetics::character(&mut self.rng, &[]);
             clan = society::new_clan(self, species);
         }
-        self.spawn_with(species, x, y, age_years, (genes, traits), species as u32, 0, clan)
+        let root = genetics::root(&self.lineages, species);
+        self.spawn_with(species, x, y, age_years, (genes, traits), root, 0, clan)
     }
 
     /// Creates a newborn of one or two parents.
@@ -406,7 +409,13 @@ impl World {
         generation: u16,
         clan: u32,
     ) -> Option<UnitId> {
-        let (x, y) = if species::swims(species) { nearest_water(&self.grid, x, y, 6)? } else { nearest_walkable(&self.grid, x, y, 3)? };
+        let (x, y) = if species::swims(species) {
+            nearest_water(&self.grid, x, y, 6)?
+        } else if species::wades(species) && self.grid.in_bounds(x, y) && self.grid.terrain(x, y) == Terrain::Shallow {
+            (x, y)
+        } else {
+            nearest_walkable(&self.grid, x, y, 3)?
+        };
         let def = species::def(species);
         let year = if species::fleeting(species) { 18 * TICKS_PER_DAY as u32 } else { TICKS_PER_YEAR as u32 };
         let life_years = self.rng.range(def.lifespan.0 as i32, def.lifespan.1 as i32 + 1) as u32;

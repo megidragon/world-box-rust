@@ -8,7 +8,7 @@ use orbis_sim::disasters::Disaster;
 use orbis_sim::rng::hash2;
 use orbis_sim::sea::{Boat, BoatKind};
 use orbis_sim::species::{self, Kind};
-use orbis_sim::terrain::{Biome, Flora};
+use orbis_sim::terrain::{Biome, Flora, Terrain};
 use orbis_sim::trade::Caravan;
 use orbis_sim::traits::Trait;
 use orbis_sim::unit::{Resource, Unit, UnitId};
@@ -323,7 +323,7 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
     let art = ctx.art;
     let w = ctx.world;
     let city = w.city(b.city);
-    let sp = (b.species as usize).min(3);
+    let sp = species::people(b.species).unwrap_or(0);
     let (spr, mask) = match b.kind {
         BuildingKind::Hall => {
             let lvl = match city.map_or(0, |c| c.tier) {
@@ -514,9 +514,24 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;
         draw_ellipse_lines(bx, by + s * 0.5, (w * 0.5 + 1.5) * s, 1.5 * s, 0.0, s.max(1.0), col_a(ui::ACCENT, 0.5 + 0.5 * pulse));
     }
-    art.draw(spr, sx, sy, s, flip, tint);
-    if let Some(m) = mask {
-        art.draw(m, sx, sy, s, flip, team_color(ctx.world, u.kingdom));
+    let g = &ctx.world.grid;
+    let (tx, ty) = u.tile();
+    let swims = species::wades(u.species) && g.in_bounds(tx, ty) && g.terrain(tx, ty) == Terrain::Shallow && !g.surface[g.idx(tx, ty)].is_bridge();
+    if swims {
+        // only head and shoulders out of the water, among ripples
+        let out = (h * 0.6).floor();
+        sy = (by - (out - 1.0) * s).round();
+        let wave = 0.5 + 0.5 * (ctx.time * 3.0 + u.id.idx as f64).sin() as f32;
+        draw_ellipse_lines(bx, by + s, (w * 0.5 + wave) * s, (1.0 + wave * 0.5) * s, 0.0, s.max(1.0), Color::new(0.92, 0.98, 1.0, 0.65 - 0.35 * wave));
+        art.draw_top(spr, out, sx, sy, s, flip, tint);
+        if let Some(m) = mask {
+            art.draw_top(m, out, sx, sy, s, flip, team_color(ctx.world, u.kingdom));
+        }
+    } else {
+        art.draw(spr, sx, sy, s, flip, tint);
+        if let Some(m) = mask {
+            art.draw(m, sx, sy, s, flip, team_color(ctx.world, u.kingdom));
+        }
     }
     if u.species == species::EMBERBIRD {
         // a trail of sparks behind it

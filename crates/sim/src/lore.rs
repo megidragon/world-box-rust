@@ -157,6 +157,8 @@ fn leaning(species: SpeciesId, l: Lore) -> f32 {
         species::HUMAN => &[Lore::Plough, Lore::Coinage, Lore::Law, Lore::Sailing, Lore::Wheel, Lore::Diplomacy, Lore::Printing],
         species::SYLVAN => &[Lore::Medicine, Lore::Astronomy, Lore::Writing, Lore::Forestry, Lore::Archery, Lore::Sanitation],
         species::STONEBORN => &[Lore::Masonry, Lore::Ironwork, Lore::Architecture, Lore::Fortification, Lore::Gunpowder, Lore::LightningRod],
+        species::NIVAL => &[Lore::Husbandry, Lore::Medicine, Lore::Ironwork, Lore::Wheel, Lore::Tactics, Lore::Law],
+        species::TIDEFOLK => &[Lore::Sailing, Lore::Pottery, Lore::Cartography, Lore::Astronomy, Lore::Diplomacy, Lore::Coinage],
         _ => &[Lore::Ironwork, Lore::Sailing, Lore::Cartography, Lore::Irrigation, Lore::Husbandry, Lore::Tactics],
     };
     if liked.contains(&l) { 2.5 } else { 1.0 }

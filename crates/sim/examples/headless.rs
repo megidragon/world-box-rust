@@ -70,6 +70,9 @@ fn main() {
             if std::env::var("CITIES").is_ok() && year % 10 == 0 {
                 print_cities(&w);
             }
+            if std::env::var("PEOPLES").is_ok() {
+                peoples(&w);
+            }
             if std::env::var("ROADS").is_ok() {
                 use orbis_sim::terrain::Surface;
                 let of = |s: Surface| w.grid.surface.iter().filter(|&&x| x == s).count();
@@ -405,4 +408,33 @@ fn trade_report(w: &World) {
         cities.len(),
         open.len()
     );
+}
+
+/// How the peoples with a life of their own fare: the herders and those who
+/// live off the shallows.
+fn peoples(w: &World) {
+    use orbis_sim::civ::BuildingKind;
+    use orbis_sim::species;
+    use orbis_sim::terrain::Surface;
+    for sp in species::SAPIENTS {
+        let towns: Vec<_> = w.living_cities().filter(|c| c.species == sp).collect();
+        if towns.is_empty() {
+            continue;
+        }
+        let herds: i32 = towns.iter().map(|c| orbis_sim::crafts::herd(w, c.id)).sum();
+        let beds = (0..w.grid.len())
+            .filter(|&i| w.grid.is_water_i(i) && w.grid.surface[i] == Surface::Farmland && towns.iter().any(|c| c.id + 1 == w.grid.owner[i]))
+            .count();
+        let houses: Vec<_> = w.buildings.iter().flatten().filter(|b| b.species == sp && b.kind == BuildingKind::House).collect();
+        let stilts = houses.iter().filter(|b| w.grid.is_water_i(w.grid.idx(b.x, b.y))).count();
+        println!(
+            "people {:<10} towns {:>2} pop {:>3} food {:>4} | herd {herds} | fields {} seaweed {beds} | houses {} stilts {stilts}",
+            species::def(sp).plural,
+            towns.len(),
+            towns.iter().map(|c| c.pop).sum::<u32>(),
+            towns.iter().map(|c| c.food).sum::<i32>(),
+            towns.iter().map(|c| c.farms).sum::<u32>(),
+            houses.len(),
+        );
+    }
 }

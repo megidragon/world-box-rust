@@ -35,11 +35,20 @@ fuente e interfaz son propios.
   envejecen, los arbustos dan bayas. El fuego se propaga según la vegetación y el
   clima (los bosques arden, las praderas húmedas lo frenan). La lava fluye ladera
   abajo y se enfría en roca que vuelve a ser suelo con el tiempo.
-- **Cuatro pueblos**, cada uno con su forma de vivir:
+- **Seis pueblos**, cada uno con su forma de vivir:
   - *Humanos*: versátiles; cultivan y construyen con madera.
   - *Silvanos*: longevos y pacíficos; cuidan huertos de bayas y replantan lo que talan.
   - *Pétreos*: robustos; construyen con piedra y cultivan en terrazas sobre las colinas.
   - *Saurios*: belicosos y prolíficos; prefieren las tierras cálidas.
+  - *Nívalos*: grandes y velludos, de las tierras frías. No cultivan: llegan
+    con sus primeras ovejas o cabras, las ordeñan y crían más mientras tengan
+    comida de sobra. El invierno no los frena: ni pasan más hambre ni nacen
+    menos. Viven en tiendas redondas de pieles.
+  - *Mareños*: anfibios, de las costas. Nadan por las aguas poco profundas
+    más deprisa de lo que andan, así que cruzan ríos y bajíos sin puente y se
+    ponen a salvo de los enemigos que no nadan. Cultivan algas en el agua,
+    levantan parte de sus casas sobre pilotes y tienen puerto desde que son
+    campamento.
 - **Fauna** (trece especies, cada una en su paisaje). Las poblaciones se
   regulan solas, con un tope que depende de la tierra firme del mundo (las
   islas no se llenan de bichos) o, para las del mar, del agua.
@@ -441,8 +450,8 @@ fuente e interfaz son propios.
   - *Biomas*: un pincel para cada uno de los ocho. Lo que crece en la tierra
     cambia con ella.
   - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
-  - *Criaturas*: generar cualquiera de las 23 especies, monstruos incluidos
-    (los que envían los dioses llegan despiertos).
+  - *Pueblos* y *Criaturas*: generar cualquiera de las 25 especies, monstruos
+    incluidos (los que envían los dioses llegan despiertos).
   - *Vida*: bendición, maldición, mutación (reescribe un gen, que heredarán
     las crías), peste (desata una enfermedad nueva) y sanación.
     - *Alegría*: levanta el ánimo de la gente tocada y borra sus penas.
@@ -696,6 +705,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 # LORE=1 muestra la edad y los saberes de cada reino
 # FEEL=1 resume ánimo, parejas, amistades, rencores y venganzas
+# PEOPLES=1 cuenta cada 5 años las ciudades, rebaños, campos, algas y casas sobre pilotes de cada pueblo
 # LETTERS=1 muestra las lenguas, lo que habla y lee cada ciudad y todos los libros
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras
 # GREP='ogro|guardián' imprime las líneas de la crónica que contienen esas palabras
@@ -711,5 +721,4 @@ Lo previsto está hecho. Ideas para más adelante:
 
 - Más tamaños, formas y ajustes de mapa.
 - Erosión y minerales que reaparecen.
-- Nuevos pueblos.
 - Control directo de una criatura.

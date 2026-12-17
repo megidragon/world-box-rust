@@ -303,7 +303,7 @@ fn lineage_tree(all: &[Lineage], species: u8) -> Vec<(u32, usize)> {
         }
     }
     let mut out = Vec::new();
-    walk(all, species as u32, 0, &mut out);
+    walk(all, genetics::root(all, species), 0, &mut out);
     out
 }
 
@@ -924,6 +924,7 @@ impl Game {
                     Task::Idle | Task::Wait { .. } if u.species == species::GUARDIAN => "Dormido entre los árboles",
                     Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::swims(u.species) => "Nadando",
                     Task::Move { .. } | Task::Idle | Task::Wait { .. } if sapient && u.city.is_some_and(|c| heart::feasting(w, c)) => "De fiesta",
+                    Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::wades(u.species) && w.grid.terrain(u.tile().0, u.tile().1) == Terrain::Shallow => "Nadando",
                     _ => u.activity(),
                 };
                 lines.push(Line::Pair("Hace", doing.to_string(), col(ui::TEXT)));
@@ -1945,7 +1946,9 @@ impl Game {
         let art = &self.art;
         let w = &self.world;
         let row_h = 10.0 * s;
-        let list_rows = 18usize;
+        // the peoples and the beasts (monsters have no family trees)
+        let listed: Vec<usize> = species::SAPIENTS.iter().chain(species::ANIMALS.iter()).map(|&sp| sp as usize).collect();
+        let list_rows = listed.len().max(18);
         let dw = 400.0 * s;
         let dh = 22.0 * s + list_rows as f32 * row_h + 8.0 * s + 3.0 * 9.0 * s + 22.0 * s;
         let r = Rect::new(((screen_width() - dw) / 2.0).round(), ((screen_height() - dh) / 2.0).round(), dw, dh);
@@ -1959,8 +1962,6 @@ impl Game {
         // species
         let sw = 118.0 * s;
         let mut pick_species = None;
-        // the peoples and the beasts (monsters have no family trees)
-        let listed: Vec<usize> = species::SAPIENTS.iter().chain(species::ANIMALS.iter()).map(|&sp| sp as usize).collect();
         for (k, &sp) in listed.iter().enumerate() {
             let y = top + k as f32 * row_h;
             let row = Rect::new(r.x + 6.0 * s, y - s, sw, row_h);
@@ -2076,7 +2077,7 @@ impl Game {
         const TABS: [&str; 4] = ["Pueblos", "Fauna", "Reinos", "Mundo"];
         const SPECIES_COLORS: [u32; species::COUNT] = [
             0xe0b070, 0x7ac060, 0xa8a8b8, 0x50c8a0, 0xf0f0e8, 0xc0a080, 0x8a8aa0, 0x9a6a40, 0x8a8478, 0x3aa08e, 0xc07a40, 0xd8d4c8, 0xe0c080, 0xf08a3a,
-            0x6a5040, 0xe8e4d8, 0x9ac8e0, 0x5a6a88, 0x7a8494, 0xe05030, 0x2f6a30, 0xff7a28, 0x7a8a4a,
+            0x6a5040, 0xe8e4d8, 0x9ac8e0, 0x5a6a88, 0x7a8494, 0xe05030, 0x2f6a30, 0xff7a28, 0x7a8a4a, 0x7aa0e8, 0xf08070,
         ];
         let s = cx.s;
         let art = &self.art;

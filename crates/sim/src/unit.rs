@@ -71,6 +71,8 @@ pub enum Work {
     Extinguish,
     /// Opening or paving a road.
     Pave,
+    /// Milking a beast of the herd.
+    Milk,
 }
 
 impl Work {
@@ -85,6 +87,7 @@ impl Work {
             Work::Build => u16::MAX,
             Work::Extinguish => 12,
             Work::Pave => 70,
+            Work::Milk => 30,
         }
     }
 }
@@ -323,6 +326,7 @@ impl Unit {
                 Work::Build => "Construyendo",
                 Work::Extinguish => "Apagando un fuego",
                 Work::Pave => "Abriendo un camino",
+                Work::Milk => "Ordeñando el rebaño",
             },
             Task::Deliver => "Llevando recursos",
             Task::Attack { .. } => "Combatiendo",

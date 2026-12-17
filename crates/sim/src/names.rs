@@ -1,7 +1,7 @@
 //! Procedural names for people, settlements and realms.
 
 use crate::rng::Rng;
-use crate::species::{HUMAN, SAURIAN, STONEBORN, SYLVAN, SpeciesId};
+use crate::species::{HUMAN, NIVAL, SAURIAN, STONEBORN, SYLVAN, SpeciesId, TIDEFOLK};
 
 struct Syllables {
     start: &'static [&'static str],
@@ -43,12 +43,30 @@ const SAURIAN_S: Syllables = Syllables {
     realm: &["Horda de {}", "Imperio de {}", "Nido de {}", "Dominio de {}"],
 };
 
+const NIVAL_S: Syllables = Syllables {
+    start: &["Yor", "Hal", "Fro", "Vin", "Ulv", "Sig", "Nev", "Isk", "Bri", "Olv", "Tun", "Eir"],
+    mid: &["", "", "a", "i", "o", "e"],
+    end: &["nir", "dra", "vik", "lek", "mund", "sta", "ra", "gel", "run", "hil"],
+    town: &["nieve", "helada", "fiordo", "blanca", "cumbre", "vik"],
+    realm: &["Estirpe de {}", "Consejo de {}", "Corona de {}", "Alto Rebaño de {}"],
+};
+
+const TIDE_S: Syllables = Syllables {
+    start: &["Ona", "Mai", "Nau", "Lou", "Pe", "Ka", "Ulu", "Tia", "Moa", "Ne", "Ru", "Wai"],
+    mid: &["", "", "la", "ri", "no", "ke"],
+    end: &["lu", "ma", "ri", "no", "wa", "ne", "lai", "ko", "mea", "to"],
+    town: &["cala", "mar", "ría", "laguna", "bajío", "marea"],
+    realm: &["Marea de {}", "Atolón de {}", "Liga de {}", "Señorío de {}"],
+};
+
 fn table(species: SpeciesId) -> &'static Syllables {
     match species {
         HUMAN => &HUMAN_S,
         SYLVAN => &SYLVAN_S,
         STONEBORN => &STONE_S,
         SAURIAN => &SAURIAN_S,
+        NIVAL => &NIVAL_S,
+        TIDEFOLK => &TIDE_S,
         _ => &HUMAN_S,
     }
 }

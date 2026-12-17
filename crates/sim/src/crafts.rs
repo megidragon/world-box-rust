@@ -4,8 +4,10 @@
 //! forge is what lets a town work iron into swords and mail.
 
 use crate::civ::{self, BuildingKind, City};
+use crate::laws::Law;
 use crate::lore::{self, Lore};
 use crate::species;
+use crate::terrain::Terrain;
 use crate::world::World;
 
 pub const GRANARY_WOOD: i32 = 35;
@@ -15,7 +17,11 @@ pub const WORKSHOP_STONE: i32 = 20;
 /// How much faster work goes with a workshop's tools.
 pub const TOOLS: f32 = 1.25;
 /// How far from the hall a town's herds graze.
-const HERD_REACH: f32 = 13.0;
+pub const HERD_REACH: f32 = 13.0;
+/// Beasts herders bring along to a new town.
+const FIRST_HERD: usize = 4;
+/// Food it costs to rear one more.
+const REARING: i32 = 3;
 
 /// Food a town can keep before the surplus spoils.
 pub fn food_cap(c: &City) -> i32 {
@@ -42,18 +48,53 @@ fn planned(w: &World, c: &City, kind: BuildingKind) -> usize {
     c.buildings.iter().filter(|&&b| w.building(b).is_some_and(|b| b.kind == kind)).count()
 }
 
+/// Tame beasts grazing around a town.
+pub fn herd(w: &World, cid: u32) -> i32 {
+    let Some((x, y)) = w.city(cid).map(|c| (c.cx as f32 + 0.5, c.cy as f32 + 0.5)) else { return 0 };
+    let mut n = 0;
+    w.spatial.for_each_near(x, y, HERD_REACH, |idx| {
+        n += w.units.get_idx(idx).is_some_and(|u| species::tame(u.species) && u.dist2(x, y) <= HERD_REACH * HERD_REACH) as i32;
+    });
+    n
+}
+
+/// A beast of the herders, let loose near their hall: goats where there are
+/// hills about, sheep elsewhere.
+fn rear(w: &mut World, cid: u32, age: f32) {
+    let Some((x, y)) = w.city(cid).map(|c| (c.cx, c.cy)) else { return };
+    let hilly = w.grid.count_around(x, y, 8, |i| w.grid.terrain_i(i) == Terrain::Hills) >= 40;
+    let beast = if hilly { species::GOAT } else { species::SHEEP };
+    let (dx, dy) = (w.rng.range(-5, 6), w.rng.range(3, 7));
+    w.spawn_unit(beast, x + dx, y + dy, age);
+}
+
+/// Herders come to a new town with their first beasts.
+pub fn arrive(w: &mut World, cid: u32) {
+    if w.city(cid).is_some_and(|c| species::herds(c.species)) {
+        for _ in 0..FIRST_HERD {
+            rear(w, cid, 2.0);
+        }
+    }
+}
+
+/// Herders with food to spare rear as many beasts as they can tend.
+fn husband(w: &mut World, cid: u32) {
+    let Some((pop, food)) = w.city(cid).filter(|c| species::herds(c.species)).map(|c| (c.pop as i32, c.food)) else { return };
+    if pop == 0 || food < pop / 2 + REARING || !w.laws.get(Law::AnimalBreeding) || herd(w, cid) >= (pop * 2 / 3 + FIRST_HERD as i32).min(40) {
+        return;
+    }
+    rear(w, cid, 0.5);
+    w.city_mut(cid).unwrap().food -= REARING;
+}
+
 /// Tame herds around a town whose people keep them give milk and cheese: a
 /// portion for every two beasts, as far as there are hands to milk them.
 fn milk(w: &mut World, cid: u32) {
     if !lore::city_knows(w, cid, Lore::Husbandry) {
         return;
     }
-    let Some((x, y, pop)) = w.city(cid).map(|c| (c.cx as f32 + 0.5, c.cy as f32 + 0.5, c.pop as i32)) else { return };
-    let mut herd = 0;
-    w.spatial.for_each_near(x, y, HERD_REACH, |idx| {
-        let tame = |s| matches!(s, species::SHEEP | species::GOAT | species::CAMEL | species::DEER);
-        herd += w.units.get_idx(idx).is_some_and(|u| tame(u.species) && u.dist2(x, y) <= HERD_REACH * HERD_REACH) as i32;
-    });
+    let Some(pop) = w.city(cid).map(|c| c.pop as i32) else { return };
+    let herd = herd(w, cid);
     let c = w.city_mut(cid).unwrap();
     c.food += (herd / 2).min(pop / 3 + 1);
 }
@@ -62,13 +103,14 @@ fn milk(w: &mut World, cid: u32) {
 /// town is big enough to keep craftsmen.
 pub fn city_think(w: &mut World, cid: u32) {
     milk(w, cid);
+    husband(w, cid);
     let Some(c) = w.city(cid) else { return };
     if c.sites > 0 {
         return;
     }
     let granaries = planned(w, c, BuildingKind::Granary);
     let full = c.food * 5 >= food_cap_in(w, c) * 4;
-    if granaries < most_granaries(c.tier) as usize && full && c.farms >= 4 && c.wood >= GRANARY_WOOD + 15 && c.stone >= GRANARY_STONE {
+    if granaries < most_granaries(c.tier) as usize && full && (c.farms >= 4 || species::herds(c.species)) && c.wood >= GRANARY_WOOD + 15 && c.stone >= GRANARY_STONE {
         civ::place_civic(w, cid, BuildingKind::Granary, GRANARY_WOOD, GRANARY_STONE, 80);
         return;
     }

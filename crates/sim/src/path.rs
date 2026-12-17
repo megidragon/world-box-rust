@@ -22,6 +22,8 @@ pub enum PathResult {
 pub enum Medium {
     Land,
     Water,
+    /// Dry land and the shallows, for those at home in both.
+    Shore,
     Road,
     Bridge {
         /// Longest bridge they can build, in tiles.
@@ -65,11 +67,12 @@ impl Medium {
         match self {
             Medium::Land | Medium::Road | Medium::Bridge { .. } => grid.walkable_i(i),
             Medium::Water => grid.is_water_i(i),
+            Medium::Shore => grid.walkable_i(i) || grid.terrain_i(i) == Terrain::Shallow,
         }
     }
 
     #[inline]
-    fn passable_xy(self, grid: &Grid, x: i32, y: i32) -> bool {
+    pub fn passable_xy(self, grid: &Grid, x: i32, y: i32) -> bool {
         grid.in_bounds(x, y) && self.passable(grid, grid.idx(x, y))
     }
 }
@@ -151,7 +154,7 @@ impl Pathfinder {
             Medium::Land | Medium::Road => (grid.region[si], grid.region[gi]),
             Medium::Water => (grid.sea.get(si).copied().unwrap_or(0), grid.sea.get(gi).copied().unwrap_or(0)),
             // other shores may be within reach
-            Medium::Bridge { .. } => (0, 0),
+            Medium::Bridge { .. } | Medium::Shore => (0, 0),
         };
         if rs != 0 && rs != rg {
             return (PathResult::Unreachable, 1);
@@ -209,7 +212,9 @@ impl Pathfinder {
                 let cost = match medium {
                     Medium::Land => grid.move_cost_i(ni),
                     Medium::Road | Medium::Bridge { .. } => grid.road_cost_i(ni),
-                    Medium::Water => 10,
+                    // boats go round the houses on stilts if they can
+                    Medium::Water => if grid.building[ni] != 0 { 60 } else { 10 },
+                    Medium::Shore => if grid.is_water_i(ni) { 9 } else { grid.move_cost_i(ni) },
                 };
                 let ng = self.g[i] + base * cost / 10;
                 if self.open_stamp[ni] != stamp || ng < self.g[ni] {
@@ -260,6 +265,11 @@ impl Pathfinder {
 /// Straight walkable line from `a` to `b` (Bresenham, no corner cutting).
 /// On success `out` holds the reversed path, like `Pathfinder::find`.
 pub fn line_path(grid: &Grid, a: (i32, i32), b: (i32, i32), out: &mut Vec<(i16, i16)>) -> bool {
+    line_path_in(grid, Medium::Land, a, b, out)
+}
+
+/// Like `line_path`, over whatever a medium lets through.
+pub fn line_path_in(grid: &Grid, medium: Medium, a: (i32, i32), b: (i32, i32), out: &mut Vec<(i16, i16)>) -> bool {
     out.clear();
     let (mut x, mut y) = a;
     let dx = (b.0 - a.0).abs();
@@ -278,7 +288,8 @@ pub fn line_path(grid: &Grid, a: (i32, i32), b: (i32, i32), out: &mut Vec<(i16, 
             err += dx;
             y += sy;
         }
-        if !grid.walkable(x, y) || (x != px && y != py && (!grid.walkable(x, py) || !grid.walkable(px, y))) {
+        let open = |x: i32, y: i32| medium.passable_xy(grid, x, y);
+        if !open(x, y) || (x != px && y != py && (!open(x, py) || !open(px, y))) {
             out.clear();
             return false;
         }

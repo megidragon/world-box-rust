@@ -26,7 +26,7 @@ pub const ALL: [Achievement; 47] = [
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
     a("siglo", "Un siglo de historia", "Llega al año 100 de un mundo."),
     a("milenio", "Milenio", "Llega al año 1000 de un mundo."),
-    a("diverso", "Mundo diverso", "Que los cuatro pueblos tengan reino a la vez pasado el año 100."),
+    a("diverso", "Mundo diverso", "Que todos los pueblos tengan reino a la vez pasado el año 100."),
     a("rama", "Nueva rama", "Que surja un linaje nuevo."),
     a("frondoso", "Árbol frondoso", "Que una especie tenga cinco linajes vivos a la vez."),
     a("extincion", "Extinción", "Que una especie desaparezca del mundo."),

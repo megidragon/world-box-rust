@@ -337,6 +337,8 @@ fn action_by_name(n: &str) -> Option<Action> {
         "sylvan" => Power::Spawn(species::SYLVAN),
         "stoneborn" => Power::Spawn(species::STONEBORN),
         "saurian" => Power::Spawn(species::SAURIAN),
+        "nival" => Power::Spawn(species::NIVAL),
+        "tidefolk" => Power::Spawn(species::TIDEFOLK),
         "sheep" => Power::Spawn(species::SHEEP),
         "rabbit" => Power::Spawn(species::RABBIT),
         "wolf" => Power::Spawn(species::WOLF),

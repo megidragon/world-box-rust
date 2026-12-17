@@ -64,6 +64,11 @@ fn tool(name: &'static str, desc: &'static str, action: Action, icon: Icon) -> T
     Tool { name, desc, action, icon }
 }
 
+fn creature(s: SpeciesId) -> Tool {
+    let d = species::def(s);
+    tool(d.plural, d.description, Action::Power(Power::Spawn(s)), Icon::Species(s))
+}
+
 pub fn catalog(art: &Art) -> Vec<Category> {
     let i = &art.icons;
     let unleash = |d: Disaster, name, desc, icon| tool(name, desc, Action::Power(Power::Unleash(d)), Icon::Sprite(icon));
@@ -130,16 +135,12 @@ pub fn catalog(art: &Art) -> Vec<Category> {
             ],
         },
         Category {
+            name: "Pueblos",
+            tools: species::SAPIENTS.iter().map(|&s| creature(s)).collect(),
+        },
+        Category {
             name: "Criaturas",
-            tools: species::SAPIENTS
-                .iter()
-                .chain(species::ANIMALS.iter())
-                .chain(species::MONSTERS.iter())
-                .map(|&s| {
-                    let d = species::def(s);
-                    tool(d.plural, d.description, Action::Power(Power::Spawn(s)), Icon::Species(s))
-                })
-                .collect(),
+            tools: species::ANIMALS.iter().chain(species::MONSTERS.iter()).map(|&s| creature(s)).collect(),
         },
         Category {
             name: "Vida",

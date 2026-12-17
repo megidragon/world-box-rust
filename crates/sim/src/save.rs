@@ -12,16 +12,18 @@ use crate::worldgen::GenParams;
 
 const MAGIC: &[u8; 4] = b"ORBS";
 /// Bump whenever the serialized world layout changes.
-pub const FORMAT: u32 = 20;
+pub const FORMAT: u32 = 21;
 /// Formats still understood, the oldest first, with what each lacked: the
 /// encoded defaults of the fields added at the end of `World` right after it.
-const MISSING: [(u32, &[u8]); 3] = [
+const MISSING: [(u32, &[u8]); 4] = [
     // 18 added `roadworks`, an empty list
     (17, &[0]),
     // 19 added `hearts`: no minds and no feasts
     (18, &[0, 0]),
     // 20 added `tongues` and `books`, two empty lists each
     (19, &[0, 0, 0, 0]),
+    // 21 knows two peoples more, whose lineages are grafted on loading
+    (20, &[]),
 ];
 pub const HEADER_LEN: usize = 12;
 
@@ -156,6 +158,9 @@ mod tests {
         w.hearts = Default::default();
         (w.tongues, w.books) = Default::default();
         let mut bytes = encode(&w, &SaveMeta::describe(&w, &params, (0.0, 0.0, 0), 1)).unwrap();
+        // 20 had the same layout
+        bytes[4..8].copy_from_slice(&20u32.to_le_bytes());
+        assert_eq!(decode(&bytes).unwrap().1.units.len(), w.units.len());
         // format 19 was the same without languages and books, two empty lists
         // each, 18 without the minds, two more, and 17 without the roadworks
         assert_eq!(bytes.split_off(bytes.len() - 4), [0; 4]);

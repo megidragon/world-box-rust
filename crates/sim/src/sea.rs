@@ -230,8 +230,9 @@ pub fn city_think(w: &mut World, cid: u32) {
     let Some(c) = w.city(cid) else { return };
     let (tier, wood, sites) = (c.tier, c.wood, c.sites);
     let sailors = society::city_has(w, cid, Custom::Seafaring);
+    let amphibious = species::wades(c.species);
     let Some((port, done)) = port_of(w, cid).map(|b| (b.id, b.done())) else {
-        if (tier >= 1 || sailors) && sites == 0 && wood >= PORT_WOOD + 10 {
+        if (tier >= 1 || sailors || amphibious) && sites == 0 && wood >= PORT_WOOD + 10 {
             if let Some((x, y)) = port_site(w, cid) {
                 w.city_mut(cid).unwrap().wood -= PORT_WOOD;
                 civ::place_port(w, cid, x, y);

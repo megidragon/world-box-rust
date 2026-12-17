@@ -14,7 +14,7 @@ use crate::names;
 use crate::politics;
 use crate::rng::Rng;
 use crate::sea;
-use crate::species::{SAURIAN, STONEBORN, SYLVAN, SpeciesId};
+use crate::species::{NIVAL, SAURIAN, STONEBORN, SYLVAN, SpeciesId, TIDEFOLK};
 use crate::terrain::{Biome, Flora, Terrain};
 use crate::trade;
 use crate::world::World;
@@ -129,11 +129,26 @@ const SAURIAN_S: Sounds = Sounds {
     ends: &["eco", "í", "il", "és"],
 };
 
+const NIVAL_S: Sounds = Sounds {
+    onset: &["v", "f", "h", "n", "m", "l", "r", "s", "sk", "st", "br", "fr", "y"],
+    core: &["a", "e", "i", "o", "ei", "a", "o"],
+    coda: &["", "l", "n", "r", "rn", "ld", "lk", "s"],
+    ends: &["és", "ico", "ego", "ense"],
+};
+const TIDE_S: Sounds = Sounds {
+    onset: &["l", "m", "n", "w", "k", "p", "t", "h", "r"],
+    core: &["a", "o", "u", "i", "e", "ai", "ua", "oa"],
+    coda: &["", "", "", "n"],
+    ends: &["ano", "eo", "iano", "és"],
+};
+
 fn sounds(species: SpeciesId) -> &'static Sounds {
     match species {
         SYLVAN => &SYLVAN_S,
         STONEBORN => &STONE_S,
         SAURIAN => &SAURIAN_S,
+        NIVAL => &NIVAL_S,
+        TIDEFOLK => &TIDE_S,
         _ => &HUMAN_S,
     }
 }

@@ -92,10 +92,11 @@ pub struct Art {
     /// Plants in autumn colours (two palettes) and under snow.
     pub autumn: [Seasonal; 2],
     pub winter: Seasonal,
-    pub houses: [Spr; 4],
-    /// [species][camp, hall, keep]
-    pub halls: [[Spr; 3]; 4],
-    pub hall_masks: [[Option<Spr>; 3]; 4],
+    /// By people, in the order of `species::SAPIENTS`, as the halls.
+    pub houses: [Spr; PEOPLES],
+    /// [people][camp, hall, keep]
+    pub halls: [[Spr; 3]; PEOPLES],
+    pub hall_masks: [[Option<Spr>; 3]; PEOPLES],
     pub scaffold: Spr,
     pub flame: [Spr; 3],
     pub ghost: Spr,
@@ -166,6 +167,22 @@ const SAURIAN: [Rows; 2] = [
 ];
 const SAURIAN_CHILD: [Rows; 2] = [&[".zz.", ".zyz", "zTT.", ".z.z"], &[".zz.", ".zyz", "zTT.", "..zz"]];
 const SAURIAN_PAL: Pal = &[('z', 0x4fa05a), ('y', 0xffe050)];
+
+// shaggy fur, a blue-grey face
+const NIVAL: [Rows; 2] = [
+    &[".nnn.", ".nff.", ".nnn.", "nTTTn", "nTTTn", ".NNN.", ".N.N."],
+    &[".nnn.", ".nff.", ".nnn.", "nTTTn", "nTTTn", ".NNN.", "N...N"],
+];
+const NIVAL_CHILD: [Rows; 2] = [&[".nn.", ".nf.", "nTTn", "nTTn", ".NN."], &[".nn.", ".nf.", "nTTn", "nTTn", "N..N"]];
+const NIVAL_PAL: Pal = &[('n', 0xece6da), ('N', 0xb8aea4), ('f', 0x6a88b0)];
+
+// a coral crest over sea-green skin
+const TIDEFOLK: [Rows; 2] = [
+    &["cc..", "caa.", ".aka", "aTTa", ".TT.", ".aa.", ".AA."],
+    &["cc..", "caa.", ".aka", "aTTa", ".TT.", ".aa.", "A..A"],
+];
+const TIDEFOLK_CHILD: [Rows; 2] = [&["ca.", ".ak", "aTa", ".a.", ".A."], &["ca.", ".ak", "aTa", ".a.", "A.A"]];
+const TIDEFOLK_PAL: Pal = &[('a', 0x48c0b8), ('A', 0x2c8a90), ('k', 0x182838), ('c', 0xf08070)];
 
 // ------------------------------------------------------------ animals
 
@@ -260,6 +277,13 @@ const HOUSE_STONE: Rows = &["SSSSSSSS", "ssssssss", "sSsssSss", "ssssssss", "sss
 const HOUSE_STONE_PAL: Pal = &[('S', 0x64646e), ('s', 0x9a9aa6), ('d', 0x241e28)];
 const HOUSE_SAURIAN: Rows = &["..mmmm..", ".mmmmmm.", "mmrrrrmm", "mmmmmmmm", "mMmmmmMm", "mmmddmmm", "MmmddmmM", "MMMddMMM"];
 const HOUSE_SAURIAN_PAL: Pal = &[('m', 0xd0a060), ('M', 0x9a7040), ('r', 0xb8402a), ('d', 0x3a2416)];
+// a round tent of hides with a painted band
+const HOUSE_NIVAL: Rows = &["...pp...", "..hHHh..", ".hHHHHh.", "hHHHHHHh", "bBbBBbBb", "HHHddHHH", "HhHddHhH", "hhhddhhh"];
+const HOUSE_NIVAL_PAL: Pal = &[('p', 0x5a3a24), ('H', 0xe0d8ca), ('h', 0xa89c90), ('b', 0x3c5a90), ('B', 0x6a8cc4), ('d', 0x2a2028)];
+// a reed hut on stilts
+const HOUSE_TIDE: Rows = &["...tt...", "..tRRt..", ".tRRRRt.", "tRRRRRRt", ".WWWWWW.", ".WcddWW.", ".WWddcW.", "uuuuuuuu", "U..UU..U"];
+const HOUSE_TIDE_PAL: Pal =
+    &[('t', 0x2a6a74), ('R', 0x46a4a0), ('W', 0xf0dcc0), ('c', 0xe87a6a), ('d', 0x3a3a4a), ('u', 0x9a6a3a), ('U', 0x5a3c24)];
 
 const CAMP: Rows = &[
     "..........TT",
@@ -305,11 +329,13 @@ const KEEP: Rows = &[
     "wWWWWddWWWWw",
     "wwwwwddwwwww",
 ];
-const HALL_PALS: [Pal; 4] = [
+const HALL_PALS: [Pal; PEOPLES] = [
     &[('R', 0xc04a32), ('r', 0x8a2a20), ('W', 0xeadcb6), ('w', 0xc4b48e), ('d', 0x6a4026), ('b', 0x5a86c0), ('p', 0x6a4a2a)],
     &[('R', 0x4a9a3a), ('r', 0x2f7430), ('W', 0xb08a5a), ('w', 0x8a6a40), ('d', 0x3a2416), ('b', 0xe8d860), ('p', 0x6a4a2a)],
     &[('R', 0x5a5a66), ('r', 0x3a3a44), ('W', 0x9a9aa6), ('w', 0x74747e), ('d', 0x241e28), ('b', 0xffb030), ('p', 0x4a4a52)],
     &[('R', 0xb8402a), ('r', 0x803020), ('W', 0xd0a060), ('w', 0x9a7040), ('d', 0x3a2416), ('b', 0x3a2416), ('p', 0x6a4a2a)],
+    &[('R', 0x5a7ab4), ('r', 0x3a5284), ('W', 0xe0d8ca), ('w', 0xa89c90), ('d', 0x2a2028), ('b', 0xffd070), ('p', 0x5a3a24)],
+    &[('R', 0x46a4a0), ('r', 0x2a6a74), ('W', 0xf0dcc0), ('w', 0xccb494), ('d', 0x3a3a4a), ('b', 0xe87a6a), ('p', 0x6a4a2a)],
 ];
 const SCAFFOLD: Rows = &["p......p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp", "p.p..p.p", "p..pp..p", "pPPPPPPp"];
 const SCAFFOLD_PAL: Pal = &[('p', 0x8a5a30), ('P', 0xc0904a)];
@@ -1089,6 +1115,7 @@ const I_PLOT: Rows = &[
 
 // ------------------------------------------------------------ atlas builder
 
+const PEOPLES: usize = species::SAPIENTS.len();
 const ATLAS: u16 = 512;
 const OUTLINE: [u8; 4] = [22, 18, 28, 210];
 
@@ -1244,6 +1271,8 @@ impl Art {
         ] {
             units.push(b.unit(rows, rows, pal));
         }
+        units.push(b.unit(NIVAL, NIVAL_CHILD, NIVAL_PAL));
+        units.push(b.unit(TIDEFOLK, TIDEFOLK_CHILD, TIDEFOLK_PAL));
         debug_assert_eq!(units.len(), species::COUNT);
 
         let tree = |b: &mut Builder, rows: [Rows; 3], pal: Pal| [b.ascii(rows[0], pal), b.ascii(rows[1], pal), b.ascii(rows[2], pal)];
@@ -1286,11 +1315,13 @@ impl Art {
             b.outlined(HOUSE_SYLVAN, HOUSE_SYLVAN_PAL),
             b.outlined(HOUSE_STONE, HOUSE_STONE_PAL),
             b.outlined(HOUSE_SAURIAN, HOUSE_SAURIAN_PAL),
+            b.outlined(HOUSE_NIVAL, HOUSE_NIVAL_PAL),
+            b.outlined(HOUSE_TIDE, HOUSE_TIDE_PAL),
         ];
         let camp = b.outlined(CAMP, CAMP_PAL);
         let camp_mask = b.mask_ex(CAMP, true);
-        let mut halls = [[0; 3]; 4];
-        let mut hall_masks = [[None; 3]; 4];
+        let mut halls = [[0; 3]; PEOPLES];
+        let mut hall_masks = [[None; 3]; PEOPLES];
         for (s, pal) in HALL_PALS.iter().enumerate() {
             halls[s] = [camp, b.outlined(HALL, pal), b.outlined(KEEP, pal)];
             hall_masks[s] = [camp_mask, b.mask_ex(HALL, true), b.mask_ex(KEEP, true)];
@@ -1456,6 +1487,15 @@ impl Art {
                 ..Default::default()
             },
         );
+    }
+
+    /// Only the first `rows` pixels of a sprite from the top.
+    pub fn draw_top(&self, s: Spr, rows: f32, x: f32, y: f32, scale: f32, flip: bool, color: Color) {
+        let r = self.rects[s as usize];
+        let h = r.h.min(rows);
+        let params =
+            DrawTextureParams { dest_size: Some(vec2(r.w * scale, h * scale)), source: Some(Rect::new(r.x, r.y, r.w, h)), flip_x: flip, ..Default::default() };
+        draw_texture_ex(&self.tex, x, y, color, params);
     }
 
     pub fn unit(&self, species: SpeciesId) -> &UnitArt {

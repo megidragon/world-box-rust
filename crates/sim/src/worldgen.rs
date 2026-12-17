@@ -224,6 +224,9 @@ pub fn habitat_ok(g: &Grid, x: i32, y: i32, habitat: Habitat) -> bool {
             t == Terrain::Land && (b == Biome::Arid || g.count_around(x, y, 4, |j| g.biome[j] == Biome::Arid) >= 10)
         }
         Habitat::Sea => false,
+        Habitat::Tundra => {
+            matches!(t, Terrain::Land | Terrain::Hills) && b == Biome::Cold && g.count_around(x, y, 4, |j| g.biome[j] == Biome::Cold && g.flora[j] == Flora::Grass) >= 12
+        }
         Habitat::Coast => t == Terrain::Sand && g.count_around(x, y, 1, |j| g.is_water_i(j)) > 0,
     }
 }

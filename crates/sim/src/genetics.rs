@@ -200,9 +200,20 @@ impl Lineage {
 
 /// One root lineage per species, with the same index as the species.
 pub fn roots() -> Vec<Lineage> {
-    (0..species::COUNT)
-        .map(|s| Lineage {
-            id: s as u32,
+    let mut all = Vec::new();
+    graft(&mut all);
+    all
+}
+
+/// Gives a root to the species that lack one: in a world older than them it
+/// goes after whatever branches there are.
+pub fn graft(all: &mut Vec<Lineage>) {
+    for s in 0..species::COUNT {
+        if all.iter().any(|l| l.is_root() && l.species as usize == s) {
+            continue;
+        }
+        all.push(Lineage {
+            id: all.len() as u32,
             species: s as SpeciesId,
             name: species::def(s as SpeciesId).plural.to_string(),
             parent: None,
@@ -214,8 +225,14 @@ pub fn roots() -> Vec<Lineage> {
             x: 0,
             y: 0,
             place: String::new(),
-        })
-        .collect()
+        });
+    }
+}
+
+/// The root of a species' family tree.
+pub fn root(all: &[Lineage], species: SpeciesId) -> u32 {
+    let is = |l: &&Lineage| l.is_root() && l.species == species;
+    all.get(species as usize).filter(is).or_else(|| all.iter().find(is)).map_or(species as u32, |l| l.id)
 }
 
 /// Recounts the lineages every month and looks for new ones once a year.

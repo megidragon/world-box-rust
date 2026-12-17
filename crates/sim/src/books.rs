@@ -455,7 +455,8 @@ fn to(the: &str) -> String {
 
 /// "el Reino de Valdor", "la Horda de Xotl".
 fn the_realm(name: &str) -> String {
-    const SHE: [&str; 7] = ["Marca", "Concordia", "Arboleda", "Fortaleza", "Hermandad", "Cantera", "Horda"];
+    const SHE: [&str; 11] =
+        ["Marca", "Concordia", "Arboleda", "Fortaleza", "Hermandad", "Cantera", "Horda", "Estirpe", "Corona", "Marea", "Liga"];
     let first = name.split(' ').next().unwrap_or("");
     format!("{} {name}", if SHE.contains(&first) { "la" } else { "el" })
 }
