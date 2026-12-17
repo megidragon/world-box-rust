@@ -340,6 +340,7 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         BuildingKind::Market if b.done() => (art.market, art.market_mask),
         BuildingKind::Granary if b.done() => (art.granary, None),
         BuildingKind::Workshop if b.done() => (art.workshop, None),
+        BuildingKind::Library if b.done() => (art.shelves, None),
         BuildingKind::House
         | BuildingKind::Port
         | BuildingKind::Tower
@@ -347,6 +348,7 @@ fn draw_building(ctx: &SceneCtx, b: &Building, s: f32) {
         | BuildingKind::Market
         | BuildingKind::Granary
         | BuildingKind::Workshop
+        | BuildingKind::Library
         | BuildingKind::Wonder => (art.scaffold, None),
     };
     let (sw, sh) = art.size(spr);

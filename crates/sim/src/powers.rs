@@ -1,5 +1,6 @@
 //! God powers: how the player's tools reshape the world.
 
+use crate::books;
 use crate::civ;
 use crate::disasters::{self, Disaster};
 use crate::ecology;
@@ -12,6 +13,7 @@ use crate::sea;
 use crate::rng::hash2;
 use crate::species::{self, Kind, SpeciesId};
 use crate::terrain::*;
+use crate::tongue;
 use crate::traits::{GENE_MASK, GENETIC, Trait};
 use crate::world::World;
 
@@ -60,6 +62,10 @@ pub enum Power {
     Love,
     /// People touched come to hate each other.
     Spite,
+    /// The town touched wakes up speaking a language nobody else knows.
+    Babel,
+    /// Someone touched writes a masterpiece.
+    Muse,
 }
 
 /// Radius of the crater a cataclysm opens.
@@ -203,6 +209,16 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
         Power::Joy => heart::gladden(w, cx, cy, radius),
         Power::Love => heart::enamour(w, cx, cy, radius),
         Power::Spite => heart::embitter(w, cx, cy, radius),
+        Power::Babel => {
+            if w.city_at(cx, cy).is_some_and(|c| tongue::confuse(w, c)) {
+                w.push_event(Event::Magic { x: cx as f32 + 0.5, y: cy as f32 + 0.5, color: 0x80d0f0 });
+            }
+        }
+        Power::Muse => {
+            if books::inspire(w, cx, cy, radius.max(3)).is_some() {
+                w.push_event(Event::Magic { x: cx as f32 + 0.5, y: cy as f32 + 0.5, color: 0xf0d8a0 });
+            }
+        }
     }
     w.remove_dead();
 }

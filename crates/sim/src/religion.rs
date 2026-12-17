@@ -277,6 +277,13 @@ fn spread(w: &mut World) {
             if to.temple && to.faith.is_some() {
                 p *= 0.3;
             }
+            // what is written converts, and keeps
+            if crate::books::preaches(w, to.id, faith) {
+                p *= 1.6;
+            }
+            if to.faith.is_some_and(|f| crate::books::preaches(w, to.id, f)) {
+                p *= 0.6;
+            }
             if w.rng.chance(p) && !converts.iter().any(|c| c.0 == to.id) {
                 converts.push((to.id, faith));
             }

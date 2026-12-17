@@ -88,6 +88,8 @@ pub fn opinion(w: &World, a: u32, b: u32) -> f32 {
             o += 0.12;
         }
     }
+    // a common language, and what they have read of each other
+    o += crate::tongue::regard(w, a, b) + crate::books::regard(w, a, b);
     // rulers' marriages and feuds are matters of state
     o += heart::royal_tie(w, a, b);
     // trading partners value the peace

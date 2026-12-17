@@ -45,9 +45,13 @@ pub enum Law {
     Feuds,
     /// Those roads go on over the water.
     Bridges,
+    /// Languages drift apart, spread and set people at odds.
+    Tongues,
+    /// Towns write, copy and read books.
+    Books,
 }
 
-pub const LAW_COUNT: usize = 36;
+pub const LAW_COUNT: usize = 38;
 
 pub struct LawInfo {
     pub law: Law,
@@ -181,6 +185,20 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Civilización",
         "Puentes",
         "Los caminos cruzan ríos y estrechos por puentes, que unen orillas para amigos, enemigos y fieras.",
+        true,
+    ),
+    law(
+        Law::Tongues,
+        "Civilización",
+        "Idiomas",
+        "Las lenguas se separan, se contagian y mueren, y quienes hablan la misma se entienden mejor. Desactivada, todos se entienden.",
+        true,
+    ),
+    law(
+        Law::Books,
+        "Civilización",
+        "Libros",
+        "Los pueblos que saben escribir componen libros, los copian y levantan bibliotecas. Desactivada, nadie los escribe ni los lee.",
         true,
     ),
 ];

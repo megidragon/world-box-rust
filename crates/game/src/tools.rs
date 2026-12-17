@@ -194,6 +194,12 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Icon::Sprite(i.spite),
                 ),
                 tool(
+                    "Musa",
+                    "Inspira a la persona más cercana de una ciudad: escribe una obra maestra que otras ciudades querrán copiar.",
+                    Action::Power(Power::Muse),
+                    Icon::Sprite(i.muse),
+                ),
+                tool(
                     "Mano",
                     "Mantén pulsado para levantar a las criaturas bajo el pincel y suéltalas donde quieras. Ojo con el mar.",
                     Action::Hand,
@@ -244,6 +250,12 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     "Haz clic en una ciudad: un noble de su reino conspira para arrebatar el trono. Puede salir bien o mal.",
                     Action::Plot,
                     Icon::Sprite(i.plot),
+                ),
+                tool(
+                    "Babel",
+                    "Haz clic en las tierras de una ciudad: despierta hablando una lengua nueva que nadie más entiende.",
+                    Action::Power(Power::Babel),
+                    Icon::Sprite(i.babel),
                 ),
             ],
         },

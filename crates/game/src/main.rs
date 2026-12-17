@@ -68,6 +68,8 @@ const USAGE: &str = "Uso: orbis [opciones]
   --volume N            volumen general de esta sesión (0-100)
   --audio               con --screenshot, carga y reproduce el sonido
   --lore                abre el árbol de saberes del mayor reino
+  --books               abre los libros del mundo
+  --languages           abre el árbol de las lenguas
   --traits              abre el editor de rasgos de la criatura seleccionada
   --select-ruler        selecciona al soberano del reino más poblado
   --select-boat         selecciona un barco (una nave, si hay alguna)

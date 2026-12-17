@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 44] = [
+pub const ALL: [Achievement; 47] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -65,10 +65,13 @@ pub const ALL: [Achievement; 44] = [
     a("puentes", "De orilla a orilla", "Que un pueblo tienda un puente entre dos tierras."),
     a("boda", "Boda real", "Que dos casas reinantes se unan en matrimonio."),
     a("venganza", "Ojo por ojo", "Que alguien vengue la muerte de los suyos."),
+    a("babel", "Babel", "Que se hablen ocho lenguas a la vez."),
+    a("biblioteca", "Ratón de biblioteca", "Que una ciudad reúna 20 libros."),
+    a("descifrar", "Letra muerta", "Que unos sabios descifren una lengua que ya nadie habla."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
-const PHRASES: [(&str, &str); 18] = [
+const PHRASES: [(&str, &str); 19] = [
     ("Despierta un guardián del bosque", "bosque"),
     ("abate a un ogro", "ogro"),
     ("maravilla de", "maravilla"),
@@ -83,6 +86,7 @@ const PHRASES: [(&str, &str); 18] = [
     ("acude en ayuda", "aliados"),
     ("Boda real", "boda"),
     ("Venganza:", "venganza"),
+    (" descifran el ", "descifrar"),
     ("Colonos de", "colonos"),
     ("desembarca", "desembarco"),
     ("abate a", "heroe"),
@@ -246,6 +250,12 @@ impl Achievements {
         }
         if orbis_sim::trade::open_routes(w).count() >= 10 {
             self.unlock("mercader");
+        }
+        if w.tongues.list.iter().filter(|t| t.cities > 0).count() >= 8 {
+            self.unlock("babel");
+        }
+        if w.living_cities().any(|c| orbis_sim::books::shelf(w, c.id).len() >= 20) {
+            self.unlock("biblioteca");
         }
         if w.living_cities().any(|c| c.gold >= 250) {
             self.unlock("arcas");

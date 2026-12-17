@@ -166,7 +166,9 @@ fn leaning(species: SpeciesId, l: Lore) -> f32 {
 pub fn cost(w: &World, kingdom: u32, l: Lore) -> f32 {
     let spread = w.living_kingdoms().any(|k| k.id != kingdom && k.known & l.bit() != 0);
     let borrowed = if knows(w, kingdom, Lore::Printing) { 0.5 } else { 0.75 };
-    COST[l.info().tier as usize] * if spread { borrowed } else { 1.0 }
+    // a treatise to learn it from saves a good part of the work
+    let taught = if crate::books::explains(w, kingdom, l) { 0.85 } else { 1.0 };
+    COST[l.info().tier as usize] * if spread { borrowed } else { 1.0 } * taught
 }
 
 /// Lore a realm gathers in a year.
@@ -182,6 +184,7 @@ pub fn yearly_gain(w: &World, kingdom: u32) -> f32 {
             };
         }
     }
+    gain += crate::books::learning(w, kingdom);
     let partners = w.living_kingdoms().filter(|k| trade::partners(w, kingdom, k.id)).count();
     gain *= 1.0 + 0.1 * partners as f32;
     if knows(w, kingdom, Lore::Writing) {

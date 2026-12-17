@@ -15,6 +15,8 @@ use orbis_sim::religion::{self, Tenet};
 use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
 use orbis_sim::heart;
+use orbis_sim::books::{self, Book, Genre, Volume};
+use orbis_sim::tongue;
 use orbis_sim::traits::{self, Group, Tone, Trait};
 use orbis_sim::{DAYS_PER_YEAR, TICKS_PER_DAY, TICKS_PER_YEAR};
 use orbis_sim::events::LogKind;
@@ -124,6 +126,7 @@ fn kind_color(k: LogKind) -> u32 {
         LogKind::Era => 0xc8a0f0,
         LogKind::Life => LIFE,
         LogKind::Faith => FAITH,
+        LogKind::Letters => LETTERS,
     }
 }
 
@@ -131,6 +134,8 @@ fn kind_color(k: LogKind) -> u32 {
 const LIFE: u32 = 0x6ad0b0;
 /// Colour of faiths in the chronicle and their dogmas.
 const FAITH: u32 = 0xf0d070;
+/// Languages and books.
+const LETTERS: u32 = 0xe0b48a;
 const GOLD: u32 = 0xf2c84a;
 const LORE_COLOR: u32 = 0x9ad0f0;
 
@@ -146,6 +151,35 @@ fn mood_color(mood: i8) -> u32 {
 }
 
 const WONDER: u32 = 0xf0d890;
+
+/// The spine of each kind of book.
+fn genre_color(g: Genre) -> u32 {
+    match g {
+        Genre::Chronicle => 0xc8503e,
+        Genre::Treatise => 0x5a8ad0,
+        Genre::Poems => 0xd880b0,
+        Genre::Sacred => FAITH,
+        Genre::Travels => 0x60b088,
+        Genre::Tales => 0xa880d8,
+    }
+}
+
+/// "A, B y C".
+fn listed(names: &[&str]) -> String {
+    match names {
+        [most @ .., last] if !most.is_empty() => {
+            let low = last.to_lowercase();
+            let and = if low.starts_with('i') || low.starts_with("hi") { "e" } else { "y" };
+            format!("{} {and} {last}", most.join(", "))
+        }
+        _ => names.concat(),
+    }
+}
+
+fn capitalise(t: &str) -> String {
+    let mut c = t.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
 
 fn tone_color(t: Tone) -> u32 {
     match t {
@@ -422,6 +456,9 @@ impl Game {
         }
         if self.show_lore {
             self.lore_dialog(&mut cx);
+        }
+        if self.show_letters {
+            self.letters_dialog(&mut cx);
         }
         if self.show_help {
             self.help(&mut cx);
@@ -843,6 +880,8 @@ impl Game {
             Title(String, Color),
             Text(String, Color),
             Pair(&'static str, String, Color),
+            /// Up to two short pairs side by side.
+            Duo(Vec<(&'static str, String, Color)>),
             Bar(&'static str, f32, Color),
             Chips(Vec<Chip>),
             Gap,
@@ -959,6 +998,9 @@ impl Game {
                         lines.push(Line::Text(i.text.to_string(), col(if i.weight > 0 { 0xb8d8a0 } else { 0xd8a8a0 })));
                     }
                 }
+                for b in books::by(w, u.id).collect::<Vec<_>>().iter().rev().take(2) {
+                    lines.push(Line::Text(format!("Escribió «{}»", b.title), col(LETTERS)));
+                }
                 let shown: Vec<Trait> = traits::iter(u.traits).collect();
                 if shown.is_empty() {
                     lines.push(Line::Text("Sin rasgos destacables".to_string(), col(ui::DIM)));
@@ -1004,6 +1046,17 @@ impl Game {
                     lines.push(Line::Pair("Religión", r.name.clone(), col(r.color)));
                     lines.push(Line::Chips(religion::tenets_of(r.tenets).map(tenet_chip).collect()));
                 }
+                if let Some(t) = tongue::of_city(w, cid) {
+                    lines.push(Line::Pair("Idioma", t.name.clone(), col(LETTERS)));
+                    if let Some(m) = tongue::meaning(w, cid) {
+                        lines.push(Line::Text(format!("{} significa «{m}»", c.name), col(ui::DIM)));
+                    }
+                }
+                let held = books::shelf(w, cid).len();
+                if held > 0 || books::library_of(w, cid).is_some() {
+                    let place = if books::library_of(w, cid).is_some() { " en la biblioteca" } else { "" };
+                    lines.push(Line::Pair("Libros", format!("{held}{place}"), col(LETTERS)));
+                }
                 let mut kin: Vec<(u32, u32)> = Vec::new();
                 for &idx in w.census.city_members.get(cid as usize).map_or(&[][..], |m| &m[..]) {
                     let Some(u) = w.units.get_idx(idx).filter(|u| u.city == Some(cid)) else { continue };
@@ -1018,7 +1071,7 @@ impl Game {
                     lines.push(Line::Pair("Linaje", name, col(LIFE)));
                 }
                 lines.push(Line::Pair("Viviendas", format!("{} plazas", c.housing), col(ui::TEXT)));
-                let cap = orbis_sim::crafts::food_cap(c);
+                let cap = orbis_sim::crafts::food_cap_in(w, c);
                 lines.push(Line::Pair("Comida", format!("{} de {cap}", c.food), col(if c.food < c.pop as i32 { ui::RED } else { ui::TEXT })));
                 if c.granaries > 0 {
                     let g = if c.granaries == 1 { "1 granero".to_string() } else { format!("{} graneros", c.granaries) };
@@ -1037,14 +1090,15 @@ impl Game {
                         lines.push(Line::Pair("Maravilla", state, col(WONDER)));
                     }
                 }
-                lines.push(Line::Pair("Madera", c.wood.to_string(), col(ui::TEXT)));
-                lines.push(Line::Pair("Piedra", c.stone.to_string(), col(ui::TEXT)));
+                let fields = if def.orchards { "Huertos" } else { "Cultivos" };
+                let mut stock = vec![("Madera", c.wood), ("Piedra", c.stone), (fields, c.farms as i32)];
                 if c.ore > 0 {
-                    lines.push(Line::Pair("Mineral", c.ore.to_string(), col(ui::TEXT)));
+                    stock.push(("Mineral", c.ore));
+                }
+                for two in stock.chunks(2) {
+                    lines.push(Line::Duo(two.iter().map(|(k, n)| (*k, n.to_string(), col(ui::TEXT))).collect()));
                 }
                 lines.push(Line::Pair("Territorio", format!("{} casillas", c.tiles), col(ui::TEXT)));
-                let fields = if def.orchards { "Huertos" } else { "Cultivos" };
-                lines.push(Line::Pair(fields, c.farms.to_string(), col(ui::TEXT)));
                 if let Some(r) = w.roadworks.get(cid as usize).filter(|r| !r.tiles.is_empty()) {
                     let to = w.city(r.to).map_or("", |c| c.name.as_str());
                     lines.push(Line::Pair(if r.paving { "Empiedra" } else { "Abre camino" }, format!("a {to} ({})", r.tiles.len()), col(0xd0a872)));
@@ -1081,19 +1135,19 @@ impl Game {
                         "abierto".to_string()
                     };
                     lines.push(Line::Pair("Mercado", v, col(ui::TEXT)));
-                    for r in trade::routes_of(w, cid) {
-                        let other = if r.a == cid { r.b } else { r.a };
-                        let Some(o) = w.city(other) else { continue };
-                        let by = if r.sea { " por mar" } else { "" };
-                        lines.push(Line::Text(format!("Comercia con {}{by}", o.name), col(GOLD)));
+                    let partners: Vec<String> = trade::routes_of(w, cid)
+                        .filter_map(|r| Some((w.city(if r.a == cid { r.b } else { r.a })?, r.sea)))
+                        .map(|(o, sea)| format!("{}{}", o.name, if sea { " por mar" } else { "" }))
+                        .collect();
+                    if !partners.is_empty() {
+                        lines.push(Line::Text(format!("Comercia con {}", listed(&partners.iter().map(|p| p.as_str()).collect::<Vec<_>>())), col(GOLD)));
                     }
                 }
                 lines.push(Line::Gap);
-                for j in [Job::Farmer, Job::Gatherer, Job::Woodcutter, Job::Miner, Job::Builder, Job::Warrior] {
-                    let n = c.jobs[j as usize];
-                    if n > 0 {
-                        lines.push(Line::Pair(j.name(), n.to_string(), col(ui::DIM)));
-                    }
+                let jobs = [Job::Farmer, Job::Gatherer, Job::Woodcutter, Job::Miner, Job::Builder, Job::Warrior];
+                let busy: Vec<Job> = jobs.into_iter().filter(|&j| c.jobs[j as usize] > 0).collect();
+                for two in busy.chunks(2) {
+                    lines.push(Line::Duo(two.iter().map(|&j| (j.name(), c.jobs[j as usize].to_string(), col(ui::DIM))).collect()));
                 }
                 if let Some(k) = w.kingdom(c.kingdom) {
                     lines.push(Line::Gap);
@@ -1108,8 +1162,7 @@ impl Game {
                         let since = k.dynasty_since / DAYS_PER_YEAR;
                         lines.push(Line::Pair("Dinastía", format!("{house} (año {since})"), col(0xe0c080)));
                     }
-                    lines.push(Line::Pair("Ciudades", k.cities.to_string(), col(ui::TEXT)));
-                    lines.push(Line::Pair("Ejército", k.army.to_string(), col(ui::TEXT)));
+                    lines.push(Line::Duo(vec![("Ciudades", k.cities.to_string(), col(ui::TEXT)), ("Ejército", k.army.to_string(), col(ui::TEXT))]));
                     {
                         use orbis_sim::lore::{self, Lore};
                         let age = lore::AGES[lore::age(k.known)].trim_start_matches("Edad ");
@@ -1135,8 +1188,9 @@ impl Game {
                     if vassals > 0 {
                         lines.push(Line::Pair("Vasallos", vassals.to_string(), col(ui::TEXT)));
                     }
-                    for ally in politics::allies_of(w, k.id).filter_map(|a| w.kingdom(a)) {
-                        lines.push(Line::Text(format!("Aliado de {}", ally.name), col(ui::GREEN)));
+                    let allies: Vec<&str> = politics::allies_of(w, k.id).filter_map(|a| w.kingdom(a)).map(|a| a.name.as_str()).collect();
+                    if !allies.is_empty() {
+                        lines.push(Line::Text(format!("Aliado de {}", listed(&allies)), col(ui::GREEN)));
                     }
                     for war in w.wars.iter().filter(|x| x.a == k.id || x.b == k.id) {
                         let other = if war.a == k.id { war.b } else { war.a };
@@ -1274,6 +1328,16 @@ impl Game {
                     text::draw(art, &v, r.x + r.w - 6.0 * s - vw, y, s, *c);
                     y += line_h;
                 }
+                Line::Duo(two) => {
+                    let half = (content_w - 8.0 * s) / 2.0;
+                    for (i, (k, v, c)) in two.iter().enumerate() {
+                        let x = x + i as f32 * (half + 8.0 * s);
+                        let vw = text::width(art, v, s);
+                        text::draw(art, &text::fit(art, k, s, half - vw - 3.0 * s), x, y, s, col(ui::DIM));
+                        text::draw(art, v, x + half - vw, y, s, *c);
+                    }
+                    y += line_h;
+                }
                 Line::Bar(k, f, c) => {
                     text::draw(art, k, x, y, s, col(ui::DIM));
                     let bw = content_w * 0.55;
@@ -1299,10 +1363,12 @@ impl Game {
                 text::draw(art, l, tr.x + 5.0 * s, tr.y + 7.0 * s + (k as f32 + 1.0) * 9.0 * s, s, col(ui::TEXT));
             }
         }
-        let (mut follow_click, mut traits_click, mut lore_click) = (false, false, false);
+        let (mut follow_click, mut traits_click, mut lore_click, mut letters_click) = (false, false, false, false);
         if matches!(self.selection, Selection::City(_)) {
-            let (_, c) = text_button(cx, art, "Saberes (B)", x, y + 2.0 * s, 12.0 * s, self.show_lore);
+            let (b, c) = text_button(cx, art, "Saberes (B)", x, y + 2.0 * s, 12.0 * s, self.show_lore);
             lore_click = c;
+            let (_, c) = text_button(cx, art, "Libros (I)", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_letters);
+            letters_click = c;
         }
         if follow_button {
             let label = if self.follow { "Dejar de seguir" } else { "Seguir (F)" };
@@ -1322,6 +1388,9 @@ impl Game {
         }
         if lore_click {
             self.toggle_lore();
+        }
+        if letters_click {
+            self.toggle_letters();
         }
         if traits_click {
             let was = self.show_traits;
@@ -1457,6 +1526,239 @@ impl Game {
         }
         if close || cx.outside(r) {
             self.show_lore = false;
+        }
+    }
+
+    /// The books of a town or of the whole world, and the languages they
+    /// are written in.
+    fn letters_dialog(&mut self, cx: &mut Ctx) {
+        const ROWS: usize = 15;
+        let s = cx.s;
+        let art = &self.art;
+        let w = &self.world;
+        let (dw, row_h) = (400.0 * s, 10.0 * s);
+        let dh = 24.0 * s + (ROWS + 1) as f32 * row_h + 6.0 * s + 6.0 * 9.0 * s + 22.0 * s;
+        let r = Rect::new(((screen_width() - dw) / 2.0).round(), ((screen_height() - dh) / 2.0).round(), dw, dh);
+        cx.over = true;
+        panel(r, s);
+        let (left, right) = (r.x + 8.0 * s, r.x + dw - 8.0 * s);
+        let mut bx = left;
+        let mut tab = self.letters_tab;
+        for (i, name) in ["Libros", "Idiomas"].iter().enumerate() {
+            let (b, clicked) = text_button(cx, art, name, bx, r.y + 4.0 * s, 12.0 * s, self.letters_tab == i);
+            if clicked {
+                tab = i;
+            }
+            bx += b.w + 2.0 * s;
+        }
+        let top = r.y + 24.0 * s;
+        let fy = top + (ROWS + 1) as f32 * row_h + 4.0 * s;
+        draw_rectangle(r.x + 6.0 * s, fy - 2.0 * s, dw - 12.0 * s, s, col(ui::BORDER));
+        // the notes at the foot: a heading, then text wrapped to the width
+        let foot = |lines: &[(String, u32)]| {
+            let mut k = 0;
+            for (t, c) in lines {
+                for part in text::wrap(art, t, s, dw - 16.0 * s) {
+                    if k < 6 {
+                        text::draw(art, &part, left, fy + 2.0 * s + k as f32 * 9.0 * s, s, col(*c));
+                    }
+                    k += 1;
+                }
+            }
+        };
+        let cut = |t: &str, x: f32, y: f32, room: f32, c: u32| {
+            text::draw(art, &text::fit(art, t, s, room), x, y, s, col(c));
+        };
+        let (mut page, mut city, mut chosen) = (self.letters_page, self.letters_city, self.letters_tongue);
+        let mut go = None;
+        if self.letters_tab == 0 {
+            let here = city.and_then(|c| w.city(c));
+            let mut list: Vec<(&Book, Option<Volume>)> = match here {
+                Some(c) => books::shelf(w, c.id).iter().filter_map(|&v| w.books.list.get(v.book as usize).map(|b| (b, Some(v)))).collect(),
+                None => w.books.list.iter().map(|b| (b, None)).collect(),
+            };
+            // those still read first, from the most copied to the rarest
+            list.sort_by_key(|(b, _)| (std::cmp::Reverse(b.copies), std::cmp::Reverse(b.id)));
+            let pages = list.len().div_ceil(ROWS).max(1);
+            page = page.min(pages - 1);
+            bx += 8.0 * s;
+            for (label, on) in [(here.map(|c| format!("De {}", c.name)), true), (Some("De todo el mundo".to_string()), false)] {
+                let Some(label) = label else { continue };
+                let (b, clicked) = text_button(cx, art, &label, bx, r.y + 4.0 * s, 12.0 * s, here.is_some() == on);
+                if clicked && !on {
+                    (city, page) = (None, 0);
+                }
+                bx += b.w + 2.0 * s;
+            }
+            let lost = list.iter().filter(|b| b.0.copies == 0).count();
+            let about = match (list.len(), lost) {
+                (1, 0) => "1 libro".to_string(),
+                (n, 0) => format!("{n} libros"),
+                (n, 1) => format!("{n} libros, 1 perdido"),
+                (n, l) => format!("{n} libros, {l} perdidos"),
+            };
+            text::draw(art, &about, right - text::width(art, &about, s), r.y + 7.0 * s, s, col(ui::DIM));
+            let columns = [left + 8.0 * s, left + 174.0 * s, left + 246.0 * s, left + 322.0 * s, right];
+            for (x, t) in columns.iter().zip(["Título", "Escrito por", "Género", "Año"]) {
+                text::draw(art, t, *x, top, s, col(ui::DIM));
+            }
+            text::draw(art, "Copias", right - text::width(art, "Copias", s), top, s, col(ui::DIM));
+            let mut read = None;
+            for (k, (b, v)) in list.iter().skip(page * ROWS).take(ROWS).enumerate() {
+                let y = top + (k + 1) as f32 * row_h;
+                let row = Rect::new(r.x + 5.0 * s, y - 2.0 * s, dw - 10.0 * s, row_h);
+                let hov = cx.hit(row);
+                if hov {
+                    draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+                    read = Some((*b, *v));
+                    if cx.pressed {
+                        go = w.living_cities().find(|c| books::shelf(w, c.id).iter().any(|v| v.book == b.id)).map(|c| (c.cx, c.cy));
+                    }
+                }
+                let alive = b.copies > 0;
+                // its spine, in the colour of its kind
+                draw_rectangle(left, y, 4.0 * s, 7.0 * s, col(if alive { genre_color(b.genre) } else { ui::BORDER }));
+                let ink = if !alive { ui::DIM } else if b.great { GOLD } else { ui::TEXT };
+                cut(&b.title, columns[0], y, columns[1] - columns[0] - 6.0 * s, ink);
+                cut(&b.author, columns[1], y, columns[2] - columns[1] - 6.0 * s, if alive { ui::TEXT } else { ui::DIM });
+                cut(b.genre.name(), columns[2], y, columns[3] - columns[2] - 4.0 * s, ui::DIM);
+                text::draw(art, &(b.written / DAYS_PER_YEAR).to_string(), columns[3], y, s, col(ui::DIM));
+                let n = if alive { b.copies.to_string() } else { "perdido".to_string() };
+                text::draw(art, &n, right - text::width(art, &n, s), y, s, col(if alive { ui::TEXT } else { ui::RED }));
+            }
+            if list.is_empty() {
+                for (i, l) in text::wrap(art, "Todavía no se ha escrito ningún libro: hace falta un reino que domine la escritura.", s, right - left).iter().enumerate() {
+                    text::draw(art, l, left, top + (i + 1) as f32 * row_h, s, col(ui::DIM));
+                }
+            }
+            match read {
+                Some((b, v)) => {
+                    let name = |t: u32| w.tongues.list.get(t as usize).map_or("?", |t| t.name.as_str());
+                    let great = if b.great { ", obra maestra" } else { "" };
+                    let mut about = format!("{}{great}. Escrito en {} en el año {}, en {}.", b.genre.name(), b.town, b.written / DAYS_PER_YEAR, name(b.tongue));
+                    if let Some(v) = v.filter(|v| v.tongue != b.tongue) {
+                        about.push_str(&format!(" Esta copia está traducida al {}.", name(v.tongue)));
+                    }
+                    if let Some((c, _)) = here.zip(v).filter(|(c, v)| !books::legible(w, c.id, *v)) {
+                        about.push_str(&format!(" En {} nadie sabe leerlo.", c.name));
+                    }
+                    let holders: Vec<&str> =
+                        w.living_cities().filter(|c| books::shelf(w, c.id).iter().any(|v| v.book == b.id)).map(|c| c.name.as_str()).collect();
+                    let fate = match b.lost {
+                        Some(t) => format!("La última copia se perdió en el año {}.", t / DAYS_PER_YEAR),
+                        None if holders.len() > 4 => format!("Está en {} y {} ciudades más. {}", holders[..3].join(", "), holders.len() - 3, b.genre.effect()),
+                        None => format!("Está en {}. {}", listed(&holders), b.genre.effect()),
+                    };
+                    foot(&[(format!("«{}», de {}", b.title, b.author), LETTERS), (about, ui::DIM), (b.summary.clone(), ui::TEXT), (fate, ui::DIM)]);
+                }
+                None => foot(&[("Pasa el ratón por un libro para saber de qué trata; haz clic para ir a una ciudad que lo guarda.".to_string(), ui::DIM)]),
+            }
+            if pages > 1 {
+                let y = r.y + dh - 16.0 * s;
+                let label = format!("{} de {pages}", page + 1);
+                let lw = text::width(art, &label, s);
+                let (_, next) = text_button(cx, art, ">", right - 12.0 * s, y, 12.0 * s, false);
+                text::draw(art, &label, right - 16.0 * s - lw, y + 3.0 * s, s, col(ui::DIM));
+                let (_, back) = text_button(cx, art, "<", right - 33.0 * s - lw, y, 12.0 * s, false);
+                page = (page as i32 + next as i32 - back as i32).clamp(0, pages as i32 - 1) as usize;
+            }
+        } else {
+            // each language under the one it comes from; those long dead and
+            // childless give way when there are too many
+            let all = &w.tongues.list;
+            let mut rows: Vec<(u32, usize)> = Vec::new();
+            let mut stack: Vec<(u32, usize)> = all.iter().rev().filter(|t| t.parent.is_none()).map(|t| (t.id, 0)).collect();
+            while let Some((id, depth)) = stack.pop() {
+                rows.push((id, depth));
+                stack.extend(all.iter().rev().filter(|t| t.parent == Some(id)).map(|t| (t.id, depth + 1)));
+            }
+            while rows.len() > ROWS + 1 {
+                let childless = |k: usize| rows.get(k + 1).is_none_or(|n| n.1 <= rows[k].1);
+                let dead = (0..rows.len()).filter(|&k| childless(k) && all[rows[k].0 as usize].cities == 0);
+                match dead.min_by_key(|&k| all[rows[k].0 as usize].peak) {
+                    Some(k) => rows.remove(k),
+                    None => break,
+                };
+            }
+            rows.truncate(ROWS + 1);
+            if all.is_empty() {
+                foot(&[("Todavía no hay idiomas: cada pueblo trae el suyo al fundar su primera ciudad.".to_string(), ui::DIM)]);
+            }
+            let lw = 168.0 * s;
+            let mut read = chosen.filter(|&t| (t as usize) < all.len()).or(all.iter().max_by_key(|t| t.speakers).map(|t| t.id));
+            for (k, &(id, depth)) in rows.iter().enumerate() {
+                let t = &all[id as usize];
+                let y = top + k as f32 * row_h;
+                let row = Rect::new(r.x + 5.0 * s, y - 2.0 * s, lw, row_h);
+                let hov = cx.hit(row);
+                if hov || read == Some(id) {
+                    draw_rectangle(row.x, row.y, row.w, row.h, col(if hov { ui::BG3 } else { ui::BG2 }));
+                }
+                if hov && cx.pressed {
+                    (chosen, read) = (Some(id), Some(id));
+                }
+                let x = left + depth.min(6) as f32 * 8.0 * s;
+                if depth > 0 {
+                    draw_rectangle(x - 6.0 * s, y + 3.0 * s, 4.0 * s, s, col(ui::BORDER));
+                }
+                let alive = t.cities > 0;
+                let n = if alive { t.speakers.to_string() } else { "muerta".to_string() };
+                let nw = text::width(art, &n, s);
+                cut(&t.name, x, y, row.x + lw - nw - 10.0 * s - x, if alive { LETTERS } else { ui::DIM });
+                text::draw(art, &n, row.x + lw - nw - 4.0 * s, y, s, col(ui::DIM));
+            }
+            let x0 = r.x + 5.0 * s + lw + 8.0 * s;
+            draw_rectangle(x0 - 4.0 * s, top - 2.0 * s, s, (ROWS + 1) as f32 * row_h, col(ui::BORDER));
+            if let Some(t) = read.and_then(|t| all.get(t as usize)) {
+                let parent = t.parent.and_then(|p| all.get(p as usize));
+                let cw = (right - x0) / 2.0;
+                for (k, c) in tongue::CONCEPTS.iter().enumerate() {
+                    let (x, y) = (x0 + (k / 16) as f32 * cw, top + (k % 16) as f32 * row_h);
+                    text::draw(art, c.name, x, y, s, col(ui::DIM));
+                    let word = t.words.get(k).map_or("", |s| s.as_str());
+                    let ink = if t.borrowed >> k & 1 != 0 {
+                        GOLD
+                    } else if parent.is_some_and(|p| p.words.get(k).is_some_and(|o| o != word)) {
+                        LIFE
+                    } else {
+                        ui::TEXT
+                    };
+                    cut(word, x + 46.0 * s, y, cw - 48.0 * s, ink);
+                }
+                let people = species::def(t.species).plural.to_lowercase();
+                let origin = match parent {
+                    Some(p) => format!("Nació en {} en el año {}, a partir del {}.", t.origin, t.founded / DAYS_PER_YEAR, p.name),
+                    None => format!("Una de las primeras lenguas de los {people}, nacida en {}.", t.origin),
+                };
+                let now = match t.extinct.filter(|_| t.cities == 0) {
+                    Some(d) => format!("Nadie la habla desde el año {}.", d / DAYS_PER_YEAR),
+                    None if t.cities == 1 => format!("La hablan {} personas en una ciudad.", t.speakers),
+                    None => format!("La hablan {} personas en {} ciudades.", t.speakers, t.cities),
+                };
+                let written = w.books.list.iter().filter(|b| b.tongue == t.id).count();
+                let shelf = match written {
+                    0 => String::new(),
+                    1 => " Se ha escrito un libro en ella.".to_string(),
+                    n => format!(" Se han escrito {n} libros en ella."),
+                };
+                foot(&[
+                    (capitalise(&t.name), LETTERS),
+                    (format!("{origin} {now}{shelf}"), ui::TEXT),
+                    ("En verde, las palabras que han cambiado desde su lengua madre; en dorado, las que tomó de otras.".to_string(), ui::DIM),
+                ]);
+            }
+        }
+        let (_, close) = text_button(cx, art, "Cerrar", left, r.y + dh - 16.0 * s, 12.0 * s, false);
+        if tab != self.letters_tab {
+            page = 0;
+        }
+        (self.letters_tab, self.letters_page, self.letters_city, self.letters_tongue) = (tab, page, city, chosen);
+        if let Some((x, y)) = go {
+            self.cam.center_on(x as f32, y as f32);
+            self.show_letters = false;
+        }
+        if close || cx.outside(r) {
+            self.show_letters = false;
         }
     }
 
@@ -2172,6 +2474,7 @@ impl Game {
             ("M", "mostrar u ocultar el minimapa"),
             ("O", "logros"),
             ("B", "árbol de saberes"),
+            ("I", "libros e idiomas"),
             ("V", "silenciar o activar el sonido"),
             ("C", "mostrar u ocultar las rutas comerciales"),
             ("F5 / F9", "guardado y carga rápidos"),

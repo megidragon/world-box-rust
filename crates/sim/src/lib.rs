@@ -3,6 +3,7 @@
 //! The game crate renders it; nothing here depends on graphics.
 
 pub mod ai;
+pub mod books;
 pub mod civ;
 pub mod crafts;
 pub mod defense;
@@ -33,6 +34,7 @@ pub mod spatial;
 pub mod species;
 pub mod terrain;
 pub mod trade;
+pub mod tongue;
 pub mod traits;
 pub mod unit;
 pub mod wonders;

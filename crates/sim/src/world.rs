@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use serde::{Deserialize, Serialize};
 
 use crate::ai;
+use crate::books;
 use crate::civ::{self, Building, City, Kingdom, War};
 use crate::disasters::{self, Ongoing};
 use crate::defense;
@@ -28,6 +29,7 @@ use crate::roads;
 use crate::sea::{self, Boat};
 use crate::society::{self, Clan, Culture, NO_CLAN};
 use crate::spatial::SpatialGrid;
+use crate::tongue;
 use crate::trade::{self, Caravan, Route};
 use crate::species::{self, Kind, SpeciesId};
 use crate::unit::{Unit, UnitId, UnitStore};
@@ -113,6 +115,8 @@ pub struct World {
     pub roadworks: Vec<roads::Works>,
     /// What everyone feels: see `heart`.
     pub hearts: heart::Hearts,
+    pub tongues: tongue::Tongues,
+    pub books: books::Books,
 }
 
 impl World {
@@ -163,6 +167,8 @@ impl World {
             wonders: vec![wonders::Site::default(); wonders::COUNT],
             roadworks: Vec::new(),
             hearts: Default::default(),
+            tongues: Default::default(),
+            books: Default::default(),
         }
     }
 
@@ -215,7 +221,9 @@ impl World {
             civ::update(self);
             genetics::update(self);
             society::update(self);
+            tongue::update(self);
             lore::update(self);
+            books::update(self);
             wonders::update(self);
             religion::update(self);
             health::update(self);

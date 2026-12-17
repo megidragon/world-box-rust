@@ -91,6 +91,8 @@ pub struct Options {
     /// Open the trait editor on the selected creature.
     pub traits_dialog: bool,
     pub lore_dialog: bool,
+    /// Open on the books (0) or the languages (1).
+    pub letters_tab: Option<usize>,
     pub select_boat: bool,
     pub quicksave: bool,
     pub load: Option<usize>,
@@ -138,6 +140,7 @@ impl Default for Options {
             select_ruler: false,
             traits_dialog: false,
             lore_dialog: false,
+            letters_tab: None,
             select_boat: false,
             quicksave: false,
             load: None,
@@ -227,6 +230,8 @@ impl Options {
                 "--select-ruler" => o.select_ruler = true,
                 "--traits" => o.traits_dialog = true,
                 "--lore" => o.lore_dialog = true,
+                "--books" => o.letters_tab = Some(0),
+                "--languages" => o.letters_tab = Some(1),
                 "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
                 "--load" => {
@@ -367,6 +372,8 @@ fn action_by_name(n: &str) -> Option<Action> {
         "joy" => Power::Joy,
         "love" => Power::Love,
         "spite" => Power::Spite,
+        "babel" => Power::Babel,
+        "muse" => Power::Muse,
         _ => return None,
     };
     Some(Action::Power(p))
@@ -435,6 +442,13 @@ pub struct Game {
     /// The tree of knowledge, and the realm whose it is.
     pub show_lore: bool,
     pub lore_realm: Option<u32>,
+    /// Books and languages: which of the two, the town whose shelves are
+    /// shown (or every book there is), the page and the language read about.
+    pub show_letters: bool,
+    pub letters_tab: usize,
+    pub letters_city: Option<u32>,
+    pub letters_page: usize,
+    pub letters_tongue: Option<u32>,
     /// Creatures in the hand: where each hangs from the mouse, and its health
     /// (nothing harms them up there).
     held: Vec<(UnitId, f32, f32, i32)>,
@@ -539,6 +553,11 @@ impl Game {
             show_traits: false,
             show_lore: false,
             lore_realm: None,
+            show_letters: false,
+            letters_tab: opts.letters_tab.unwrap_or(0),
+            letters_city: None,
+            letters_page: 0,
+            letters_tongue: None,
             held: Vec::new(),
             show_routes: opts.routes,
             sound_drag: None,
@@ -634,6 +653,9 @@ impl Game {
         if game.opts.lore_dialog {
             game.toggle_lore();
         }
+        if game.opts.letters_tab.is_some() {
+            game.toggle_letters();
+        }
         if game.opts.lineages_dialog {
             game.toggle_lineages();
         }
@@ -667,6 +689,24 @@ impl Game {
         self.show_sound = false;
         self.show_traits = false;
         self.show_lore = false;
+        self.show_letters = false;
+    }
+
+    /// Opens the world's books and languages, starting with those of the
+    /// town selected, or closes them.
+    pub fn toggle_letters(&mut self) {
+        let was = self.show_letters;
+        self.close_dialogs();
+        self.show_letters = !was;
+        self.letters_page = 0;
+        let w = &self.world;
+        let city = match self.selection {
+            Selection::City(c) => Some(c),
+            Selection::Unit(u) => w.units.get(u).and_then(|u| u.city),
+            _ => None,
+        };
+        self.letters_city = city.filter(|&c| !orbis_sim::books::shelf(w, c).is_empty());
+        self.letters_tongue = city.and_then(|c| orbis_sim::tongue::of_city(w, c)).map(|t| t.id);
     }
 
     /// Opens the tree of knowledge on the realm selected (or the greatest),
@@ -1147,6 +1187,9 @@ impl Game {
         if is_key_pressed(KeyCode::B) {
             self.toggle_lore();
         }
+        if is_key_pressed(KeyCode::I) {
+            self.toggle_letters();
+        }
         if is_key_pressed(KeyCode::C) {
             self.show_routes = !self.show_routes;
         }
@@ -1186,6 +1229,7 @@ impl Game {
                 || self.show_sound
                 || self.show_traits
                 || self.show_lore
+                || self.show_letters
             {
                 self.close_dialogs();
             } else if self.tool.is_some() {
@@ -1321,6 +1365,10 @@ impl Game {
             self.toast("Haz clic en el agua entre dos orillas cercanas".into());
             return;
         }
+        if action == Action::Power(Power::Babel) && self.world.city_at(x, y).is_none() {
+            self.toast("Haz clic sobre el territorio de una ciudad".into());
+            return;
+        }
         // the player's own strokes show at once
         self.terrain.rush();
         self.autosave.touched();
@@ -1337,8 +1385,12 @@ impl Game {
                     Power::Earthquake => brush.max(5),
                     _ => brush - 1,
                 };
+                let books = self.world.books.list.len();
                 powers::apply(&mut self.world, p, x, y, r);
                 self.audio.power(p);
+                if p == Power::Muse && self.world.books.list.len() == books {
+                    self.toast("Aquí no hay nadie de una ciudad a quien inspirar".into());
+                }
             }
             Action::War => self.sow_discord(x, y),
             Action::Peace => self.broker_peace(x, y),
@@ -1477,6 +1529,7 @@ impl Game {
             let r = match tool.action {
                 Action::Power(Power::Meteor) => self.brush.clamp(3, 8) as f32,
                 Action::Power(Power::Rain) => self.brush.max(4) as f32,
+                Action::Power(Power::Muse) => self.brush.max(4) as f32 - 0.5,
                 Action::Power(Power::Earthquake) => self.brush.max(5) as f32,
                 Action::Power(Power::Cataclysm) => powers::CATACLYSM as f32,
                 Action::Power(Power::Unleash(Disaster::Storm)) => 10.0,

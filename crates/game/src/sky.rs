@@ -361,6 +361,8 @@ impl Sky {
                 BuildingKind::Market => (1.8, 0xffc878, 0.4, 0.0),
                 BuildingKind::Granary => (1.2, 0xffc070, 0.25, 0.0),
                 BuildingKind::Workshop => (2.4, 0xff7a28, 0.6, 0.0),
+                // scholars read until late
+                BuildingKind::Library => (2.0, 0xffe0a0, 0.45, 0.0),
                 BuildingKind::Wonder => {
                     if orbis_sim::wonders::of_building(world, b.id) == Some(orbis_sim::wonders::Wonder::Lighthouse) {
                         // the lamp, and its beam sweeping round

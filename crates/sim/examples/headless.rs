@@ -36,6 +36,12 @@ fn main() {
     if std::env::var("NOBRIDGES").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Bridges, false);
     }
+    if std::env::var("NOTONGUES").is_ok() {
+        w.laws.set(orbis_sim::laws::Law::Tongues, false);
+    }
+    if std::env::var("NOBOOKS").is_ok() {
+        w.laws.set(orbis_sim::laws::Law::Books, false);
+    }
     if std::env::var("NOSEA").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Seafaring, false);
     }
@@ -168,6 +174,9 @@ fn main() {
     if std::env::var("FEEL").is_ok() {
         feelings(&w);
     }
+    if std::env::var("LETTERS").is_ok() {
+        letters(&w);
+    }
     if std::env::var("CRAFTS").is_ok() {
         let cities: Vec<_> = w.living_cities().collect();
         let granaries: u32 = cities.iter().map(|c| c.granaries as u32).sum();
@@ -207,6 +216,56 @@ fn feelings(w: &World) {
     println!("feel: towns {towns:?}");
     let count = |t: &str| w.chronicle.iter().filter(|e| e.text.contains(t)).count();
     println!("feel: chronicle: {} duels, {} vengeances, {} royal weddings, {} rulers wed, {} lines", count("Duelo a muerte"), count("Venganza:"), count("Boda real"), count("al frente de"), w.chronicle.len());
+}
+
+/// Languages, who speaks them and the books written in them.
+fn letters(w: &World) {
+    use orbis_sim::{books, tongue};
+    for t in &w.tongues.list {
+        let from = t.parent.map_or("-".to_string(), |p| w.tongues.list[p as usize].name.clone());
+        let words: Vec<String> = tongue::CONCEPTS.iter().zip(&t.words).take(14).map(|(c, s)| format!("{}={s}", c.name)).collect();
+        println!(
+            "tongue: {:<12} ({}) from {from:<10} y{:<4} of {:<12} {} towns, {} speakers, peak {}, loans {} | {}",
+            t.name,
+            species::def(t.species).plural,
+            t.founded / DAYS_PER_YEAR,
+            t.origin,
+            t.cities,
+            t.speakers,
+            t.peak,
+            t.borrowed.count_ones(),
+            words.join(" ")
+        );
+    }
+    for c in w.living_cities() {
+        let t = tongue::of_city(w, c.id).map_or("-", |t| t.name.as_str());
+        println!(
+            "town: {:<14} {:<10} {:<10} {:<34} books {}/{} readable {} library {}",
+            c.name,
+            species::def(c.species).plural,
+            t,
+            tongue::meaning(w, c.id).unwrap_or_default(),
+            books::shelf(w, c.id).len(),
+            books::room(w, c.id),
+            books::readable(w, c.id).count(),
+            books::library_of(w, c.id).is_some()
+        );
+    }
+    let all = &w.books.list;
+    let lost = all.iter().filter(|b| b.copies == 0).count();
+    let genres: Vec<String> = books::GENRES.iter().map(|g| format!("{} {}", g.name(), all.iter().filter(|b| b.genre == *g).count())).collect();
+    let copies: u32 = all.iter().map(|b| b.copies).sum();
+    let libraries = w.living_cities().filter(|c| books::library_of(w, c.id).is_some()).count();
+    let living = w.tongues.list.iter().filter(|t| t.cities > 0).count();
+    println!(
+        "letters: {living} living tongues of {}, {} books ({lost} lost), {copies} copies, {libraries} libraries | {}",
+        w.tongues.list.len(),
+        all.len(),
+        genres.join(", ")
+    );
+    for b in all {
+        println!("book: y{:<4} {:<8} {}«{}» de {} ({}), x{}/{} | {}", b.written / DAYS_PER_YEAR, b.genre.name(), if b.great { "*" } else { "" }, b.title, b.author, b.town, b.copies, b.peak, b.summary);
+    }
 }
 
 /// Ruling houses, the largest houses and every living culture.

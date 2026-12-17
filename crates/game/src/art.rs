@@ -65,6 +65,8 @@ pub struct Icons {
     pub joy: Spr,
     pub love: Spr,
     pub spite: Spr,
+    pub babel: Spr,
+    pub muse: Spr,
     pub hand: Spr,
     pub traits: Spr,
     pub road: Spr,
@@ -112,6 +114,7 @@ pub struct Art {
     pub market_mask: Option<Spr>,
     pub granary: Spr,
     pub workshop: Spr,
+    pub shelves: Spr,
     /// The great works, in the order of `orbis_sim::wonders::ALL`; the
     /// sanctuary flies its faith's colour.
     pub wonders: [Spr; 6],
@@ -477,6 +480,19 @@ const GRANARY_PAL: Pal = &[('r', 0x9a4a2a), ('R', 0xb85a32), ('w', 0xc89a5a), ('
 /// A smithy: slate roof, a chimney and the glow of the forge.
 const WORKSHOP: Rows = &["......kk", "......kk", "rrrrrrkk", "RRRRRRRR", "wwwwwwww", "wddwwoow", "wddwwoow", "wddwwwww", "ssssssss"];
 const WORKSHOP_PAL: Pal = &[('k', 0x5a5a62), ('r', 0x6a6a7a), ('R', 0x50505e), ('w', 0xb08a60), ('d', 0x4a2e1a), ('o', 0xff9030), ('s', 0x7a7470)];
+/// A town library: a teal roof and books behind tall windows.
+const SHELVES: Rows = &["...TT...", "..TttT..", ".TttttT.", "TttttttT", "wwwwwwww", "wnawwbmw", "wbnddanw", "wambbmbw", "ssssssss"];
+const SHELVES_PAL: Pal = &[
+    ('T', 0x2a5f62),
+    ('t', 0x3c8684),
+    ('w', 0xe2d6ba),
+    ('n', 0xc8503e),
+    ('m', 0x4670b8),
+    ('a', 0xd8a83c),
+    ('b', 0x5a3a24),
+    ('d', 0x4a2e1a),
+    ('s', 0x9a948a),
+];
 /// A covered wagon drawn by an ox, flying the realm's pennant.
 const CARAVAN: [Rows; 2] = [
     &["T........", "Twwww....", "wwwwww..h", "ccccccbbh", "cccccbbb.", ".o..o.b.b"],
@@ -1004,6 +1020,36 @@ const I_SPITE: Rows = &[
     ".....rr.....",
     "............",
 ];
+/// Two people talking past each other.
+const I_BABEL: Rows = &[
+    ".wwwww......",
+    "wwkwkww.....",
+    "wkkkkkw.....",
+    "wwkwkww.....",
+    ".wwwwwyyyyy.",
+    "..wwwyyrryyy",
+    "..w..yryyryy",
+    ".....yyyryyy",
+    ".....yyryyyy",
+    "......yyyyy.",
+    "........yyy.",
+    "..........y.",
+];
+/// A quill over an open book.
+const I_MUSE: Rows = &[
+    ".........AC.",
+    "........AAC.",
+    ".......AAC..",
+    "......AAC...",
+    "......AC....",
+    ".....uA.....",
+    ".CCC.u.CCC..",
+    "CAAACuCAAAC.",
+    "CAkAACAAkkC.",
+    "CAAkACAkAAC.",
+    "hCCCChCCCCh.",
+    ".hhhhhhhhh..",
+];
 /// What people feel, drawn over their heads: love, joy, sorrow and anger.
 const EMOTES: [Rows; 4] = [
     &[".pp.pp.", "pppplpp", "ppppppp", ".ppppp.", "..ppp..", "...p..."],
@@ -1273,6 +1319,7 @@ impl Art {
         ];
         let sanctuary_mask = b.mask_ex(SANCTUARY, true);
         let workshop = b.outlined(WORKSHOP, WORKSHOP_PAL);
+        let shelves = b.outlined(SHELVES, SHELVES_PAL);
         let caravan = [b.outlined(CARAVAN[0], CARAVAN_PAL), b.outlined(CARAVAN[1], CARAVAN_PAL)];
         let caravan_mask = b.mask_ex(CARAVAN[0], true);
         let merchant = b.outlined(MERCHANT, MERCHANT_PAL);
@@ -1317,6 +1364,8 @@ impl Art {
             joy: b.ascii(I_JOY, ICON_PAL),
             love: b.ascii(I_LOVE, ICON_PAL),
             spite: b.ascii(I_SPITE, ICON_PAL),
+            babel: b.ascii(I_BABEL, ICON_PAL),
+            muse: b.ascii(I_MUSE, ICON_PAL),
             hand: b.ascii(I_HAND, ICON_PAL),
             traits: b.ascii(I_TRAITS, ICON_PAL),
             road: b.ascii(I_ROAD, &[('u', 0x7a5a36), ('h', 0xd0a872)]),
@@ -1368,6 +1417,7 @@ impl Art {
             market_mask,
             granary,
             workshop,
+            shelves,
             wonders,
             sanctuary_mask,
             caravan,

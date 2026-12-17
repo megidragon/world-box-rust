@@ -241,13 +241,50 @@ fuente e interfaz son propios.
   - *En el juego*: el inspector de ciudad muestra la edad del reino, sus
     saberes y lo que estudia. La lista de reinos marca la edad con puntos, y
     al pasar el ratón por un reino se ve qué sabe.
+- **Idiomas**: cada pueblo empieza con su lengua, con 32 palabras propias.
+  - *Nombres*: muchas ciudades se llaman por lo que hay allí, en la lengua de
+    quien las funda («costa de la luna», «monte del águila»).
+  - *Deriva*: las ciudades que pasan quince años sin trato con el resto de
+    sus hablantes (ni reino común, ni alianza, ni comercio) acaban hablando
+    una lengua hija. Cambian algunos sonidos y unas cuantas
+    palabras, y los nombres de quienes nacen allí suenan distinto.
+  - *Contagio*: la lengua de la capital gana terreno en su reino, más aún
+    donde hay libros escritos en ella, y la de las ciudades grandes, en sus
+    rutas comerciales. Las lenguas que tratan entre sí se prestan palabras.
+  - *En qué se nota*: los reinos que comparten lengua se aprecian más y
+    comercian con más provecho. Las provincias que hablan otra se rebelan
+    más. Una lengua y su hija se entienden; dos hermanas ya no.
+  - *Muerte*: una lengua que nadie habla sigue viva solo en sus libros.
+- **Libros**: donde se conoce la escritura, la gente escribe.
+  - *Géneros*, cada uno con su efecto donde saben leerlo:
+    - *Tratados*: el reino aprende más deprisa, sobre todo lo que explican.
+    - *Crónicas*: la ciudad se siente parte de su reino y se rebela menos.
+    - *Libros sagrados*: su fe se extiende mejor y resiste a las demás.
+    - *Viajes*: mejoran lo que se piensa del reino que describen.
+    - *Poemas y cuentos*: alegran a quien los lee.
+  - *Autoría*: escribe quien tiene algo que contar, según su carácter y lo
+    que ve: las guerras de su reino, su fe, los saberes que domina. Uno de
+    cada catorce libros sale obra maestra, y todos quieren copiarlo.
+  - *Copias*: viajan por las rutas comerciales y entre las ciudades de un
+    reino, y con la imprenta, el doble de deprisa.
+  - *Bibliotecas*: en el ayuntamiento caben tres libros. Las ciudades que lo
+    llenan levantan una biblioteca para doce más, con sabios que traducen lo
+    que nadie entiende y, con mucha paciencia, descifran las lenguas muertas.
+  - *Pérdidas*: si cae la biblioteca o la ciudad, arden sus libros. Los
+    conquistadores se llevan los mejores a su capital, y los de una fe de
+    guerra santa queman los ajenos. Sin copias, un libro se pierde para
+    siempre.
+  - *En el juego* (`I`, o el botón de la ficha de una ciudad): todos los
+    libros del mundo o los de una ciudad, con autor, resumen y paradero, y el
+    árbol de las lenguas con su vocabulario.
 - **Maravillas**: seis grandes obras, una de cada en todo el mundo.
   - *Requisitos*: cada una necesita un descubrimiento, una ciudad de cierto
     tamaño, madera, piedra y oro. Los canteros tardan años en levantarla
     (mientras tanto se ve en transparencia con su avance), y cada reino solo
     construye una a la vez.
   - *Efectos*:
-    - *Gran Biblioteca* (escritura): su reino acumula saber un 50 % más deprisa.
+    - *Gran Biblioteca* (escritura): su reino acumula saber un 50 % más
+      deprisa, y en su ciudad caben cuarenta libros más.
     - *Faro* (navegación, con puerto): barcos más rápidos, más pesca y rutas
       por mar más largas. De noche, su luz gira sobre el mar.
     - *Acueducto* (arquitectura): cada ciudad del reino aloja a seis personas
@@ -382,8 +419,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 36 interruptores para permitir o prohibir
-  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
+- **Leyes del mundo**: 38 interruptores para permitir o prohibir
+  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -412,6 +449,7 @@ fuente e interfaz son propios.
     - *Amor*: quienes estén libres se enamoran de dos en dos; los demás traban
       amistad.
     - *Rencor*: enemista a la gente tocada.
+    - *Musa*: la persona más cercana de una ciudad escribe una obra maestra.
     - *Clonar*: un doble de cada criatura tocada, con sus genes, rasgos, edad
       y hogar.
     - *Mano*: levanta criaturas y las suelta donde quieras.
@@ -426,8 +464,8 @@ fuente e interfaz son propios.
       explosión los hace estallar en cadena.
     - *Cataclismo*: arrasa una región, abre un mar en su lugar y su onda
       expansiva llega mucho más lejos.
-  - *Reinos*: sembrar discordia, imponer la paz, sellar una alianza o
-    instigar un complot.
+  - *Reinos*: sembrar discordia, imponer la paz, sellar una alianza,
+    instigar un complot o confundir la lengua de una ciudad (*Babel*).
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
   - *Inspector*: de criaturas (con linaje, casa, generación, rasgos, genes
@@ -439,7 +477,7 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 44 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 47 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
@@ -509,6 +547,8 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--continue` | Sigue con el último mundo autoguardado |
 | `--lineages` | Abre el árbol de linajes |
 | `--lore` | Abre el árbol de saberes del mayor reino |
+| `--books` | Abre los libros del mundo |
+| `--languages` | Abre el árbol de las lenguas |
 | `--stats` | Abre la historia en gráficas (con las rutas comerciales) |
 | `--sound` | Abre el diálogo de sonido y rendimiento |
 | `--fps N` | Fotogramas por segundo como máximo en esta sesión (0 = sin límite) |
@@ -539,6 +579,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `L` | Leyes del mundo y cambio de era |
 | `P` | Partidas guardadas |
 | `B` | Árbol de saberes |
+| `I` | Libros e idiomas |
 | `G` | Linajes y genética |
 | `T` | Historia en gráficas |
 | `M` | Mostrar u ocultar el minimapa |
@@ -585,6 +626,9 @@ crates/
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
 - `lore`: saber, descubrimientos y edades de los reinos.
+- `tongue`: idiomas, con su vocabulario, su deriva, su contagio y los nombres
+  que dan.
+- `books`: libros, copias, bibliotecas, traducciones y pérdidas.
 - `heart`: ánimo, recuerdos, parejas, amistades, rencores, venganzas y fiestas.
 - `wonders`: las seis maravillas, sus obras y sus efectos.
 - `crafts`: graneros (capacidad de la despensa) y talleres (herramientas y
@@ -645,13 +689,14 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # ROADS=1 cuenta cada 5 años las casillas de senda y calzada, los puentes y las obras en curso
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 # LORE=1 muestra la edad y los saberes de cada reino
 # FEEL=1 resume ánimo, parejas, amistades, rencores y venganzas
+# LETTERS=1 muestra las lenguas, lo que habla y lee cada ciudad y todos los libros
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras
 # GREP='ogro|guardián' imprime las líneas de la crónica que contienen esas palabras
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
@@ -666,6 +711,5 @@ Lo previsto está hecho. Ideas para más adelante:
 
 - Más tamaños, formas y ajustes de mapa.
 - Erosión y minerales que reaparecen.
-- Idiomas y libros.
 - Nuevos pueblos.
 - Control directo de una criatura.

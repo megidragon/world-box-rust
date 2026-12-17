@@ -467,9 +467,13 @@ fn arrive(w: &mut World, c: &mut Caravan) {
         }
         moved = n as u32;
     }
-    // dealing itself makes both richer
-    if let Some(b) = w.city_mut(buyer) {
-        b.gold = (b.gold + 1).min(gold_cap(b.pop));
+    // dealing itself makes both richer, and more so when they can haggle
+    // without an interpreter
+    let ease = if crate::tongue::between(w, seller, buyer) >= crate::tongue::CLEAR { 1 } else { 0 };
+    for (town, gain) in [(buyer, 1 + ease), (seller, ease)] {
+        if let Some(c) = w.city_mut(town) {
+            c.gold = (c.gold + gain).min(gold_cap(c.pop));
+        }
     }
     if let Some(r) = w.routes.get_mut(c.route as usize).and_then(|r| r.as_mut()) {
         r.trips += 1;

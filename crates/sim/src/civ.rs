@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::books;
 use crate::defense;
 use crate::era;
 use crate::events::{Event, LogKind};
@@ -22,6 +23,7 @@ use crate::season;
 use crate::society::{self, Custom};
 use crate::species::{self, STONEBORN, SpeciesId};
 use crate::terrain::*;
+use crate::tongue;
 use crate::traits::Trait;
 use crate::unit::*;
 use crate::world::{DAYS_PER_YEAR, World};
@@ -54,6 +56,8 @@ pub enum BuildingKind {
     Workshop,
     /// One of the world's great works (which one: see `wonders`).
     Wonder,
+    /// Shelves for the town's books and scholars to copy them.
+    Library,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -325,6 +329,7 @@ fn city_think(w: &mut World, cid: u32) {
     trade::city_think(w, cid);
     roads::city_think(w, cid);
     crafts::city_think(w, cid);
+    books::city_think(w, cid);
     wonders::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
@@ -354,7 +359,7 @@ fn refresh_buildings(w: &mut World, cid: u32) {
             housing += match b.kind {
                 BuildingKind::Hall => 6 + 2 * c.tier as u32,
                 BuildingKind::House => if roomy { 5 } else { 4 },
-                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market | BuildingKind::Wonder => 0,
+                BuildingKind::Port | BuildingKind::Tower | BuildingKind::Temple | BuildingKind::Market | BuildingKind::Wonder | BuildingKind::Library => 0,
                 BuildingKind::Granary => {
                     granaries += 1;
                     0
@@ -708,6 +713,7 @@ pub(crate) fn place_building(w: &mut World, cid: u32, kind: BuildingKind, x: i32
         BuildingKind::Market | BuildingKind::Granary => 100,
         BuildingKind::Workshop => 130,
         BuildingKind::Wonder => 600,
+        BuildingKind::Library => 150,
     };
     w.buildings.push(Some(Building { id, kind, city: cid, species, x, y, w: bw, h: bh, progress: 0, needed, hp: max_hp, max_hp }));
     if let Some(c) = w.city_mut(cid) {
@@ -837,7 +843,9 @@ fn births(w: &mut World, cid: u32) {
         if let [Some(pa), Some(pb)] = parents {
             heart::born(w, id, [pa, pb]);
         }
+        let name = tongue::child_name(w, cid, &w.units.get(id).unwrap().name);
         let u = w.units.get_mut(id).unwrap();
+        u.name = name;
         u.city = Some(cid);
         u.kingdom = Some(kingdom);
         let (ux, uy) = (u.x, u.y);
@@ -1002,8 +1010,9 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
     }
     let cid = w.cities.len() as u32;
     let species = founder.species;
-    let name = unique_city_name(w, species);
     let existing = kingdom.filter(|&k| w.kingdom(k).is_some());
+    let tongue = tongue::of_settlers(w, species, existing, x, y);
+    let (name, meaning) = city_name(w, species, tongue, x, y);
     let kid = match existing {
         Some(k) => k,
         None => {
@@ -1054,6 +1063,7 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
         empty_reviews: 0,
     }));
     w.census.city_members.push(Vec::new());
+    tongue::settle(w, cid, tongue, meaning);
     let culture = society::culture_for_new_city(w, cid, existing.is_some());
     // colonists carry their realm's faith with them
     let faith = existing.and_then(|k| religion::of_realm(w, k));
@@ -1098,15 +1108,22 @@ pub fn found_city(w: &mut World, founder: &mut Unit, x: i32, y: i32, kingdom: Op
     Some(cid)
 }
 
-fn unique_city_name(w: &mut World, species: SpeciesId) -> String {
-    let mut name = names::city_name(&mut w.rng, species);
+/// A name for a town at (x, y) that no other has, and what it means if it is
+/// made of words of its language.
+fn city_name(w: &mut World, species: SpeciesId, tongue: u32, x: i32, y: i32) -> (String, Option<(u8, u8)>) {
+    let mut name = String::new();
     for _ in 0..12 {
+        let made = if w.rng.chance(0.5) { tongue::name_place(w, tongue, x, y) } else { None };
+        let meaning;
+        (name, meaning) = match made {
+            Some((name, meaning)) => (name, Some(meaning)),
+            None => (tongue::plain_name(w, species, tongue), None),
+        };
         if !w.cities.iter().flatten().any(|c| c.name == name) {
-            return name;
+            return (name, meaning);
         }
-        name = names::city_name(&mut w.rng, species);
     }
-    format!("Nueva {name}")
+    (format!("Nueva {name}"), None)
 }
 
 /// Creates a realm without a ruler; callers crown someone.
@@ -1179,6 +1196,7 @@ pub fn destroy_building(w: &mut World, bid: u32) {
     } else {
         remove_building(w, bid);
         heart::town_remembers(w, city, heart::Cause::Ruin);
+        books::burnt(w, city, kind);
     }
 }
 
@@ -1193,9 +1211,10 @@ pub fn damage_building(w: &mut World, bid: u32, dmg: i32) {
     if b.kind == BuildingKind::Hall {
         b.hp = 1;
     } else {
-        let city = b.city;
+        let (city, kind) = (b.city, b.kind);
         remove_building(w, bid);
         heart::town_remembers(w, city, heart::Cause::Ruin);
+        books::burnt(w, city, kind);
     }
 }
 
@@ -1226,6 +1245,7 @@ pub fn destroy_city(w: &mut World, cid: u32) {
         }
     }
     w.log(LogKind::Disaster, format!("{} ha quedado en ruinas", c.name), c.cx, c.cy);
+    books::ruined(w, cid, c.cx, c.cy);
 }
 
 // ---------------------------------------------------------------- realms
@@ -1290,6 +1310,8 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
             * if alien { 2.0 } else { 1.0 }
             * if loyal { 0.4 } else { 1.0 }
             * religion::unrest_factor(w, cid, kid)
+            * capital.map_or(1.0, |cap| 1.25 - 0.25 * tongue::between(w, cid, cap))
+            * books::unrest(w, cid, kid)
             * heart::unrest(w, cid)
             * unrest;
         if w.rng.chance(p) {
@@ -1647,6 +1669,7 @@ fn capture_city(w: &mut World, cid: u32, new_k: u32) {
     let winner = w.kingdom(new_k).map(|k| k.name.clone()).unwrap_or_default();
     w.log(LogKind::War, format!("{winner} conquista {name}"), cx, cy);
     lore::learn_by_conquest(w, old_k, new_k);
+    books::looted(w, cid, new_k);
     heart::conquered(w, cid, new_k);
     if !w.cities.iter().flatten().any(|c| c.kingdom == old_k) {
         dissolve_kingdom(w, old_k);

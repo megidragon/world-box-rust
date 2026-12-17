@@ -55,6 +55,8 @@ pub enum Cause {
     Ruin,
     Joy,
     Crowned,
+    Wrote,
+    Read,
 }
 
 pub struct CauseInfo {
@@ -84,6 +86,8 @@ impl Cause {
             Cause::Ruin => ("Vio caer edificios de su ciudad", -15, 0.7),
             Cause::Joy => ("Los dioses le alegraron el corazón", 45, 2.0),
             Cause::Crowned => ("Recibió la corona", 25, 3.0),
+            Cause::Wrote => ("Escribió un libro", 22, 3.0),
+            Cause::Read => ("Leyó un libro que le llegó hondo", 8, 0.6),
         };
         CauseInfo { text, weight, years }
     }
@@ -396,6 +400,7 @@ pub fn outlook(w: &World, u: &Unit) -> f32 {
             if wonders::of_realm(w, c.kingdom).next().is_some() {
                 v += 4.0;
             }
+            v += crate::books::delight(w, c.id);
             if w.wars.iter().any(|r| r.a == c.kingdom || r.b == c.kingdom) {
                 v += if u.has(Trait::Warlike) { 8.0 } else { -8.0 };
             }
@@ -999,6 +1004,8 @@ mod tests {
         let v = w.units.get_mut(victim).unwrap();
         (v.hp, v.dead, v.last_hit, v.attacker) = (0, true, tick, Some(killer));
         let name = v.name.clone();
+        // not everyone takes the oath, but this one does
+        w.rng = (0..).map(crate::rng::Rng::new).find(|r| r.clone().chance(0.5)).unwrap();
         w.remove_dead();
         let m = w.hearts.mind(avenger).unwrap();
         assert_eq!(m.feud.as_ref().map(|f| (f.foe, f.victim.clone())), Some((killer, name)));

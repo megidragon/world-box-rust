@@ -18,6 +18,8 @@ pub enum LogKind {
     Life,
     /// Prophets, conversions and schisms.
     Faith,
+    /// Books written and lost, languages born and forgotten.
+    Letters,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
