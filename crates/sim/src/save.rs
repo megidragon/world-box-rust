@@ -12,12 +12,14 @@ use crate::worldgen::GenParams;
 
 const MAGIC: &[u8; 4] = b"ORBS";
 /// Bump whenever the serialized world layout changes.
-pub const FORMAT: u32 = 18;
+pub const FORMAT: u32 = 19;
 /// Formats still understood, the oldest first, with what each lacked: the
 /// encoded defaults of the fields added at the end of `World` right after it.
-const MISSING: [(u32, &[u8]); 1] = [
+const MISSING: [(u32, &[u8]); 2] = [
     // 18 added `roadworks`, an empty list
     (17, &[0]),
+    // 19 added `hearts`: no minds and no feasts
+    (18, &[0, 0]),
 ];
 pub const HEADER_LEN: usize = 12;
 
@@ -144,13 +146,18 @@ mod tests {
     }
 
     #[test]
-    fn saves_from_before_the_roads_still_load() {
+    fn saves_from_older_versions_still_load() {
         let params = GenParams { width: 96, height: 64, seed: 11, ..Default::default() };
         let mut w = World::new(&params);
         w.step_days(5);
         w.roadworks.clear();
+        w.hearts = Default::default();
         let mut bytes = encode(&w, &SaveMeta::describe(&w, &params, (0.0, 0.0, 0), 1)).unwrap();
-        // format 17 was the same without the last field, an empty list here
+        // format 18 was the same without the minds, two empty lists here, and
+        // 17 without the roadworks either
+        assert_eq!((bytes.pop(), bytes.pop()), (Some(0), Some(0)));
+        bytes[4..8].copy_from_slice(&18u32.to_le_bytes());
+        assert_eq!(decode(&bytes).unwrap().1.units.len(), w.units.len());
         assert_eq!(bytes.pop(), Some(0));
         bytes[4..8].copy_from_slice(&17u32.to_le_bytes());
         let (meta, mut back) = decode(&bytes).unwrap();

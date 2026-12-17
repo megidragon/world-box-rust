@@ -62,6 +62,9 @@ pub struct Icons {
     pub powder: Spr,
     pub cataclysm: Spr,
     pub clone: Spr,
+    pub joy: Spr,
+    pub love: Spr,
+    pub spite: Spr,
     pub hand: Spr,
     pub traits: Spr,
     pub road: Spr,
@@ -93,6 +96,8 @@ pub struct Art {
     pub scaffold: Spr,
     pub flame: [Spr; 3],
     pub ghost: Spr,
+    /// By `events::Emote`.
+    pub emotes: [Spr; 4],
     pub crown: Spr,
     pub carry: [Spr; 4],
     pub tower: Spr,
@@ -942,6 +947,56 @@ const I_HEAL: Rows = &[
     "............",
 ];
 
+const I_JOY: Rows = &[
+    "...YYYYYY...",
+    "..YyyyyyyY..",
+    ".YyyyyyyyyY.",
+    "YyyykyykyyyY",
+    "YyyykyykyyyY",
+    "YyyyyyyyyyyY",
+    "YykyyyyyykyY",
+    "YyykyyyykyyY",
+    ".YyykkkkyyY.",
+    "..YyyyyyyY..",
+    "...YYYYYY...",
+    "............",
+];
+const I_LOVE: Rows = &[
+    "............",
+    "..PP....PP..",
+    ".PppP..PppP.",
+    "PplppPPppppP",
+    "PlppppppppPP",
+    "PppppppppppP",
+    ".PppppppppP.",
+    "..PppppppP..",
+    "...PppppP...",
+    "....PppP....",
+    ".....PP.....",
+    "............",
+];
+const I_SPITE: Rows = &[
+    "............",
+    "..rr....rr..",
+    ".rrrr.krrrr.",
+    "rrrrrrkrrrrr",
+    "rrrrrk.rrrrr",
+    "rrrrrrk.rrrr",
+    ".rrrrrk.rrr.",
+    "..rrrk.rrr..",
+    "...rrrkrr...",
+    "....rkrr....",
+    ".....rr.....",
+    "............",
+];
+/// What people feel, drawn over their heads: love, joy, sorrow and anger.
+const EMOTES: [Rows; 4] = [
+    &[".pp.pp.", "pppplpp", "ppppppp", ".ppppp.", "..ppp..", "...p..."],
+    &["...YYY.", "...Y..Y", "...Y...", "...Y...", ".YYY...", ".YY...."],
+    &["...b...", "..bb...", "..bwb..", ".bbwbb.", ".bbbbb.", "..bbb.."],
+    &[".r..r..", ".rr.rr.", "......r", "rr.....", ".rr.rr.", "..r..r."],
+];
+
 const I_ALLY: Rows = &[
     "............",
     "............",
@@ -1182,6 +1237,7 @@ impl Art {
         let scaffold = b.outlined(SCAFFOLD, SCAFFOLD_PAL);
         let flame = [b.ascii(FLAME[0], FLAME_PAL), b.ascii(FLAME[1], FLAME_PAL), b.ascii(FLAME[2], FLAME_PAL)];
         let ghost = b.ascii(GHOST, GHOST_PAL);
+        let emotes = EMOTES.map(|e| b.outlined(e, ICON_PAL));
         let crown = b.outlined(CROWN, CROWN_PAL);
         let carry = [b.ascii(CARRY[0], CARRY_PAL), b.ascii(CARRY[1], CARRY_PAL), b.ascii(CARRY[2], CARRY_PAL), b.ascii(CARRY[3], CARRY_PAL)];
         let tower = b.outlined(TOWER, TOWER_PAL);
@@ -1243,6 +1299,9 @@ impl Art {
             powder: b.ascii(I_POWDER, ICON_PAL),
             cataclysm: b.ascii(I_CATACLYSM, ICON_PAL),
             clone: b.ascii(I_CLONE, ICON_PAL),
+            joy: b.ascii(I_JOY, ICON_PAL),
+            love: b.ascii(I_LOVE, ICON_PAL),
+            spite: b.ascii(I_SPITE, ICON_PAL),
             hand: b.ascii(I_HAND, ICON_PAL),
             traits: b.ascii(I_TRAITS, ICON_PAL),
             road: b.ascii(I_ROAD, &[('u', 0x7a5a36), ('h', 0xd0a872)]),
@@ -1281,6 +1340,7 @@ impl Art {
             scaffold,
             flame,
             ghost,
+            emotes,
             crown,
             carry,
             tower,

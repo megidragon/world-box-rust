@@ -46,14 +46,19 @@ pub enum Trait {
     Blessed,
     Cursed,
     Prophet,
+    // character too, added later
+    Cheerful,
+    Gloomy,
+    Vengeful,
+    Forgiving,
 }
 
-pub const TRAIT_COUNT: usize = 29;
+pub const TRAIT_COUNT: usize = 33;
 /// Traits `0..GENETIC` are carried by genes.
 pub const GENETIC: usize = 16;
 /// Bit mask of every hereditary trait.
 pub const GENE_MASK: u32 = (1 << GENETIC) - 1;
-pub const CHARACTER: [Trait; 8] = [
+pub const CHARACTER: [Trait; 12] = [
     Trait::Brave,
     Trait::Coward,
     Trait::Warlike,
@@ -62,6 +67,10 @@ pub const CHARACTER: [Trait; 8] = [
     Trait::Lazy,
     Trait::Ambitious,
     Trait::Charismatic,
+    Trait::Cheerful,
+    Trait::Gloomy,
+    Trait::Vengeful,
+    Trait::Forgiving,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -293,6 +302,10 @@ pub const TRAITS: [TraitInfo; TRAIT_COUNT] = [
         m(0.75, 0.8, 1.0, 1.0, 0.7, 0.5),
     ),
     trait_(Prophet, Group::Acquired, "Profeta", "Fundó una fe y la predicó a su pueblo.", Good, 0.0, None, NONE),
+    trait_(Cheerful, Group::Character, "Alegre", "Casi nada le quita el buen ánimo, y hace amigos con facilidad.", Good, 0.05, Some(Gloomy), NONE),
+    trait_(Gloomy, Group::Character, "Melancólico", "Lo ve todo negro: vive con el ánimo bajo.", Bad, 0.05, Some(Cheerful), NONE),
+    trait_(Vengeful, Group::Character, "Vengativo", "No olvida una ofensa: si matan a alguien de los suyos, irá a por quien lo hizo.", Mixed, 0.05, Some(Forgiving), NONE),
+    trait_(Forgiving, Group::Character, "Indulgente", "Se lleva bien con casi todos y nunca jura venganza.", Good, 0.05, Some(Vengeful), NONE),
 ];
 
 impl Trait {

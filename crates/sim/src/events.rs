@@ -20,6 +20,14 @@ pub enum LogKind {
     Faith,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Emote {
+    Love,
+    Joy,
+    Sorrow,
+    Anger,
+}
+
 #[derive(Clone, Debug)]
 pub enum Event {
     Died { x: f32, y: f32, species: SpeciesId },
@@ -45,6 +53,8 @@ pub enum Event {
     Spout { x: f32, y: f32 },
     /// A caravan or merchant ship sold its goods at (x, y).
     Trade { x: f32, y: f32 },
+    /// Someone at (x, y) feels something strongly enough to show it.
+    Emote { x: f32, y: f32, kind: Emote },
     /// A workshop's forge hammered out iron arms at (x, y).
     Forge { x: f32, y: f32 },
 }

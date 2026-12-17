@@ -39,9 +39,13 @@ pub enum Law {
     Knowledge,
     /// Towns open and pave roads to one another.
     Roads,
+    /// People have moods, friends and families that sway what they do.
+    Feelings,
+    /// People who hate each other fight, and the bereaved seek revenge.
+    Feuds,
 }
 
-pub const LAW_COUNT: usize = 33;
+pub const LAW_COUNT: usize = 35;
 
 pub struct LawInfo {
     pub law: Law,
@@ -156,6 +160,20 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         true,
     ),
     law(Law::Roads, "Civilización", "Caminos", "Las ciudades abren caminos hacia las amigas y, con cantería, los empiedran.", true),
+    law(
+        Law::Feelings,
+        "Criaturas",
+        "Vida emocional",
+        "La gente tiene ánimo, parejas y amistades, y celebra fiestas. Desactivada, nada de eso influye en lo que hace.",
+        true,
+    ),
+    law(
+        Law::Feuds,
+        "Criaturas",
+        "Riñas y venganzas",
+        "Quienes se odian llegan a las manos, y hay quien jura vengar a sus muertos.",
+        true,
+    ),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

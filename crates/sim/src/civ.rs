@@ -6,6 +6,7 @@ use crate::defense;
 use crate::era;
 use crate::events::{Event, LogKind};
 use crate::grid::{Grid, ring_point};
+use crate::heart;
 use crate::laws::Law;
 use crate::names;
 use crate::rng::hash2;
@@ -240,7 +241,8 @@ pub fn update(w: &mut World) {
 
 /// Recounts populations, jobs and armies.
 pub fn census(w: &mut World) {
-    let World { units, cities, kingdoms, census, .. } = w;
+    let World { units, cities, kingdoms, census, hearts, .. } = w;
+    let mut spirits = vec![0i32; cities.len()];
     census.species = [0; species::COUNT];
     census.city_members.resize_with(cities.len(), Vec::new);
     for m in census.city_members.iter_mut() {
@@ -261,12 +263,14 @@ pub fn census(w: &mut World) {
         let Some(cid) = u.city else { continue };
         let Some(Some(c)) = cities.get_mut(cid as usize) else { continue };
         c.pop += 1;
+        spirits[cid as usize] += hearts.mood(u.id) as i32;
         if u.is_adult() {
             c.adults += 1;
             c.jobs[u.job as usize] += 1;
         }
         census.city_members[cid as usize].push(u.id.idx);
     }
+    census.city_mood = spirits.iter().zip(&census.city_members).map(|(s, m)| (s / m.len().max(1) as i32) as i8).collect();
     for c in cities.iter().flatten() {
         if let Some(Some(k)) = kingdoms.get_mut(c.kingdom as usize) {
             k.pop += c.pop;
@@ -324,6 +328,7 @@ fn city_think(w: &mut World, cid: u32) {
     wonders::city_think(w, cid);
     plan_farms(w, cid);
     births(w, cid);
+    heart::city_think(w, cid);
     expansion(w, cid);
     if let Some(c) = w.city_mut(cid) {
         if now.saturating_sub(c.last_siege) > 120 {
@@ -809,7 +814,10 @@ fn births(w: &mut World, cid: u32) {
         return;
     }
     let Some(((ia, a), (ib, b))) = pick_parents(w, cid, species) else { return };
-    let fertility = ((a.fertility() + b.fertility()) / 2.0).clamp(0.3, 1.6);
+    // couples who found each other have more children
+    let idx_id = |i: u32| w.units.get_idx(i).map(|u| u.id);
+    let couple = idx_id(ia).zip(idx_id(ib)).is_some_and(|(a, b)| w.hearts.mate(a) == Some(b));
+    let fertility = ((a.fertility() + b.fertility()) / 2.0).clamp(0.3, 1.6) * if couple { 1.2 } else { 1.0 };
     let prolific = if society::city_has(w, cid, Custom::Prolific) { 1.2 } else { 1.0 }
         * if religion::city_holds(w, cid, Tenet::Fertility) { 1.15 } else { 1.0 };
     let pilgrims = if wonders::owns(w, kingdom, Wonder::Sanctuary) { 1.15 } else { 1.0 };
@@ -824,6 +832,10 @@ fn births(w: &mut World, cid: u32) {
             if let Some(p) = w.units.get_idx_mut(p) {
                 p.children = p.children.saturating_add(1);
             }
+        }
+        let parents = [ia, ib].map(|p| w.units.get_idx(p).map(|p| p.id));
+        if let [Some(pa), Some(pb)] = parents {
+            heart::born(w, id, [pa, pb]);
         }
         let u = w.units.get_mut(id).unwrap();
         u.city = Some(cid);
@@ -863,7 +875,21 @@ fn pick_parents(w: &mut World, cid: u32, species: SpeciesId) -> Option<((u32, He
         if skip == Some(adults.len() - 1) { adults.len() - 2 } else { adults.len() - 1 }
     };
     let a = pick(None);
-    let b = pick(Some(a));
+    // couples have their children together; the rest, with anyone but kin
+    let id = |i: usize| w.units.get_idx(adults[i].0.0).map(|u| u.id).unwrap_or_default();
+    let mate = w.hearts.mate(id(a)).and_then(|m| (0..adults.len()).find(|&i| i != a && id(i) == m));
+    let b = match mate {
+        Some(b) => b,
+        None => {
+            let mut b = pick(Some(a));
+            for _ in 0..3 {
+                if w.hearts.kin(id(a), id(b)) {
+                    b = pick(Some(a));
+                }
+            }
+            b
+        }
+    };
     Some((adults[a].0, adults[b].0))
 }
 
@@ -1152,6 +1178,7 @@ pub fn destroy_building(w: &mut World, bid: u32) {
         destroy_city(w, city);
     } else {
         remove_building(w, bid);
+        heart::town_remembers(w, city, heart::Cause::Ruin);
     }
 }
 
@@ -1166,7 +1193,9 @@ pub fn damage_building(w: &mut World, bid: u32, dmg: i32) {
     if b.kind == BuildingKind::Hall {
         b.hp = 1;
     } else {
+        let city = b.city;
         remove_building(w, bid);
+        heart::town_remembers(w, city, heart::Cause::Ruin);
     }
 }
 
@@ -1261,6 +1290,7 @@ fn rebellions(w: &mut World, kid: u32, cities: &[u32]) -> bool {
             * if alien { 2.0 } else { 1.0 }
             * if loyal { 0.4 } else { 1.0 }
             * religion::unrest_factor(w, cid, kid)
+            * heart::unrest(w, cid)
             * unrest;
         if w.rng.chance(p) {
             rebel(w, cid, kid);
@@ -1332,11 +1362,12 @@ fn crown(w: &mut World, kid: u32) {
     let text = format!("{name}{epithet} es coronado en {}", k.name);
     w.log(LogKind::Info, text, x, y);
     society::crowned(w, kid, clan, &name);
+    heart::remember(w, id, heart::Cause::Crowned);
 }
 
 /// "el Belicoso", "el Gigante"...: the most telling trait of a ruler.
 pub fn epithet(traits: u64) -> Option<&'static str> {
-    const ORDER: [Trait; 14] = [
+    const ORDER: [Trait; 17] = [
         Trait::Prophet,
         Trait::Blessed,
         Trait::Cursed,
@@ -1347,10 +1378,13 @@ pub fn epithet(traits: u64) -> Option<&'static str> {
         Trait::Veteran,
         Trait::Brave,
         Trait::Coward,
+        Trait::Vengeful,
         Trait::Giant,
         Trait::Albino,
         Trait::Diligent,
         Trait::Lazy,
+        Trait::Cheerful,
+        Trait::Gloomy,
     ];
     ORDER.iter().find(|t| traits & t.bit() != 0).map(|t| t.info().name)
 }
@@ -1613,6 +1647,7 @@ fn capture_city(w: &mut World, cid: u32, new_k: u32) {
     let winner = w.kingdom(new_k).map(|k| k.name.clone()).unwrap_or_default();
     w.log(LogKind::War, format!("{winner} conquista {name}"), cx, cy);
     lore::learn_by_conquest(w, old_k, new_k);
+    heart::conquered(w, cid, new_k);
     if !w.cities.iter().flatten().any(|c| c.kingdom == old_k) {
         dissolve_kingdom(w, old_k);
     }

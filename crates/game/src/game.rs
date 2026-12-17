@@ -362,6 +362,9 @@ fn action_by_name(n: &str) -> Option<Action> {
         "powder" => Power::Powder,
         "cataclysm" => Power::Cataclysm,
         "clone" => Power::Clone,
+        "joy" => Power::Joy,
+        "love" => Power::Love,
+        "spite" => Power::Spite,
         _ => return None,
     };
     Some(Action::Power(p))

@@ -46,7 +46,7 @@ impl Tool {
             Action::Power(p) if p.is_brush() => 0.05,
             Action::Power(Power::Spawn(_)) => 0.15,
             Action::Power(Power::Lightning | Power::Rain) => 0.3,
-            Action::Power(Power::Bless | Power::Curse | Power::Mutate | Power::Heal) => 0.25,
+            Action::Power(Power::Bless | Power::Curse | Power::Mutate | Power::Heal | Power::Joy) => 0.25,
             Action::Power(Power::Plague) => 0.6,
             // dragged along, it lays a trail of barrels
             Action::Power(Power::Powder) => 0.03,
@@ -168,6 +168,24 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     "Crea un doble de cada criatura tocada, con sus mismos genes, rasgos, edad y hogar. Las coronas no se copian.",
                     Action::Power(Power::Clone),
                     Icon::Sprite(i.clone),
+                ),
+                tool(
+                    "Alegría",
+                    "Levanta el ánimo de la gente tocada y borra sus penas. Quien es feliz trabaja más deprisa.",
+                    Action::Power(Power::Joy),
+                    Icon::Sprite(i.joy),
+                ),
+                tool(
+                    "Amor",
+                    "La gente tocada que esté libre se enamora de dos en dos, y los demás traban amistad.",
+                    Action::Power(Power::Love),
+                    Icon::Sprite(i.love),
+                ),
+                tool(
+                    "Rencor",
+                    "Enemista a la gente tocada: habrá riñas, y puede que algo peor.",
+                    Action::Power(Power::Spite),
+                    Icon::Sprite(i.spite),
                 ),
                 tool(
                     "Mano",

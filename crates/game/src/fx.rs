@@ -2,7 +2,7 @@
 
 use macroquad::prelude::*;
 use orbis_sim::World;
-use orbis_sim::events::Event;
+use orbis_sim::events::{Emote, Event};
 use orbis_sim::rng::Rng;
 
 use crate::art::Art;
@@ -15,6 +15,8 @@ const MAX_PARTICLES: usize = 4000;
 enum Shape {
     Pixel,
     Ghost,
+    /// A feeling floating over someone's head.
+    Emote(Emote),
 }
 
 #[derive(Clone, Copy)]
@@ -141,6 +143,25 @@ impl Fx {
                         size: 1.0,
                         color: WHITE,
                         shape: Shape::Ghost,
+                    });
+                }
+            }
+            Event::Emote { x, y, kind } => {
+                if self.parts.len() < MAX_PARTICLES {
+                    let life = 1.6;
+                    self.parts.push(Particle {
+                        x,
+                        y,
+                        z: 1.9,
+                        vx: 0.0,
+                        vy: 0.0,
+                        vz: 0.45,
+                        gravity: 0.0,
+                        life,
+                        max: life,
+                        size: 1.0,
+                        color: WHITE,
+                        shape: Shape::Emote(kind),
                     });
                 }
             }
@@ -373,6 +394,13 @@ impl Fx {
                     let size = (p.size * s).round().max(1.0);
                     draw_rectangle(sx.round(), sy.round(), size, size, c);
                 }
+                // from afar they would only litter the map
+                Shape::Emote(kind) if cam.tile_px >= 8.0 => {
+                    let spr = art.emotes[kind as usize];
+                    let w = art.size(spr).0;
+                    art.draw(spr, (sx - w * s / 2.0).round(), sy.round(), s, false, Color::new(1.0, 1.0, 1.0, (fade * 2.0).min(1.0)));
+                }
+                Shape::Emote(_) => {}
                 Shape::Ghost => {
                     let (w, h) = art.size(art.ghost);
                     art.draw(art.ghost, (sx - w * s / 2.0).round(), (sy - h * s).round(), s, false, Color::new(1.0, 1.0, 1.0, fade * 0.8));

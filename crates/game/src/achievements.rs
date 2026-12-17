@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 41] = [
+pub const ALL: [Achievement; 43] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -62,10 +62,12 @@ pub const ALL: [Achievement; 41] = [
     a("bosque", "El bosque despierta", "Que una tala excesiva despierte a un guardián del bosque."),
     a("ogro", "Matagigantes", "Que alguien abata a un ogro."),
     a("caminos", "Red de caminos", "Que haya 200 casillas de camino en el mundo."),
+    a("boda", "Boda real", "Que dos casas reinantes se unan en matrimonio."),
+    a("venganza", "Ojo por ojo", "Que alguien vengue la muerte de los suyos."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
-const PHRASES: [(&str, &str); 16] = [
+const PHRASES: [(&str, &str); 18] = [
     ("Despierta un guardián del bosque", "bosque"),
     ("abate a un ogro", "ogro"),
     ("maravilla de", "maravilla"),
@@ -78,6 +80,8 @@ const PHRASES: [(&str, &str); 16] = [
     ("derroca a", "complot"),
     ("rinde vasallaje", "vasallo"),
     ("acude en ayuda", "aliados"),
+    ("Boda real", "boda"),
+    ("Venganza:", "venganza"),
     ("Colonos de", "colonos"),
     ("desembarca", "desembarco"),
     ("abate a", "heroe"),

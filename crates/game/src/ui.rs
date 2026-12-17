@@ -14,6 +14,7 @@ use orbis_sim::trade;
 use orbis_sim::religion::{self, Tenet};
 use orbis_sim::society::{self, Custom};
 use orbis_sim::genetics::{self, Lineage};
+use orbis_sim::heart;
 use orbis_sim::traits::{self, Group, Tone, Trait};
 use orbis_sim::{DAYS_PER_YEAR, TICKS_PER_DAY, TICKS_PER_YEAR};
 use orbis_sim::events::LogKind;
@@ -132,6 +133,18 @@ const LIFE: u32 = 0x6ad0b0;
 const FAITH: u32 = 0xf0d070;
 const GOLD: u32 = 0xf2c84a;
 const LORE_COLOR: u32 = 0x9ad0f0;
+
+/// From red to green, how well someone feels.
+fn mood_color(mood: i8) -> u32 {
+    match mood {
+        ..=-50 => 0xe05050,
+        -49..=-15 => 0xe0a060,
+        -14..=19 => 0xd8d0b8,
+        20..=49 => 0xa8d870,
+        _ => 0x70e080,
+    }
+}
+
 const WONDER: u32 = 0xf0d890;
 
 fn tone_color(t: Tone) -> u32 {
@@ -871,9 +884,14 @@ impl Game {
                     Task::Rampage { .. } if u.species == species::OGRE => "Va a asaltar una despensa",
                     Task::Idle | Task::Wait { .. } if u.species == species::GUARDIAN => "Dormido entre los árboles",
                     Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::swims(u.species) => "Nadando",
+                    Task::Move { .. } | Task::Idle | Task::Wait { .. } if sapient && u.city.is_some_and(|c| heart::feasting(w, c)) => "De fiesta",
                     _ => u.activity(),
                 };
                 lines.push(Line::Pair("Hace", doing.to_string(), col(ui::TEXT)));
+                if sapient {
+                    let mood = w.hearts.mood(u.id);
+                    lines.push(Line::Pair("Ánimo", heart::mood_name(mood).to_string(), col(mood_color(mood))));
+                }
                 if let Some(d) = (u.illness > 0).then(|| w.diseases.get(u.illness as usize - 1)).flatten() {
                     lines.push(Line::Pair("Enfermo de", d.name.clone(), col(0x9ad060)));
                 }
@@ -913,6 +931,34 @@ impl Game {
                 if u.children > 0 {
                     lines.push(Line::Pair("Hijos", u.children.to_string(), col(ui::TEXT)));
                 }
+                if let Some(m) = w.hearts.mind(u.id).filter(|_| sapient) {
+                    let name = |id| w.units.get(id).map(|o: &orbis_sim::unit::Unit| o.name.clone());
+                    if let Some(mate) = m.mate.and_then(name) {
+                        lines.push(Line::Pair("Pareja", mate, col(0xf090a8)));
+                    }
+                    let mut bonds = m.bonds.clone();
+                    bonds.sort_by_key(|b| -(b.feeling as i32).abs());
+                    let who = |f: &dyn Fn(i8) -> bool| -> Vec<String> {
+                        bonds.iter().filter(|b| f(b.feeling) && Some(b.who) != m.mate).filter_map(|b| name(b.who)).take(2).collect()
+                    };
+                    let (friends, rivals) = (who(&|f| f >= heart::FRIEND), who(&|f| f <= heart::RIVAL));
+                    if !friends.is_empty() {
+                        lines.push(Line::Pair("Amistades", friends.join(", "), col(ui::GREEN)));
+                    }
+                    if !rivals.is_empty() {
+                        lines.push(Line::Pair("Rencores", rivals.join(", "), col(ui::RED)));
+                    }
+                    if let Some(f) = &m.feud {
+                        lines.push(Line::Text(format!("Ha jurado vengar a {}", f.victim), col(ui::RED)));
+                    }
+                    let today = w.day();
+                    let mut past = m.memories.clone();
+                    past.sort_by(|a, b| b.weight(today).abs().total_cmp(&a.weight(today).abs()));
+                    for e in past.iter().filter(|e| e.weight(today).abs() >= 4.0).take(2) {
+                        let i = e.cause.info();
+                        lines.push(Line::Text(i.text.to_string(), col(if i.weight > 0 { 0xb8d8a0 } else { 0xd8a8a0 })));
+                    }
+                }
                 let shown: Vec<Trait> = traits::iter(u.traits).collect();
                 if shown.is_empty() {
                     lines.push(Line::Text("Sin rasgos destacables".to_string(), col(ui::DIM)));
@@ -944,6 +990,11 @@ impl Game {
                 });
                 if sick > 0 {
                     lines.push(Line::Pair("Enfermos", sick.to_string(), col(0x9ad060)));
+                }
+                if c.pop > 0 {
+                    let mood = heart::city_mood(w, cid);
+                    let party = if heart::feasting(w, cid) { ", de fiesta" } else { "" };
+                    lines.push(Line::Pair("Ánimo", format!("{}{party}", heart::mood_name(mood)), col(mood_color(mood))));
                 }
                 if let Some(k) = w.cultures.get(c.culture as usize) {
                     lines.push(Line::Pair("Cultura", format!("de {}", k.name), col(0xb8a0e8)));
@@ -1491,7 +1542,7 @@ impl Game {
     fn laws_dialog(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let art = &self.art;
-        let columns: [&[&str]; 2] = [&["Civilización", "Criaturas"], &["Naturaleza", "Desastres", "Mundo"]];
+        let columns: [&[&str]; 2] = [&["Civilización", "Naturaleza"], &["Criaturas", "Desastres", "Mundo"]];
         let rows_in = |groups: &[&str]| -> usize { groups.iter().map(|g| 1 + LAWS.iter().filter(|l| l.group == *g).count()).sum() };
         let rows = columns.iter().map(|c| rows_in(c)).max().unwrap_or(0);
         let (col_w, row_h) = (150.0 * s, 10.0 * s);

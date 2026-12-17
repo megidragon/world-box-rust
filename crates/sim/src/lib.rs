@@ -13,6 +13,7 @@ pub mod events;
 pub mod genetics;
 pub mod grid;
 pub mod health;
+pub mod heart;
 pub mod history;
 pub mod laws;
 pub mod lore;

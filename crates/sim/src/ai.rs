@@ -13,6 +13,7 @@ use crate::era;
 use crate::events::Event;
 use crate::genetics::Heritage;
 use crate::grid::{Grid, nearest_walkable, nearest_water, search_ring};
+use crate::heart;
 use crate::laws::Law;
 use crate::path::{Medium, PathResult, line_path};
 use crate::religion::{self, Tenet};
@@ -87,6 +88,10 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
         if w.grid.in_bounds(x, y) && w.grid.biome[w.grid.idx(x, y)] == Biome::Radiant {
             u.hp = (u.hp + 2).min(u.max_hp);
         }
+    }
+    // people's wounds close in time, as long as they eat and are not ill
+    if my_hour && w.day() % 10 == 0 && def.kind == Kind::Sapient && u.hp > 0 && u.hp < u.max_hp && u.illness == 0 && u.hunger <= u.eat_every() {
+        u.hp += 1;
     }
     if u.cooldown > 0 {
         u.cooldown -= 1;
@@ -232,7 +237,7 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             // a wild beast is best left alone: soldiers go after one on the
             // hunt, and everyone else steps out of its way
             let duty = if kind == Some(Kind::Predator) { u.job == Job::Warrior && hunting } else { u.job == Job::Warrior || u.is_king() || d2 < 6.0 };
-            u.is_adult() && healthy && (brave || duty || u.attacker == Some(tid))
+            u.is_adult() && healthy && (brave || duty || u.attacker == Some(tid) || w.hearts.sworn(u.id, tid))
         }
         // beasts know better than to take on a monster
         Kind::Predator => !monster,
@@ -268,6 +273,9 @@ fn perceive(w: &World, u: &Unit) -> Option<(UnitId, f32, f32, f32)> {
 /// Is `o` someone `u` should fight or run from?
 pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
     if u.attacker == Some(o.id) && w.tick.saturating_sub(u.last_hit) < 120 {
+        return true;
+    }
+    if w.hearts.sworn(u.id, o.id) && u.is_adult() && w.laws.get(Law::Feuds) {
         return true;
     }
     match (species::def(u.species).kind, species::def(o.species).kind) {
@@ -794,9 +802,27 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         u.task = Task::Deliver;
         return;
     }
+    // newcomers and strays make for their town
+    if u.dist2(hx as f32 + 0.5, hy as f32 + 0.5) > 26.0 * 26.0 && u.job != Job::Warrior && go_to(w, u, hx, hy + 2) {
+        return;
+    }
+    if u.job != Job::Warrior && heart::feasting(w, cid) {
+        // the whole town gathers round the hall
+        if u.dist2(hx as f32 + 0.5, hy as f32 + 2.5) < 20.0 && w.rng.chance(0.6) {
+            u.task = Task::Wait { until: w.tick + 10 + w.rng.below(25) as u64 };
+        } else {
+            wander_near(w, u, hx, hy + 2, 3);
+        }
+        return;
+    }
     if !u.is_adult() {
         wander_near(w, u, hx, hy + 2, 5);
         return;
+    }
+    if let Some((x, y)) = heart::hunt(w, u) {
+        if go_to(w, u, x, y) {
+            return;
+        }
     }
     if u.illness > 0 && w.rng.chance(0.6) {
         // too ill to work: rest at home
@@ -1531,7 +1557,7 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         // workshop tools and masonry speed up the builders too
         let tools = u.city.and_then(|c| w.city(c)).is_some_and(|c| c.workshop);
         let masons = u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Masonry));
-        let pace = u.mods.work * if tools { crafts::TOOLS } else { 1.0 } * if masons { 1.2 } else { 1.0 };
+        let pace = u.mods.work * heart::pace(w, u.id) * if tools { crafts::TOOLS } else { 1.0 } * if masons { 1.2 } else { 1.0 };
         let extra = if pace > 1.0 && w.rng.chance(pace - 1.0) {
             1
         } else if pace < 1.0 && w.rng.chance(1.0 - pace) {
@@ -1564,7 +1590,7 @@ fn do_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, t: (i32, i
         (Work::Build | Work::Pave, Some(k)) if lore::knows(w, k, Lore::Masonry) => 1.2,
         _ => 1.0,
     };
-    let speed = u.mods.work * knack * if tools { crafts::TOOLS } else { 1.0 };
+    let speed = u.mods.work * heart::pace(w, u.id) * knack * if tools { crafts::TOOLS } else { 1.0 };
     let needed = if work == Work::Graze { work.duration() } else { (work.duration() as f32 / speed).round() as u16 };
     if p >= needed.max(1) {
         complete_work(w, u, def, work, t);
@@ -1823,10 +1849,18 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
         t.dead = true;
     }
     let (tx, ty, killed, prey) = (t.x, t.y, t.dead, t.species);
+    let victim = if killed && w.hearts.sworn(u.id, target) { t.name.clone() } else { String::new() };
     let fighter = |s| species::is_sapient(s) || species::def(s).kind == species::Kind::Monster;
     w.push_event(Event::Hit { x: tx, y: ty, battle: fighter(u.species) && fighter(prey) });
     if !killed {
+        if species::is_sapient(prey) {
+            heart::rally(w, target, u.id);
+        }
         return;
+    }
+    if w.hearts.sworn(u.id, target) {
+        let name = if victim.is_empty() { species::def(prey).name.to_lowercase() } else { victim };
+        heart::settle_scores(w, u, target, &name);
     }
     u.kills = u.kills.saturating_add(1);
     u.task = Task::Idle;

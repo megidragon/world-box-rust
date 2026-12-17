@@ -167,6 +167,33 @@ fuente e interfaz son propios.
   - *Complots*: los nobles ambiciosos de otras casas conspiran contra los
     soberanos débiles, cobardes o malditos. Si triunfan, se ciñen la corona; si
     fracasan, son ajusticiados.
+- **Vida emocional**: cada persona de los pueblos tiene su mundo interior.
+  - *Ánimo*: de «por los suelos» a «radiante». Depende del carácter, del
+    hambre, la salud, la ciudad y la guerra, y de los recuerdos: una boda, una
+    fiesta, una riña o una muerte pesan unos años y luego se desvanecen.
+  - *Parejas y familia*: los adultos que congenian se casan, tienen juntos a
+    sus hijos, un 20 % más que el resto, y lloran a los suyos cuando mueren.
+    Nadie se casa con sus progenitores ni con sus hermanos.
+  - *Amistades y rencores*: los vecinos se tratan mes a mes. Según el
+    carácter de cada uno nace una amistad o una enemistad, que puede acabar a
+    golpes y, entre los más impulsivos, en un duelo a muerte. Las heridas de
+    la gente sanan con el tiempo, si come y no está enferma.
+  - *Venganza*: cuando alguien cae a manos de otro, su familia puede jurar
+    vengarlo. Los vengativos y los valientes salen a buscar al culpable.
+  - *En qué se nota*: quien es feliz trabaja más deprisa y quien no lo es,
+    más despacio. Los más desdichados se mudan con su familia a una ciudad más
+    alegre, las ciudades infelices se rebelan más, y la familia y los amigos
+    acuden si atacan a uno de los suyos.
+  - *Fiestas*: una buena cosecha, una conquista, una boda del soberano o una
+    maravilla se celebran diez días en torno al ayuntamiento.
+  - *Bodas reales*: un soberano puede casarse con alguien de la casa reinante
+    de un reino amigo, y los dos reinos se acercan. Si ha jurado vengarse de
+    alguien de otro reino, se alejan.
+  - *Rasgos*: alegre, melancólico, vengativo e indulgente.
+  - *En el juego*: la ficha de cada persona muestra su ánimo, su pareja, sus
+    amistades, sus rencores y lo que más le pesa; la de la ciudad, el ánimo de
+    sus vecinos. Al acercar la vista, corazones, notas, lágrimas y chispas
+    flotan sobre quien siente algo fuerte.
 - **Saberes y edades**:
   - *Saber*: cada reino acumula saber año tras año: más cuanto más grandes
     sus ciudades, con templos, mercados y talleres, y con socios comerciales,
@@ -344,8 +371,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 33 interruptores para permitir o prohibir
-  asentamientos, colonias, caminos, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento,
+- **Leyes del mundo**: 35 interruptores para permitir o prohibir
+  asentamientos, colonias, caminos, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -370,6 +397,10 @@ fuente e interfaz son propios.
     (los que envían los dioses llegan despiertos).
   - *Vida*: bendición, maldición, mutación (reescribe un gen, que heredarán
     las crías), peste (desata una enfermedad nueva) y sanación.
+    - *Alegría*: levanta el ánimo de la gente tocada y borra sus penas.
+    - *Amor*: quienes estén libres se enamoran de dos en dos; los demás traban
+      amistad.
+    - *Rencor*: enemista a la gente tocada.
     - *Clonar*: un doble de cada criatura tocada, con sus genes, rasgos, edad
       y hogar.
     - *Mano*: levanta criaturas y las suelta donde quieras.
@@ -397,7 +428,7 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 41 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 43 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
@@ -543,6 +574,7 @@ crates/
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
 - `lore`: saber, descubrimientos y edades de los reinos.
+- `heart`: ánimo, recuerdos, parejas, amistades, rencores, venganzas y fiestas.
 - `wonders`: las seis maravillas, sus obras y sus efectos.
 - `crafts`: graneros (capacidad de la despensa) y talleres (herramientas y
   forja).
@@ -601,12 +633,13 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # ROADS=1 cuenta cada 5 años las casillas de senda y calzada y las obras en curso
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 # LORE=1 muestra la edad y los saberes de cada reino
+# FEEL=1 resume ánimo, parejas, amistades, rencores y venganzas
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras
 # GREP='ogro|guardián' imprime las líneas de la crónica que contienen esas palabras
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
@@ -622,7 +655,6 @@ Lo previsto está hecho. Ideas para más adelante:
 - Puentes sobre ríos y estrechos.
 - Más tamaños, formas y ajustes de mapa.
 - Erosión y minerales que reaparecen.
-- Vida emocional: felicidad, amistades y rencores.
 - Idiomas y libros.
 - Nuevos pueblos.
 - Control directo de una criatura.

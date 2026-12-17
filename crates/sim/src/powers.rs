@@ -6,6 +6,7 @@ use crate::ecology;
 use crate::events::Event;
 use crate::genetics;
 use crate::health;
+use crate::heart;
 use crate::roads;
 use crate::sea;
 use crate::rng::hash2;
@@ -51,6 +52,12 @@ pub enum Power {
     Cataclysm,
     /// A copy of every creature touched, genes and traits included.
     Clone,
+    /// Lifts the spirits of everyone touched.
+    Joy,
+    /// People touched fall in love two by two.
+    Love,
+    /// People touched come to hate each other.
+    Spite,
 }
 
 /// Radius of the crater a cataclysm opens.
@@ -181,6 +188,9 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
         Power::Powder => disasters::place_powder(w, cx, cy),
         Power::Cataclysm => cataclysm(w, cx, cy),
         Power::Clone => clone_near(w, cx, cy, radius),
+        Power::Joy => heart::gladden(w, cx, cy, radius),
+        Power::Love => heart::enamour(w, cx, cy, radius),
+        Power::Spite => heart::embitter(w, cx, cy, radius),
     }
     w.remove_dead();
 }

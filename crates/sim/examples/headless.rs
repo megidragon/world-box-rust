@@ -27,6 +27,12 @@ fn main() {
     if std::env::var("NODISASTERS").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Disasters, false);
     }
+    if std::env::var("NOFEUDS").is_ok() {
+        w.laws.set(orbis_sim::laws::Law::Feuds, false);
+    }
+    if std::env::var("NOFEEL").is_ok() {
+        w.laws.set(orbis_sim::laws::Law::Feelings, false);
+    }
     if std::env::var("NOSEA").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Seafaring, false);
     }
@@ -129,6 +135,9 @@ fn main() {
             println!("lore: {:<28} pop {:>4}  {:<24} {}", k.name, k.pop, lore::AGES[lore::age(k.known)], names.join(", "));
         }
     }
+    if std::env::var("FEEL").is_ok() {
+        feelings(&w);
+    }
     if std::env::var("CRAFTS").is_ok() {
         let cities: Vec<_> = w.living_cities().collect();
         let granaries: u32 = cities.iter().map(|c| c.granaries as u32).sum();
@@ -140,6 +149,34 @@ fn main() {
     if std::env::var("SOCIETY").is_ok() {
         print_society(&w);
     }
+}
+
+/// Moods, couples, friends, grudges and oaths of everyone alive.
+fn feelings(w: &World) {
+    use orbis_sim::heart::{self, FRIEND, RIVAL};
+    let people: Vec<_> = w.units.iter().filter(|u| species::is_sapient(u.species)).collect();
+    let n = people.len().max(1) as f32;
+    let minds: Vec<_> = people.iter().filter_map(|u| w.hearts.mind(u.id)).collect();
+    let mean = minds.iter().map(|m| m.mood as f32).sum::<f32>() / n;
+    let share = |f: &dyn Fn(&heart::Mind) -> bool| minds.iter().filter(|m| f(m)).count() as f32 / n * 100.0;
+    let each = |f: &dyn Fn(i8) -> bool| minds.iter().map(|m| m.bonds.iter().filter(|b| f(b.feeling)).count()).sum::<usize>() as f32 / n;
+    let adults = people.iter().filter(|u| u.is_adult()).count().max(1) as f32;
+    println!(
+        "feel: {} people, mood {mean:.0} | low {:.0}% high {:.0}% | adults married {:.0}% | friends {:.1} rivals {:.1} | oaths {:.1}% | feasts {}",
+        people.len(),
+        share(&|m| m.mood <= -15),
+        share(&|m| m.mood >= 50),
+        minds.iter().filter(|m| m.mate.is_some()).count() as f32 / adults * 100.0,
+        each(&|f| f >= FRIEND),
+        each(&|f| f <= RIVAL),
+        share(&|m| m.feud.is_some()),
+        w.hearts.feasts.len(),
+    );
+    let mut towns: Vec<_> = w.living_cities().filter(|c| c.pop > 0).map(|c| heart::city_mood(w, c.id)).collect();
+    towns.sort();
+    println!("feel: towns {towns:?}");
+    let count = |t: &str| w.chronicle.iter().filter(|e| e.text.contains(t)).count();
+    println!("feel: chronicle: {} duels, {} vengeances, {} royal weddings, {} rulers wed, {} lines", count("Duelo a muerte"), count("Venganza:"), count("Boda real"), count("al frente de"), w.chronicle.len());
 }
 
 /// Ruling houses, the largest houses and every living culture.

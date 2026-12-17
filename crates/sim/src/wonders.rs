@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::civ::{self, BuildingKind};
 use crate::events::LogKind;
+use crate::heart;
 use crate::laws::Law;
 use crate::lore::{self, Lore};
 use crate::sea;
@@ -188,6 +189,7 @@ pub fn update(w: &mut World) {
         let realm = w.kingdom(kingdom).map(|k| k.name.clone()).unwrap_or_default();
         if done && !s.finished {
             w.log(LogKind::Civ, format!("Se alza {} de {town}, maravilla de {realm}", wd.called()), cx, cy);
+            heart::celebrate(w, city, heart::Occasion::Wonder);
         } else if done && s.holder != Some(kingdom) {
             w.log(LogKind::War, format!("{} de {town} pasa a manos de {realm}", capitalise(&wd.called())), cx, cy);
         }

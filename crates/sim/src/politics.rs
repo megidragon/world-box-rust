@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::civ;
 use crate::events::LogKind;
+use crate::heart;
 use crate::laws::Law;
 use crate::religion::{self, Tenet};
 use crate::society;
@@ -87,6 +88,8 @@ pub fn opinion(w: &World, a: u32, b: u32) -> f32 {
             o += 0.12;
         }
     }
+    // rulers' marriages and feuds are matters of state
+    o += heart::royal_tie(w, a, b);
     // trading partners value the peace
     if crate::trade::partners(w, a, b) {
         o += 0.25;
@@ -153,6 +156,7 @@ pub fn kingdom_think(w: &mut World, kid: u32) {
     if w.laws.get(Law::Plots) {
         plot(w, kid);
     }
+    heart::court(w, kid);
 }
 
 fn alliances(w: &mut World, kid: u32) {

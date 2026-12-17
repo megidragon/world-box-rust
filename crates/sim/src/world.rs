@@ -14,6 +14,7 @@ use crate::events::{Event, LogEntry, LogKind};
 use crate::genetics::{self, Heritage, Lineage};
 use crate::grid::{CHUNK, Grid, nearest_walkable, nearest_water};
 use crate::health::{self, Disease};
+use crate::heart;
 use crate::history::{self, YearStats};
 use crate::laws::Laws;
 use crate::lore;
@@ -51,6 +52,8 @@ pub struct Census {
     pub species: [u32; species::COUNT],
     /// Slot indices of the citizens of each city, refreshed every 30 days.
     pub city_members: Vec<Vec<u32>>,
+    /// Mean mood of the people of each city.
+    pub city_mood: Vec<i8>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -108,6 +111,8 @@ pub struct World {
     /// The road each town is working on, by city id. New fields go last and
     /// `save::MISSING` fills them in when loading older saves.
     pub roadworks: Vec<roads::Works>,
+    /// What everyone feels: see `heart`.
+    pub hearts: heart::Hearts,
 }
 
 impl World {
@@ -157,6 +162,7 @@ impl World {
             graves: VecDeque::new(),
             wonders: vec![wonders::Site::default(); wonders::COUNT],
             roadworks: Vec::new(),
+            hearts: Default::default(),
         }
     }
 
@@ -213,6 +219,7 @@ impl World {
             wonders::update(self);
             religion::update(self);
             health::update(self);
+            heart::update(self);
             era::update(self);
             disasters::update_day(self);
         }
@@ -252,6 +259,9 @@ impl World {
                 if self.graves.len() > MAX_GRAVES {
                     self.graves.pop_front();
                 }
+            }
+            if species::is_sapient(u.species) {
+                heart::mourn(self, &u);
             }
             if u.is_king() {
                 if let Some(k) = u.kingdom.and_then(|k| self.kingdom(k)) {
