@@ -403,10 +403,16 @@ fn run_ongoing(w: &mut World) {
         let y = (o.y + w.rng.range(-o.radius, o.radius + 1)).clamp(0, w.grid.h - 1);
         match o.kind {
             Disaster::Storm => {
-                powers::strike(w, x, y, 1.5, 25);
                 let i = w.grid.idx(x, y);
-                ecology::ignite(&mut w.grid, &mut w.fires, i);
-                w.remove_dead();
+                let rods = crate::civ::realm_at(w, i).is_some_and(|k| crate::lore::knows(w, k, crate::lore::Lore::LightningRod));
+                if rods {
+                    // the bolt runs harmlessly down a rod
+                    w.push_event(Event::Lightning { x: x as f32 + 0.5, y: y as f32 + 0.5 });
+                } else {
+                    powers::strike(w, x, y, 1.5, 25);
+                    ecology::ignite(&mut w.grid, &mut w.fires, i);
+                    w.remove_dead();
+                }
                 // thunderstorms bring real rain, which keeps their fires in check
                 if w.rng.chance(0.45) {
                     let rx = (o.x + w.rng.range(-o.radius, o.radius + 1)).clamp(0, w.grid.w - 1);
@@ -858,5 +864,37 @@ mod tests {
         assert_eq!(w.ongoing.iter().map(|o| o.x).collect::<Vec<_>>(), vec![45], "one sets off the next, out of reach of the last");
         let h = w.grid.height[w.grid.idx(25, 20)];
         assert!(h < H_LAND + 20, "the chain left its craters");
+    }
+
+    #[test]
+    fn lightning_rods_spare_the_town() {
+        use crate::civ;
+        use crate::terrain::H_LAND;
+        let storm = |rods: bool| {
+            let mut w = World::empty(64, 64, 4);
+            w.grid.height.fill(H_LAND + 20);
+            w.grid.flora.fill(Flora::Tree);
+            w.grid.compute_regions();
+            w.regions_dirty = false;
+            let id = w.spawn_unit(species::HUMAN, 32, 32, 30.0).unwrap();
+            let mut founder = w.units.take(id.idx as usize).unwrap();
+            let cid = civ::found_city(&mut w, &mut founder, 32, 32, None).unwrap();
+            w.units.put_back(id.idx as usize, founder);
+            w.grid.owner.fill(cid + 1);
+            if rods {
+                let k = w.city(cid).unwrap().kingdom;
+                w.kingdom_mut(k).unwrap().known |= crate::lore::Lore::LightningRod.bit();
+            }
+            unleash(&mut w, Disaster::Storm, 32, 32);
+            for _ in 0..40 {
+                w.tick += 1;
+                run_ongoing(&mut w);
+            }
+            (w.fires.len(), w.events.iter().filter(|e| matches!(e, Event::Lightning { .. })).count())
+        };
+        let (burning, _) = storm(false);
+        assert!(burning > 0);
+        let (burning, bolts) = storm(true);
+        assert!(burning == 0 && bolts > 0, "the sky still thunders");
     }
 }

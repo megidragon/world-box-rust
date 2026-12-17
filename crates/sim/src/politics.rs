@@ -81,6 +81,12 @@ pub fn opinion(w: &World, a: u32, b: u32) -> f32 {
     if allied(w, a, b) {
         o += 0.2;
     }
+    // envoys who know their trade
+    for k in [a, b] {
+        if crate::lore::knows(w, k, crate::lore::Lore::Diplomacy) {
+            o += 0.12;
+        }
+    }
     // trading partners value the peace
     if crate::trade::partners(w, a, b) {
         o += 0.25;

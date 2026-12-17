@@ -171,20 +171,34 @@ fuente e interfaz son propios.
   - *Saber*: cada reino acumula saber año tras año: más cuanto más grandes
     sus ciudades, con templos, mercados y talleres, y con socios comerciales,
     porque las ideas viajan con las caravanas.
-  - *Descubrimientos*: doce, en cuatro niveles, cada uno con un efecto real:
+  - *Descubrimientos*: veinticuatro, en cinco niveles, cada uno con un efecto
+    real:
     - *Alfarería*: cabe un 15 % más de comida.
     - *Arado*: los campos se trabajan un 20 % más deprisa.
-    - *Cantería*: se construye un 20 % más deprisa.
+    - *Cantería*: se construye un 20 % más deprisa y se empiedran los caminos.
+    - *Rueda*: las caravanas van un 25 % más rápido y cargan la mitad más.
+    - *Ganadería*: los rebaños que pastan junto a la ciudad dan alimento.
     - *Escritura*: el saber se acumula un 25 % más deprisa.
     - *Navegación*: los barcos van un 20 % más rápido y las barcas pescan más.
     - *Herrería*: sin ella no se forja el hierro, aunque haya taller.
     - *Medicina*: las enfermedades matan la mitad y se curan antes.
+    - *Riego*: mejores cosechas, sobre todo en tierra árida y de sabana.
+    - *Silvicultura*: replantan lo que talan, y el bosque no se enfada.
+    - *Arquería*: las torres disparan más lejos y la mitad más deprisa.
     - *Moneda*: los mercados recaudan más y el comercio rinde más.
     - *Astronomía*: un calendario para sembrar, con mejores cosechas e
       inviernos que dañan menos los campos.
     - *Arquitectura*: cada casa aloja a una persona más.
+    - *Saneamiento*: brotan muchas menos enfermedades y se contagian peor.
+    - *Táctica*: los guerreros golpean un 20 % más fuerte.
+    - *Diplomacia*: los demás reinos los miran mejor.
     - *Leyes*: las provincias se rebelan mucho menos.
     - *Cartografía*: las rutas comerciales llegan un 30 % más lejos.
+    - *Fortificación*: las ciudades resisten los asedios casi el doble.
+    - *Pararrayos*: las tormentas no queman sus tierras ni dañan sus casas.
+    - *Pólvora*: los ejércitos rinden las ciudades el doble de rápido.
+    - *Imprenta*: el saber crece un 30 % más deprisa y lo que otros ya saben
+      cuesta la mitad.
   - *Elección*: cada pueblo se inclina por lo suyo (los pétreos por la
     piedra y el hierro, los silvanos por la medicina y los astros...).
   - *Difusión*: lo que otro reino ya sabe se aprende un 25 % más barato.
@@ -193,6 +207,9 @@ fuente e interfaz son propios.
   - *Edades*: según cuánto sabe, el reino vive en la Edad de los
     Fundadores, de los Artesanos, de los Sabios o de Oro. La crónica anuncia
     cada edad nueva y al primer reino que domina cada saber.
+  - *Árbol de saberes* (`B`, o el botón de la ficha de una ciudad): lo que
+    domina cada reino, lo que estudia y lo que tiene a su alcance. Con un clic
+    los dioses le inspiran uno que ya pueda aprender.
   - *En el juego*: el inspector de ciudad muestra la edad del reino, sus
     saberes y lo que estudia. La lista de reinos marca la edad con puntos, y
     al pasar el ratón por un reino se ve qué sabe.
@@ -449,6 +466,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--load N` | Carga la partida de la ranura N |
 | `--continue` | Sigue con el último mundo autoguardado |
 | `--lineages` | Abre el árbol de linajes |
+| `--lore` | Abre el árbol de saberes del mayor reino |
 | `--stats` | Abre la historia en gráficas (con las rutas comerciales) |
 | `--sound` | Abre el diálogo de sonido y rendimiento |
 | `--fps N` | Fotogramas por segundo como máximo en esta sesión (0 = sin límite) |
@@ -478,6 +496,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `1` – `7` | Velocidad del tiempo (x1, un día por segundo, a x64) |
 | `L` | Leyes del mundo y cambio de era |
 | `P` | Partidas guardadas |
+| `B` | Árbol de saberes |
 | `G` | Linajes y genética |
 | `T` | Historia en gráficas |
 | `M` | Mostrar u ocultar el minimapa |
@@ -598,4 +617,12 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 ## Hoja de ruta
 
-- Más saberes.
+Lo previsto está hecho. Ideas para más adelante:
+
+- Puentes sobre ríos y estrechos.
+- Más tamaños, formas y ajustes de mapa.
+- Erosión y minerales que reaparecen.
+- Vida emocional: felicidad, amistades y rencores.
+- Idiomas y libros.
+- Nuevos pueblos.
+- Control directo de una criatura.

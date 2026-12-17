@@ -423,11 +423,13 @@ fn dispatch(w: &mut World, route: u32) {
 fn load(w: &mut World, c: &mut Caravan) {
     let (Some(from), Some(to)) = (w.city(c.from), w.city(c.to)) else { return };
     let (fp, tp) = (from.pop as i32, to.pop as i32);
+    // wheels under the packs
+    let room = if !c.sea && lore::knows(w, c.kingdom, Lore::Wheel) { CAPACITY * 3 / 2 } else { CAPACITY };
     let mut best: Option<(i32, Resource, i32)> = None;
     for r in RESOURCES {
         let spare = stock(from, r) - keep(r, fp);
         let need = want(r, tp) - stock(to, r);
-        let n = spare.min(need).min(CAPACITY);
+        let n = spare.min(need).min(room);
         if n < 4 {
             continue;
         }
@@ -550,7 +552,8 @@ fn travel(w: &World, c: &mut Caravan) {
             _ => 1.0,
         })
     };
-    let speed = c.speed() * ground;
+    let wheels = if !c.sea && lore::knows(w, c.kingdom, Lore::Wheel) { 1.25 } else { 1.0 };
+    let speed = c.speed() * ground * wheels;
     if d <= speed {
         (c.x, c.y) = (tx, ty);
         c.path.pop();

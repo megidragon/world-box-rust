@@ -171,9 +171,18 @@ pub fn mitigate(w: &World, t: &Unit, dmg: i32) -> i32 {
     ((dmg as f32 * keep).round() as i32).max(1)
 }
 
-/// Siege progress per besieger visit: walls slow the capture down.
-pub fn siege_step(walls: u8) -> u32 {
-    [10, 6, 4][walls.min(2) as usize]
+/// Siege progress per besieger visit: walls slow the capture down, and so
+/// does a realm that knows how to fortify; gunpowder speeds it up.
+pub fn siege_step(w: &World, cid: u32, attacker: u32) -> u32 {
+    let Some(c) = w.city(cid) else { return 0 };
+    let mut step = [10.0, 6.0, 4.0][c.walls.min(2) as usize];
+    if lore::knows(w, c.kingdom, Lore::Fortification) {
+        step *= 0.55;
+    }
+    if lore::knows(w, attacker, Lore::Gunpowder) {
+        step *= 2.0;
+    }
+    (step as f32).round() as u32
 }
 
 /// Watchtowers loose arrows at the nearest enemy soldier, or at a beast on
@@ -182,13 +191,19 @@ pub fn update(w: &mut World) {
     let now = w.tick;
     for bid in 0..w.buildings.len() {
         let Some(b) = w.buildings[bid].as_ref() else { continue };
-        if b.kind != BuildingKind::Tower || !b.done() || (now + bid as u64) % TOWER_EVERY != 0 {
+        if b.kind != BuildingKind::Tower || !b.done() {
+            continue;
+        }
+        // good archers shoot farther and faster
+        let archers = lore::city_knows(w, b.city, Lore::Archery);
+        let (range, every) = if archers { (TOWER_RANGE + 2.0, TOWER_EVERY * 2 / 3) } else { (TOWER_RANGE, TOWER_EVERY) };
+        if (now + bid as u64) % every != 0 {
             continue;
         }
         let (x, y) = (b.x as f32 + 0.5, b.y as f32 + 0.5);
         let Some(realm) = w.city(b.city).map(|c| c.kingdom) else { continue };
         let mut best: Option<(u32, f32)> = None;
-        w.spatial.for_each_near(x, y, TOWER_RANGE, |idx| {
+        w.spatial.for_each_near(x, y, range, |idx| {
             let Some(u) = w.units.get_idx(idx) else { return };
             if u.aboard() {
                 return;
@@ -200,7 +215,7 @@ pub fn update(w: &mut World) {
                 Kind::Grazer => false,
             };
             let d = u.dist2(x, y);
-            if hostile && d <= TOWER_RANGE * TOWER_RANGE && best.is_none_or(|b| d < b.1) {
+            if hostile && d <= range * range && best.is_none_or(|b| d < b.1) {
                 best = Some((idx, d));
             }
         });
@@ -293,7 +308,21 @@ mod tests {
         (u.city, u.kingdom, u.armour) = (Some(a), Some(ka), 2);
         let u = w.units.get(id).unwrap();
         assert_eq!(mitigate(&w, u, 20), 9, "mail and stone walls");
-        assert!(siege_step(2) < siege_step(0));
+    }
+
+    #[test]
+    fn walls_and_lore_decide_how_long_a_siege_takes() {
+        let (mut w, a, b) = frontier();
+        let (ka, kb) = (w.city(a).unwrap().kingdom, w.city(b).unwrap().kingdom);
+        let open = siege_step(&w, a, kb);
+        w.city_mut(a).unwrap().walls = 2;
+        let walled = siege_step(&w, a, kb);
+        assert!(walled < open);
+        w.kingdom_mut(ka).unwrap().known |= Lore::Fortification.bit();
+        let fortified = siege_step(&w, a, kb);
+        assert!(fortified < walled && fortified > 0);
+        w.kingdom_mut(kb).unwrap().known |= Lore::Gunpowder.bit();
+        assert_eq!(siege_step(&w, a, kb), walled, "gunpowder answers stone");
     }
 
     #[test]

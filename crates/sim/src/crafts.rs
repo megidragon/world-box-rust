@@ -5,6 +5,7 @@
 
 use crate::civ::{self, BuildingKind, City};
 use crate::lore::{self, Lore};
+use crate::species;
 use crate::world::World;
 
 pub const GRANARY_WOOD: i32 = 35;
@@ -13,6 +14,8 @@ pub const WORKSHOP_WOOD: i32 = 40;
 pub const WORKSHOP_STONE: i32 = 20;
 /// How much faster work goes with a workshop's tools.
 pub const TOOLS: f32 = 1.25;
+/// How far from the hall a town's herds graze.
+const HERD_REACH: f32 = 13.0;
 
 /// Food a town can keep before the surplus spoils.
 pub fn food_cap(c: &City) -> i32 {
@@ -39,9 +42,26 @@ fn planned(w: &World, c: &City, kind: BuildingKind) -> usize {
     c.buildings.iter().filter(|&&b| w.building(b).is_some_and(|b| b.kind == kind)).count()
 }
 
+/// Tame herds around a town whose people keep them give milk and cheese: a
+/// portion for every two beasts, as far as there are hands to milk them.
+fn milk(w: &mut World, cid: u32) {
+    if !lore::city_knows(w, cid, Lore::Husbandry) {
+        return;
+    }
+    let Some((x, y, pop)) = w.city(cid).map(|c| (c.cx as f32 + 0.5, c.cy as f32 + 0.5, c.pop as i32)) else { return };
+    let mut herd = 0;
+    w.spatial.for_each_near(x, y, HERD_REACH, |idx| {
+        let tame = |s| matches!(s, species::SHEEP | species::GOAT | species::CAMEL | species::DEER);
+        herd += w.units.get_idx(idx).is_some_and(|u| tame(u.species) && u.dist2(x, y) <= HERD_REACH * HERD_REACH) as i32;
+    });
+    let c = w.city_mut(cid).unwrap();
+    c.food += (herd / 2).min(pop / 3 + 1);
+}
+
 /// Raises a granary when the stores overflow, and a workshop once the
 /// town is big enough to keep craftsmen.
 pub fn city_think(w: &mut World, cid: u32) {
+    milk(w, cid);
     let Some(c) = w.city(cid) else { return };
     if c.sites > 0 {
         return;
@@ -142,5 +162,21 @@ mod tests {
         w.kingdom_mut(k).unwrap().known |= Lore::Ironwork.bit();
         crate::defense::equip_for_tests(&mut w, cid);
         assert_eq!(w.units.get(soldier).unwrap().weapon, 3, "the forge makes a sword");
+    }
+
+    #[test]
+    fn herds_feed_those_who_keep_them() {
+        let (mut w, cid) = town();
+        for k in 0..12 {
+            w.spawn_unit(species::SHEEP, 26 + k % 6, 28 + k / 6, 3.0);
+        }
+        w.spatial.rebuild(&w.units);
+        (w.city_mut(cid).unwrap().pop, w.city_mut(cid).unwrap().food) = (18, 10);
+        milk(&mut w, cid);
+        assert_eq!(w.city(cid).unwrap().food, 10, "wild sheep are just sheep");
+        let k = w.city(cid).unwrap().kingdom;
+        w.kingdom_mut(k).unwrap().known |= Lore::Husbandry.bit();
+        milk(&mut w, cid);
+        assert_eq!(w.city(cid).unwrap().food, 16, "a portion for every two");
     }
 }

@@ -204,6 +204,11 @@ pub fn war_loss(w: &mut World, realm: u32, foe: Option<u32>) {
     }
 }
 
+/// The realm whose land a tile is, if any.
+pub fn realm_at(w: &World, i: usize) -> Option<u32> {
+    w.grid.owner[i].checked_sub(1).and_then(|c| w.city(c)).map(|c| c.kingdom)
+}
+
 /// What a town's storehouses hold of wood, stone and ore; the rest spoils.
 pub fn wood_cap(c: &City) -> i32 {
     150 + c.pop as i32 * 4
@@ -1548,12 +1553,13 @@ pub fn siege_pressure(w: &mut World, cid: u32, attacker: u32) {
         return;
     }
     let now = w.day();
+    let step = defense::siege_step(w, cid, attacker);
     let c = w.city_mut(cid).unwrap();
     if c.siege_by != Some(attacker) {
         c.siege = 0;
         c.siege_by = Some(attacker);
     }
-    c.siege += defense::siege_step(c.walls);
+    c.siege += step;
     c.last_siege = now;
     if c.siege >= SIEGE_TO_CAPTURE {
         capture_city(w, cid, attacker);

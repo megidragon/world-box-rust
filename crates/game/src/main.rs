@@ -67,6 +67,7 @@ const USAGE: &str = "Uso: orbis [opciones]
   --sound               abre el diálogo de sonido y rendimiento
   --volume N            volumen general de esta sesión (0-100)
   --audio               con --screenshot, carga y reproduce el sonido
+  --lore                abre el árbol de saberes del mayor reino
   --traits              abre el editor de rasgos de la criatura seleccionada
   --select-ruler        selecciona al soberano del reino más poblado
   --select-boat         selecciona un barco (una nave, si hay alguna)

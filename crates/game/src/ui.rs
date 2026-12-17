@@ -407,6 +407,9 @@ impl Game {
         if self.show_traits {
             self.traits_dialog(&mut cx);
         }
+        if self.show_lore {
+            self.lore_dialog(&mut cx);
+        }
         if self.show_help {
             self.help(&mut cx);
         }
@@ -1170,7 +1173,8 @@ impl Game {
                 Line::Chips(ts) => chip_layout(art, ts, s, content_w).last().map_or(0, |c| c.2 + 1) as f32 * CHIP_ROW * s,
                 _ => line_h,
             });
-            8.0 * s + rows.sum::<f32>() + if follow_button { 16.0 * s } else { 0.0 }
+            let buttons = follow_button || matches!(self.selection, Selection::City(_));
+            8.0 * s + rows.sum::<f32>() + if buttons { 16.0 * s } else { 0.0 }
         };
         // a great city has a lot to tell: close up the lines to fit the screen
         let room = screen_height() - 22.0 * s;
@@ -1244,7 +1248,11 @@ impl Game {
                 text::draw(art, l, tr.x + 5.0 * s, tr.y + 7.0 * s + (k as f32 + 1.0) * 9.0 * s, s, col(ui::TEXT));
             }
         }
-        let (mut follow_click, mut traits_click) = (false, false);
+        let (mut follow_click, mut traits_click, mut lore_click) = (false, false, false);
+        if matches!(self.selection, Selection::City(_)) {
+            let (_, c) = text_button(cx, art, "Saberes (B)", x, y + 2.0 * s, 12.0 * s, self.show_lore);
+            lore_click = c;
+        }
         if follow_button {
             let label = if self.follow { "Dejar de seguir" } else { "Seguir (F)" };
             let (b, c) = text_button(cx, art, label, x, y + 2.0 * s, 12.0 * s, self.follow);
@@ -1261,10 +1269,143 @@ impl Game {
         if follow_click {
             self.follow = !self.follow;
         }
+        if lore_click {
+            self.toggle_lore();
+        }
         if traits_click {
             let was = self.show_traits;
             self.close_dialogs();
             self.show_traits = !was;
+        }
+    }
+
+    /// What a realm knows, what it studies and what lies ahead, from the
+    /// first crafts on the left to the last arts on the right.
+    fn lore_dialog(&mut self, cx: &mut Ctx) {
+        use orbis_sim::lore::{self, Lore};
+        let s = cx.s;
+        let art = &self.art;
+        let mut realms: Vec<(u32, u32)> = self.world.living_kingdoms().map(|k| (k.pop, k.id)).collect();
+        realms.sort_by(|a, b| b.cmp(a));
+        let Some(at) = realms.iter().position(|r| Some(r.1) == self.lore_realm).or(if realms.is_empty() { None } else { Some(0) }) else {
+            self.show_lore = false;
+            return;
+        };
+        let k = self.world.kingdom(realms[at].1).unwrap();
+        let (kid, known) = (k.id, k.known);
+        let studying = k.studying.and_then(|t| lore::ALL.get(t as usize).copied()).filter(|l| known & l.bit() == 0);
+
+        // each tier is a column; what hangs from the same root stays close
+        let (box_w, box_h, step_x, step_y) = (76.0 * s, 13.0 * s, 94.0 * s, 20.0 * s);
+        let mut row = [0.0f32; lore::COUNT];
+        let mut columns: Vec<Vec<Lore>> = Vec::new();
+        for tier in 0..lore::TIERS as u8 {
+            let mut col: Vec<Lore> = lore::ALL.into_iter().filter(|l| l.info().tier == tier).collect();
+            let root = |l: &Lore| {
+                let n = l.info().needs;
+                if n.is_empty() { 99.0 } else { n.iter().map(|n| row[*n as usize]).sum::<f32>() / n.len() as f32 }
+            };
+            if tier > 0 {
+                col.sort_by(|a, b| root(a).total_cmp(&root(b)));
+            }
+            for (i, l) in col.iter().enumerate() {
+                row[*l as usize] = i as f32 - (col.len() as f32 - 1.0) / 2.0;
+            }
+            columns.push(col);
+        }
+        let tallest = columns.iter().map(|c| c.len()).max().unwrap_or(1) as f32;
+        let w = step_x * (lore::TIERS as f32 - 1.0) + box_w + 16.0 * s;
+        let h = 34.0 * s + tallest * step_y + 42.0 * s;
+        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
+        cx.over = true;
+        panel(r, s);
+
+        // whose it is, with arrows to leaf through the realms
+        let mut turn = 0i32;
+        let (b, back) = text_button(cx, art, "<", r.x + 8.0 * s, r.y + 5.0 * s, 12.0 * s, false);
+        let (b, next) = text_button(cx, art, ">", b.x + b.w + 2.0 * s, r.y + 5.0 * s, 12.0 * s, false);
+        if realms.len() > 1 {
+            turn = next as i32 - back as i32;
+        }
+        let x = b.x + b.w + 6.0 * s;
+        draw_rectangle(x, r.y + 8.0 * s, 6.0 * s, 6.0 * s, crate::palette::kingdom(k.color));
+        text::draw(art, &k.name, x + 9.0 * s, r.y + 7.0 * s, s, col(ui::ACCENT));
+        let about = format!("{} · {} de {} · {:.0} de saber al año", lore::AGES[lore::age(known)], known.count_ones(), lore::COUNT, lore::yearly_gain(&self.world, kid));
+        text::draw(art, &about, r.x + 8.0 * s, r.y + 21.0 * s, s, col(LORE_COLOR));
+
+        let mid = r.y + 34.0 * s + tallest * step_y / 2.0;
+        let place = |l: Lore| Rect::new(r.x + 8.0 * s + l.info().tier as f32 * step_x, (mid + row[l as usize] * step_y - box_h / 2.0).round(), box_w, box_h);
+        for l in lore::ALL {
+            let to = place(l);
+            for n in l.info().needs {
+                let from = place(*n);
+                let c = col(if known & n.bit() != 0 { LORE_COLOR } else { ui::BORDER });
+                // out of the box, across in the gap beside it, and in
+                let (x0, y0) = (from.x + from.w, (from.y + box_h / 2.0).round());
+                let (x1, y1) = (to.x, (to.y + box_h / 2.0).round());
+                let bend = (x1 - (6.0 + (*n as usize % 3) as f32 * 3.0) * s).round();
+                draw_rectangle(x0, y0, bend - x0 + s, s, c);
+                draw_rectangle(bend, y0.min(y1), s, (y1 - y0).abs() + s, c);
+                draw_rectangle(bend, y1, x1 - bend, s, c);
+            }
+        }
+        let ready: Vec<Lore> = lore::available(known).collect();
+        let (mut hint, mut inspire) = (None, None);
+        for l in lore::ALL {
+            let b = place(l);
+            let has = known & l.bit() != 0;
+            let can = ready.contains(&l);
+            let hov = cx.hit(b);
+            let (fill, edge, ink) = match (has, can) {
+                (true, _) => (0x24485a, LORE_COLOR, 0xe4f4fc),
+                (_, true) => (ui::BG2, ui::DIM, ui::TEXT),
+                _ => (ui::BG, ui::BORDER, ui::BORDER),
+            };
+            draw_rectangle(b.x, b.y, b.w, b.h, col(fill));
+            if studying == Some(l) {
+                let done = (k.lore / lore::cost(&self.world, kid, l)).clamp(0.0, 1.0);
+                draw_rectangle(b.x, b.y, (b.w * done).round(), b.h, col(0x2c3a4a));
+            }
+            outline(b, s, col(if hov { ui::HILITE } else if studying == Some(l) { ui::ACCENT } else { edge }));
+            let name = l.info().name;
+            let tw = text::width(art, name, s);
+            text::draw(art, name, (b.x + (b.w - tw) / 2.0).round(), b.y + 3.0 * s, s, col(if studying == Some(l) { ui::ACCENT } else { ink }));
+            if hov {
+                hint = Some(l);
+                if can && cx.pressed {
+                    inspire = Some(l);
+                }
+            }
+        }
+
+        let fy = r.y + h - 40.0 * s;
+        draw_rectangle(r.x + 6.0 * s, fy, w - 12.0 * s, s, col(ui::BORDER));
+        let (first, second) = match hint {
+            Some(l) => {
+                let needs: Vec<&str> = l.info().needs.iter().filter(|n| known & n.bit() == 0).map(|n| n.info().name).collect();
+                let state = if known & l.bit() != 0 {
+                    "Ya lo domina.".to_string()
+                } else if needs.is_empty() {
+                    "A su alcance: haz clic para inspirárselo.".to_string()
+                } else {
+                    format!("Antes necesita: {}.", needs.join(" y "))
+                };
+                (format!("{}: {}", l.info().name, l.info().desc), state)
+            }
+            None => ("Pasa el ratón por un saber para ver qué aporta.".to_string(), "Haz clic en uno al alcance del reino para inspirárselo.".to_string()),
+        };
+        text::draw(art, &text::fit(art, &first, s, w - 16.0 * s), r.x + 8.0 * s, fy + 4.0 * s, s, col(if hint.is_some() { ui::TEXT } else { ui::DIM }));
+        text::draw(art, &second, r.x + 8.0 * s, fy + 13.0 * s, s, col(ui::DIM));
+        let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + h - 16.0 * s, 12.0 * s, false);
+        self.lore_realm = Some(realms[(at as i32 + turn).rem_euclid(realms.len() as i32) as usize].1);
+        if let Some(l) = inspire {
+            if lore::inspire(&mut self.world, kid, l) {
+                cx.clicked.set(true);
+                self.touch_world();
+            }
+        }
+        if close || cx.outside(r) {
+            self.show_lore = false;
         }
     }
 
@@ -1979,6 +2120,7 @@ impl Game {
             ("T", "historia en gráficas"),
             ("M", "mostrar u ocultar el minimapa"),
             ("O", "logros"),
+            ("B", "árbol de saberes"),
             ("V", "silenciar o activar el sonido"),
             ("C", "mostrar u ocultar las rutas comerciales"),
             ("F5 / F9", "guardado y carga rápidos"),

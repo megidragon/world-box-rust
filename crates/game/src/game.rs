@@ -89,6 +89,7 @@ pub struct Options {
     pub select_ruler: bool,
     /// Open the trait editor on the selected creature.
     pub traits_dialog: bool,
+    pub lore_dialog: bool,
     pub select_boat: bool,
     pub quicksave: bool,
     pub load: Option<usize>,
@@ -135,6 +136,7 @@ impl Default for Options {
             paused: false,
             select_ruler: false,
             traits_dialog: false,
+            lore_dialog: false,
             select_boat: false,
             quicksave: false,
             load: None,
@@ -223,6 +225,7 @@ impl Options {
                 "--volume" => o.volume = Some(val("--volume")?.parse::<f32>().map_err(|_| "volumen inválido")?.clamp(0.0, 100.0)),
                 "--select-ruler" => o.select_ruler = true,
                 "--traits" => o.traits_dialog = true,
+                "--lore" => o.lore_dialog = true,
                 "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
                 "--load" => {
@@ -424,6 +427,9 @@ pub struct Game {
     pub show_sound: bool,
     /// The trait editor, on the selected creature.
     pub show_traits: bool,
+    /// The tree of knowledge, and the realm whose it is.
+    pub show_lore: bool,
+    pub lore_realm: Option<u32>,
     /// Creatures in the hand: where each hangs from the mouse, and its health
     /// (nothing harms them up there).
     held: Vec<(UnitId, f32, f32, i32)>,
@@ -526,6 +532,8 @@ impl Game {
             last_mouse: (0.0, 0.0),
             show_sound: opts.sound_dialog,
             show_traits: false,
+            show_lore: false,
+            lore_realm: None,
             held: Vec::new(),
             show_routes: opts.routes,
             sound_drag: None,
@@ -618,6 +626,9 @@ impl Game {
             game.open_saves();
         }
         game.show_traits = game.opts.traits_dialog;
+        if game.opts.lore_dialog {
+            game.toggle_lore();
+        }
         if game.opts.lineages_dialog {
             game.toggle_lineages();
         }
@@ -650,6 +661,22 @@ impl Game {
         self.show_achievements = false;
         self.show_sound = false;
         self.show_traits = false;
+        self.show_lore = false;
+    }
+
+    /// Opens the tree of knowledge on the realm selected (or the greatest),
+    /// or closes it.
+    pub fn toggle_lore(&mut self) {
+        let was = self.show_lore;
+        self.close_dialogs();
+        self.show_lore = !was;
+        let w = &self.world;
+        let chosen = match self.selection {
+            Selection::City(c) => w.city(c).map(|c| c.kingdom),
+            Selection::Unit(u) => w.units.get(u).and_then(|u| u.kingdom),
+            _ => None,
+        };
+        self.lore_realm = chosen.or_else(|| w.living_kingdoms().max_by_key(|k| k.pop).map(|k| k.id));
     }
 
     pub fn open_saves(&mut self) {
@@ -1112,6 +1139,9 @@ impl Game {
             self.close_dialogs();
             self.show_achievements = !was;
         }
+        if is_key_pressed(KeyCode::B) {
+            self.toggle_lore();
+        }
         if is_key_pressed(KeyCode::C) {
             self.show_routes = !self.show_routes;
         }
@@ -1150,6 +1180,7 @@ impl Game {
                 || self.show_achievements
                 || self.show_sound
                 || self.show_traits
+                || self.show_lore
             {
                 self.close_dialogs();
             } else if self.tool.is_some() {

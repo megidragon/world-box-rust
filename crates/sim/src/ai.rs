@@ -1602,7 +1602,8 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
     match work {
         Work::Chop => {
             // the forest forgives those who replant what they fell
-            if !def.plants_trees {
+            let replants = def.plants_trees || u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Forestry));
+            if !replants {
                 if let Some(c) = u.city.and_then(|c| w.city_mut(c)) {
                     c.felled = c.felled.saturating_add(1);
                 }
@@ -1612,7 +1613,7 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             w.grid.flora_stage[i] = 1;
             w.grid.mark_dirty(tx, ty);
             u.carry = Some((Resource::Wood, amount));
-            if def.plants_trees {
+            if replants {
                 replant(w, tx, ty);
             }
         }
@@ -1650,7 +1651,12 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
             // a calendar tells when to sow: better harvests, milder winters
             let stars = u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Astronomy));
             let observatory = u.kingdom.is_some_and(|k| wonders::owns(w, k, Wonder::Observatory));
-            let harvest = 10 + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 } + season::harvest_bonus(season) + stars as i32 + 2 * observatory as i32;
+            // channels do most for the thirsty lands
+            let water = match u.kingdom {
+                Some(k) if lore::knows(w, k, Lore::Irrigation) => if matches!(w.grid.biome[i], Biome::Arid | Biome::Savanna) { 4 } else { 1 },
+                _ => 0,
+            };
+            let harvest = 10 + water + if farming { 3 } else { 0 } + if blessed { 2 } else { 0 } + season::harvest_bonus(season) + stars as i32 + 2 * observatory as i32;
             // frozen fields in the cold lands' winter barely move along
             let field = season::fieldwork(season, w.grid.biome[i]);
             let field = if observatory { 1.0 } else if stars { (field + 1.0) / 2.0 } else { field };
@@ -1798,6 +1804,9 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
     let mut dmg = u.damage() + w.rng.range(-1, 3);
     if u.job == Job::Warrior {
         dmg += 2 + (u.kills.min(12) / 3) as i32;
+        if u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Tactics)) {
+            dmg += (dmg / 5).max(1);
+        }
     }
     dmg += defense::WEAPONS[u.weapon.min(3) as usize].1;
     if !u.is_adult() {

@@ -394,7 +394,7 @@ mod tests {
         // a prophet in the town with most neighbours, and years for the word to travel
         let near = |a: &crate::civ::City, b: &crate::civ::City| (a.cx - b.cx).pow(2) + (a.cy - b.cy).pow(2) <= REACH * REACH;
         let neighbours = |c: &crate::civ::City| w.living_cities().filter(|o| o.id != c.id && near(c, o)).count();
-        let big = w.living_cities().max_by_key(|c| neighbours(c)).unwrap();
+        let big = w.living_cities().filter(|c| c.adults > 0).max_by_key(|c| neighbours(c)).unwrap();
         assert!(neighbours(big) >= 1, "some towns lie close together");
         let big = big.id;
         // a world without faiths yet, so that no rival creed gets in the way

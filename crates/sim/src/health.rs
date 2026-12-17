@@ -140,7 +140,9 @@ fn outbreaks(w: &mut World) {
         w.living_cities().filter(|c| c.pop >= CROWD).map(|c| (c.id, c.pop, c.species, c.name.clone(), c.cx, c.cy)).collect();
     for (cid, pop, species, name, x, y) in towns {
         let crowding = pop as f32 / CROWD as f32;
-        if !w.rng.chance(0.012 * crowding) {
+        // drains and clean water keep most plagues away
+        let clean = if lore::city_knows(w, cid, Lore::Sanitation) { 0.35 } else { 1.0 };
+        if !w.rng.chance(0.012 * crowding * clean) {
             continue;
         }
         let disease = new_disease(w, species, &name);
@@ -185,7 +187,8 @@ fn spread(w: &mut World) {
                 }
             });
             for (o, kin) in near {
-                if w.rng.chance(contagion * if kin { 1.0 } else { 0.3 }) {
+                let clean = w.units.get_idx(o).and_then(|u| u.kingdom).is_some_and(|k| lore::knows(w, k, Lore::Sanitation));
+                if w.rng.chance(contagion * if kin { 1.0 } else { 0.3 } * if clean { 0.6 } else { 1.0 }) {
                     caught.push((o, disease));
                 }
             }

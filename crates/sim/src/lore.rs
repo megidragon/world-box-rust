@@ -1,6 +1,6 @@
 //! Knowledge. Every realm gathers lore year after year from its towns
 //! (more with temples, markets, workshops and trading partners) and spends
-//! it on discoveries: twelve crafts and arts in four tiers, each with a
+//! it on discoveries: two dozen crafts and arts in five tiers, each with a
 //! real use. What other realms already know is easier to learn; rebels
 //! keep what their old realm knew, and conquerors may learn from the
 //! towns they take. The more a realm knows, the later the age it lives in.
@@ -26,9 +26,21 @@ pub enum Lore {
     Architecture,
     Law,
     Cartography,
+    Wheel,
+    Husbandry,
+    Irrigation,
+    Forestry,
+    Archery,
+    Sanitation,
+    Tactics,
+    Diplomacy,
+    Fortification,
+    LightningRod,
+    Gunpowder,
+    Printing,
 }
 
-pub const COUNT: usize = 12;
+pub const COUNT: usize = 24;
 
 impl Lore {
     #[inline]
@@ -69,6 +81,18 @@ pub const LORE: [LoreInfo; COUNT] = [
     lore(Lore::Architecture, "Arquitectura", "la arquitectura", "Cada casa aloja a una persona más.", 2, &[Lore::Masonry]),
     lore(Lore::Law, "Leyes", "las leyes", "Las provincias se rebelan mucho menos.", 3, &[Lore::Coinage]),
     lore(Lore::Cartography, "Cartografía", "la cartografía", "Las rutas comerciales llegan un 30 % más lejos.", 3, &[Lore::Sailing, Lore::Astronomy]),
+    lore(Lore::Wheel, "Rueda", "la rueda", "Las caravanas van un 25 % más rápido y cargan la mitad más.", 0, &[]),
+    lore(Lore::Husbandry, "Ganadería", "la ganadería", "Los rebaños que pastan junto a la ciudad dan leche y queso.", 0, &[]),
+    lore(Lore::Irrigation, "Riego", "el riego", "Cosechas mejores, sobre todo en tierras áridas y de sabana.", 1, &[Lore::Plough]),
+    lore(Lore::Forestry, "Silvicultura", "la silvicultura", "Replantan lo que talan: el bosque ni se agota ni se enfada.", 1, &[Lore::Plough]),
+    lore(Lore::Archery, "Arquería", "la arquería", "Las torres disparan más lejos y la mitad más deprisa.", 1, &[]),
+    lore(Lore::Sanitation, "Saneamiento", "el saneamiento", "Brotan muchas menos enfermedades y se contagian peor.", 2, &[Lore::Medicine, Lore::Masonry]),
+    lore(Lore::Tactics, "Táctica", "la táctica", "Sus guerreros golpean un 20 % más fuerte.", 2, &[Lore::Ironwork]),
+    lore(Lore::Diplomacy, "Diplomacia", "la diplomacia", "Los demás reinos los miran mejor: menos guerras y más alianzas.", 2, &[Lore::Writing]),
+    lore(Lore::Fortification, "Fortificación", "la fortificación", "Sus ciudades resisten los asedios casi el doble.", 3, &[Lore::Architecture]),
+    lore(Lore::LightningRod, "Pararrayos", "el pararrayos", "Las tormentas no queman sus tierras ni dañan sus casas.", 3, &[Lore::Astronomy, Lore::Ironwork]),
+    lore(Lore::Gunpowder, "Pólvora", "la pólvora", "Sus ejércitos rinden las ciudades el doble de rápido.", 4, &[Lore::Tactics]),
+    lore(Lore::Printing, "Imprenta", "la imprenta", "El saber se acumula un 30 % más deprisa, y lo ajeno cuesta la mitad.", 4, &[Lore::Law]),
 ];
 
 pub const ALL: [Lore; COUNT] = [
@@ -84,19 +108,32 @@ pub const ALL: [Lore; COUNT] = [
     Lore::Architecture,
     Lore::Law,
     Lore::Cartography,
+    Lore::Wheel,
+    Lore::Husbandry,
+    Lore::Irrigation,
+    Lore::Forestry,
+    Lore::Archery,
+    Lore::Sanitation,
+    Lore::Tactics,
+    Lore::Diplomacy,
+    Lore::Fortification,
+    Lore::LightningRod,
+    Lore::Gunpowder,
+    Lore::Printing,
 ];
 
 /// Lore a discovery costs, by tier.
-const COST: [f32; 4] = [40.0, 100.0, 180.0, 280.0];
+const COST: [f32; TIERS] = [30.0, 75.0, 140.0, 230.0, 360.0];
+pub const TIERS: usize = 5;
 
 pub const AGES: [&str; 4] = ["Edad de los Fundadores", "Edad de los Artesanos", "Edad de los Sabios", "Edad de Oro"];
 
 /// The age of a realm that knows these discoveries.
 pub fn age(known: u32) -> usize {
     match known.count_ones() {
-        0..=2 => 0,
-        3..=6 => 1,
-        7..=10 => 2,
+        0..=3 => 0,
+        4..=9 => 1,
+        10..=17 => 2,
         _ => 3,
     }
 }
@@ -117,10 +154,10 @@ pub fn available(known: u32) -> impl Iterator<Item = Lore> {
 /// What each people is drawn to.
 fn leaning(species: SpeciesId, l: Lore) -> f32 {
     let liked: &[Lore] = match species {
-        species::HUMAN => &[Lore::Plough, Lore::Coinage, Lore::Law, Lore::Sailing],
-        species::SYLVAN => &[Lore::Medicine, Lore::Astronomy, Lore::Writing],
-        species::STONEBORN => &[Lore::Masonry, Lore::Ironwork, Lore::Architecture],
-        _ => &[Lore::Ironwork, Lore::Sailing, Lore::Cartography],
+        species::HUMAN => &[Lore::Plough, Lore::Coinage, Lore::Law, Lore::Sailing, Lore::Wheel, Lore::Diplomacy, Lore::Printing],
+        species::SYLVAN => &[Lore::Medicine, Lore::Astronomy, Lore::Writing, Lore::Forestry, Lore::Archery, Lore::Sanitation],
+        species::STONEBORN => &[Lore::Masonry, Lore::Ironwork, Lore::Architecture, Lore::Fortification, Lore::Gunpowder, Lore::LightningRod],
+        _ => &[Lore::Ironwork, Lore::Sailing, Lore::Cartography, Lore::Irrigation, Lore::Husbandry, Lore::Tactics],
     };
     if liked.contains(&l) { 2.5 } else { 1.0 }
 }
@@ -128,7 +165,8 @@ fn leaning(species: SpeciesId, l: Lore) -> f32 {
 /// What a discovery costs a realm: less if others already know it.
 pub fn cost(w: &World, kingdom: u32, l: Lore) -> f32 {
     let spread = w.living_kingdoms().any(|k| k.id != kingdom && k.known & l.bit() != 0);
-    COST[l.info().tier as usize] * if spread { 0.75 } else { 1.0 }
+    let borrowed = if knows(w, kingdom, Lore::Printing) { 0.5 } else { 0.75 };
+    COST[l.info().tier as usize] * if spread { borrowed } else { 1.0 }
 }
 
 /// Lore a realm gathers in a year.
@@ -148,6 +186,9 @@ pub fn yearly_gain(w: &World, kingdom: u32) -> f32 {
     gain *= 1.0 + 0.1 * partners as f32;
     if knows(w, kingdom, Lore::Writing) {
         gain *= 1.25;
+    }
+    if knows(w, kingdom, Lore::Printing) {
+        gain *= 1.3;
     }
     if crate::wonders::owns(w, kingdom, crate::wonders::Wonder::Library) {
         gain *= 1.5;
@@ -218,6 +259,19 @@ pub fn discover(w: &mut World, kid: u32, l: Lore) {
     }
 }
 
+/// The gods whisper a discovery to a realm. False if it is not ready for it.
+pub fn inspire(w: &mut World, kid: u32, l: Lore) -> bool {
+    let Some(k) = w.kingdom(kid).filter(|k| available(k.known).any(|a| a == l)) else { return false };
+    let text = format!("Los dioses inspiran a {}: ya domina {}", k.name, l.info().called);
+    let place = k.capital.and_then(|c| w.city(c)).map_or((0, 0), |c| (c.cx, c.cy));
+    w.log(LogKind::Civ, text, place.0, place.1);
+    discover(w, kid, l);
+    if let Some(k) = w.kingdom_mut(kid).filter(|k| k.studying == Some(l as u8)) {
+        k.studying = None;
+    }
+    true
+}
+
 /// Taking a town of a realm that knew more teaches the victors something.
 pub fn learn_by_conquest(w: &mut World, loser: u32, victor: u32) {
     let (Some(lk), Some(vk)) = (w.kingdom(loser).map(|k| k.known), w.kingdom(victor).map(|k| k.known)) else { return };
@@ -264,12 +318,12 @@ mod tests {
         let (mut w, kid, cid) = realm();
         w.city_mut(cid).unwrap().pop = 60;
         w.city_mut(cid).unwrap().tier = 3;
-        for year in 0..300u64 {
+        for year in 0..700u64 {
             w.tick = (year * crate::world::DAYS_PER_YEAR + 120) * crate::world::TICKS_PER_DAY;
             update(&mut w);
         }
         let known = w.kingdom(kid).unwrap().known;
-        assert_eq!(known.count_ones() as usize, COUNT, "a big town learns everything in three centuries");
+        assert_eq!(known.count_ones() as usize, COUNT, "a big town learns everything in seven centuries");
         assert_eq!(age(known), 3);
         assert!(w.chronicle.iter().any(|e| e.text.contains("es el primer reino que domina")));
         assert!(w.chronicle.iter().any(|e| e.text.contains("entra en la Edad de Oro")));
@@ -277,7 +331,7 @@ mod tests {
 
     #[test]
     fn nothing_is_learnt_before_what_it_needs() {
-        assert!(available(0).all(|l| l.info().tier == 0 || l == Lore::Sailing));
+        assert!(available(0).all(|l| l.info().tier == 0 || l.info().needs.is_empty()));
         assert!(!available(0).any(|l| l == Lore::Writing));
         assert!(available(Lore::Pottery.bit()).any(|l| l == Lore::Writing));
     }
@@ -299,5 +353,25 @@ mod tests {
             learnt |= w.kingdom(a).unwrap().known != 0;
         }
         assert!(learnt, "taking their towns teaches the victors");
+    }
+
+    #[test]
+    fn the_gods_can_only_teach_what_a_realm_is_ready_for() {
+        let (mut w, kid, _) = realm();
+        assert!(!inspire(&mut w, kid, Lore::Writing), "no pots, no letters");
+        assert!(inspire(&mut w, kid, Lore::Pottery));
+        assert!(!inspire(&mut w, kid, Lore::Pottery), "already known");
+        assert!(inspire(&mut w, kid, Lore::Writing));
+        assert_eq!(w.kingdom(kid).unwrap().known, Lore::Pottery.bit() | Lore::Writing.bit());
+        assert!(w.chronicle.iter().any(|e| e.text.starts_with("Los dioses inspiran a")));
+    }
+
+    #[test]
+    fn printing_makes_learning_cheap() {
+        let (mut w, a, _) = realm();
+        w.city_mut(0).unwrap().pop = 40;
+        let before = yearly_gain(&w, a);
+        w.kingdom_mut(a).unwrap().known = Lore::Printing.bit();
+        assert!(yearly_gain(&w, a) > before * 1.2);
     }
 }
