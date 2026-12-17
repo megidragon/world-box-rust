@@ -32,8 +32,8 @@ use crate::world::{TICKS_PER_DAY, World};
 /// Hunger beyond `eat_every * STARVING` starts to hurt.
 const STARVING: u16 = 4;
 const MELEE: f32 = 1.2;
-/// How much more fish breed in an empty sea than in a full one.
-const FRY: f32 = 2.0;
+/// How much more fish, wolves and bears breed when hardly any are left.
+const ROOM: f32 = 2.0;
 /// Fish this close swim together.
 const SHOAL: f32 = 4.0;
 const CLAIM_TICKS: u32 = 500;
@@ -100,8 +100,9 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
             u.hp = (u.hp + 2).min(u.max_hp);
         }
     }
-    // people's wounds close in time, as long as they eat and are not ill
-    if my_hour && w.day() % 10 == 0 && def.kind == Kind::Sapient && u.hp > 0 && u.hp < u.max_hp && u.illness == 0 && u.hunger <= u.eat_every() {
+    // the wounds of people and hunters close in time, as long as they eat
+    // and are not ill
+    if my_hour && w.day() % 10 == 0 && matches!(def.kind, Kind::Sapient | Kind::Predator) && u.hp > 0 && u.hp < u.max_hp && u.illness == 0 && u.hunger <= u.eat_every() {
         u.hp += 1;
     }
     if u.cooldown > 0 {
@@ -129,7 +130,9 @@ pub fn update_unit(w: &mut World, u: &mut Unit) {
     }
     if u.think == 0 {
         u.think = 10 + w.rng.below(10) as u16;
-        if !matches!(u.task, Task::Attack { .. } | Task::Flee { .. }) {
+        if matches!(u.task, Task::Attack { .. }) && beaten(w, u) {
+            break_off(w, u);
+        } else if !matches!(u.task, Task::Attack { .. } | Task::Flee { .. }) {
             react(w, u, def);
         }
     }
@@ -248,13 +251,15 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             } else {
                 u.hp * 3 > u.max_hp
             };
-            // a wild beast is best left alone: soldiers go after one on the
-            // hunt, and everyone else steps out of its way
-            let duty = if kind == Some(Kind::Predator) { u.job == Job::Warrior && hunting } else { u.job == Job::Warrior || u.is_king() || d2 < 6.0 };
-            u.is_adult() && healthy && (brave || duty || u.attacker == Some(tid) || w.hearts.sworn(u.id, tid))
+            // a wild beast is best left alone: soldiers and the brave go
+            // after one on the hunt, and everyone else steps out of its way
+            let beast = kind == Some(Kind::Predator);
+            let duty = if beast { u.job == Job::Warrior && hunting } else { u.job == Job::Warrior || u.is_king() || d2 < 6.0 };
+            u.is_adult() && healthy && (brave && (!beast || hunting) || duty || u.attacker == Some(tid) || w.hearts.sworn(u.id, tid))
         }
-        // beasts know better than to take on a monster
-        Kind::Predator => !monster,
+        // beasts know better than to take on a monster, or to go on once
+        // hurt; and the wary slip away from people unless they are cornered
+        Kind::Predator => !monster && !beaten(w, u) && (!wary(u) || kind != Some(Kind::Sapient) || d2 < 4.0),
         Kind::Monster => true,
         Kind::Grazer => false,
     };
@@ -262,6 +267,25 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         attack(u, tid);
     } else {
         flee_from(w, u, tx, ty, 40);
+    }
+}
+
+/// A big hunter badly hurt a moment ago: no meal is worth its life.
+fn beaten(w: &World, u: &Unit) -> bool {
+    species::fierce(u.species) && u.hp * 2 < u.max_hp && w.tick.saturating_sub(u.last_hit) < 60
+}
+
+/// Lets the prey go and runs from whoever hit it or, if it was an arrow, from
+/// the town around.
+fn break_off(w: &mut World, u: &mut Unit) {
+    let (x, y) = u.tile();
+    let from = u.attacker.and_then(|a| w.units.get(a)).map(|a| (a.x, a.y)).filter(|a| u.dist2(a.0, a.1) < 100.0);
+    let town = || {
+        let owner = if w.grid.in_bounds(x, y) { w.grid.owner[w.grid.idx(x, y)] } else { 0 };
+        w.city(owner.checked_sub(1)?).map(|c| (c.cx as f32 + 0.5, c.cy as f32 + 0.5))
+    };
+    if let Some((ox, oy)) = from.or_else(town) {
+        flee_from(w, u, ox, oy, 60);
     }
 }
 
@@ -298,8 +322,9 @@ pub fn threat(w: &World, u: &Unit, o: &Unit, d2: f32) -> bool {
             _ => false,
         },
         // foxes and eagles are no danger to people, nor sharks to those ashore
-        (Kind::Sapient, Kind::Predator) => d2 < 25.0 && species::def(o.species).hp >= 20 && !species::swims(o.species),
+        (Kind::Sapient, Kind::Predator) => d2 < 25.0 && species::fierce(o.species),
         (Kind::Grazer, Kind::Predator) => true,
+        (Kind::Predator, Kind::Sapient) => d2 < 36.0 && wary(u) && o.is_adult(),
         // the forest's guardian minds only the woodcutters
         (Kind::Monster, Kind::Sapient) if u.species == species::GUARDIAN => u.flags & FLAG_AWAKE != 0 && o.job == Job::Woodcutter && d2 < 49.0,
         // a waking golem hunts people; a dozing one only swats the nosy
@@ -418,12 +443,9 @@ fn decide_swimmer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         roam_sea(w, u, 14, false);
         return;
     }
-    let mut fertile = def.breed * u.mods.fertility * season::breeding(season::of(w));
-    if u.species == species::FISH {
-        // the emptier the sea, the more of their fry live to grow
-        let full = w.census.species[species::FISH as usize] as f32 / animal_cap(w, def, species::FISH) as f32;
-        fertile *= 1.0 + FRY * (1.0 - full).max(0.0);
-    }
+    // the emptier the sea, the more of their fry live to grow
+    let fry = if u.species == species::FISH { elbow_room(w, def, u.species) } else { 1.0 };
+    let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w)) * fry;
     if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(fertile)) && breed(w, u, def) {
         return;
     }
@@ -1011,6 +1033,7 @@ fn decide_grazer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
 fn spot_prey(w: &World, u: &Unit, def: &SpeciesDef) -> Option<UnitId> {
     // only the big hunters dare with the young of the peoples
     let desperate = u.hunger > u.eat_every() * 2 && w.laws.get(Law::PredatorsHuntPeople) && def.hp >= 20;
+    let wary = wary(u);
     let r = u.sight();
     let mut best: Option<(UnitId, f32)> = None;
     w.spatial.for_each_near(u.x, u.y, r, |idx| {
@@ -1023,6 +1046,9 @@ fn spot_prey(w: &World, u: &Unit, def: &SpeciesDef) -> Option<UnitId> {
             && w.grid.in_bounds(ox, oy)
             && w.grid.is_water_i(w.grid.idx(ox, oy))
             && !w.grid.walkable(ox, oy);
+        if wary && w.grid.in_bounds(ox, oy) && w.grid.owner[w.grid.idx(ox, oy)] != 0 {
+            return;
+        }
         let prey = species::can_hunt(u.species, o.species) || wading || (desperate && kind == Kind::Sapient && !o.is_adult() && !species::swims(u.species));
         if !prey {
             return;
@@ -1033,6 +1059,30 @@ fn spot_prey(w: &World, u: &Unit, def: &SpeciesDef) -> Option<UnitId> {
         }
     });
     best.map(|b| b.0)
+}
+
+/// The big hunters keep off the lands of the peoples, herds and all, until
+/// hunger drives them in.
+fn wary(u: &Unit) -> bool {
+    species::fierce(u.species) && u.hunger <= u.eat_every() / 2 * 3
+}
+
+/// Roams in search of game. The wary keep to the wild, and head back to it if
+/// a town has grown around them.
+fn prowl(w: &mut World, u: &mut Unit, r: i32) {
+    if wary(u) {
+        let (ux, uy) = u.tile();
+        for _ in 0..8 {
+            let (x, y) = (ux + w.rng.range(-r, r + 1), uy + w.rng.range(-r, r + 1));
+            if !w.grid.walkable(x, y) || w.grid.owner[w.grid.idx(x, y)] != 0 {
+                continue;
+            }
+            if go_to(w, u, x, y) {
+                return;
+            }
+        }
+    }
+    wander(w, u, r);
 }
 
 /// Hunters see the glint of a shoal; a fish on its own goes unseen among the
@@ -1107,16 +1157,19 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         if u.species == species::BEAR && find_forage(w, u, None) {
             return;
         }
-        wander(w, u, if species::flies(u.species) { 30 } else { 16 });
+        prowl(w, u, if species::flies(u.species) { 30 } else { 16 });
         return;
     }
-    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w)))) && breed(w, u, def) {
+    // wolves and bears have bigger litters where few of them are left
+    let litter = if species::fierce(u.species) { elbow_room(w, def, u.species) } else { 1.0 };
+    let fertile = def.breed * u.mods.fertility * era::def(w.era.era).births * season::breeding(season::of(w)) * litter;
+    if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(fertile)) && breed(w, u, def) {
         return;
     }
     if w.rng.chance(0.4) {
         u.task = Task::Wait { until: w.tick + 20 + w.rng.below(60) as u64 };
     } else {
-        wander(w, u, 8);
+        prowl(w, u, 8);
     }
 }
 
@@ -1126,6 +1179,22 @@ fn animal_cap(w: &World, def: &SpeciesDef, sp: SpeciesId) -> u32 {
     let land = if w.grid.land > 0 { w.grid.land as f32 } else { w.grid.len() as f32 * 0.4 };
     let room = if species::swims(sp) { w.grid.len() as f32 - land } else { land };
     ((def.base_cap as f32 * room / 20_000.0) as u32).max(4)
+}
+
+/// How much more the survivors breed in a world with room to spare: from 1
+/// when it is full to 1 + ROOM when it is empty.
+fn elbow_room(w: &World, def: &SpeciesDef, sp: SpeciesId) -> f32 {
+    let full = w.census.species[sp as usize] as f32 / animal_cap(w, def, sp) as f32;
+    1.0 + ROOM * (1.0 - full).max(0.0)
+}
+
+/// Is there prey to spare around a hunter?
+fn game_about(w: &World, u: &Unit) -> bool {
+    let mut game = 0;
+    w.spatial.for_each_near(u.x, u.y, 14.0, |idx| {
+        game += w.units.get_idx(idx).is_some_and(|o| species::can_hunt(u.species, o.species) && u.dist2(o.x, o.y) <= 14.0 * 14.0) as u32;
+    });
+    game >= 4
 }
 
 fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
@@ -1143,7 +1212,9 @@ fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
         }
     });
     let crowd = if def.kind == Kind::Grazer { 10 } else { 4 };
-    if near >= crowd {
+    // wolves and bears raise no cubs where game runs short: a pack that eats
+    // its island bare starves on it
+    if near >= crowd || species::fierce(u.species) && !game_about(w, u) {
         return false;
     }
     let (x, y) = u.tile();
@@ -1940,7 +2011,11 @@ fn fight(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
     };
     let d2 = u.dist2(ox, oy);
     let sight = u.sight() * 1.6;
-    if d2 > sight * sight {
+    // people drive beasts off: once one runs, they let it go
+    let driven_off = def.kind == Kind::Sapient
+        && d2 > MELEE * MELEE
+        && w.units.get(target).is_some_and(|t| species::fierce(t.species) && matches!(t.task, Task::Flee { .. }));
+    if d2 > sight * sight || driven_off {
         u.task = Task::Idle;
         return;
     }
@@ -2273,6 +2348,114 @@ mod hunting_tests {
         let count = |sp| w.units.iter().filter(|u| u.species == sp).count();
         assert!(count(species::FISH) >= 25, "{} fish", count(species::FISH));
         assert!(count(species::SHARK) > 0);
+    }
+
+    /// A meadow whose eastern half belongs to a town.
+    fn border() -> World {
+        let mut w = meadow();
+        for y in 0..48 {
+            for x in 24..48 {
+                let i = w.grid.idx(x, y);
+                w.grid.owner[i] = 1;
+            }
+        }
+        w
+    }
+
+    #[test]
+    fn wolves_leave_the_herds_of_towns_until_hunger_drives_them() {
+        let mut w = border();
+        let wolf = w.spawn_unit(species::WOLF, 20, 24, 5.0).unwrap();
+        let sheep = w.spawn_unit(species::SHEEP, 26, 24, 5.0).unwrap();
+        let eat = w.units.get(wolf).unwrap().eat_every();
+        let look = |w: &mut World, hunger: u16| {
+            w.units.get_mut(wolf).unwrap().hunger = hunger;
+            w.spatial.rebuild(&w.units);
+            spot_prey(w, w.units.get(wolf).unwrap(), species::def(species::WOLF))
+        };
+        assert_eq!(look(&mut w, eat + 1), None, "the flock is in the town's land");
+        assert_eq!(look(&mut w, eat * 2), Some(sheep), "a starving wolf dares");
+        let stray = w.spawn_unit(species::SHEEP, 15, 24, 5.0).unwrap();
+        assert_eq!(look(&mut w, eat + 1), Some(stray), "out in the wild it is fair game");
+    }
+
+    #[test]
+    fn a_hurt_wolf_lets_go_and_runs() {
+        let mut w = border();
+        let wolf = w.spawn_unit(species::WOLF, 20, 24, 5.0).unwrap();
+        let sheep = w.spawn_unit(species::SHEEP, 23, 24, 5.0).unwrap();
+        let human = w.spawn_unit(species::HUMAN, 21, 24, 25.0).unwrap();
+        w.tick = 1000;
+        w.spatial.rebuild(&w.units);
+        let mut u = w.units.take(wolf.idx as usize).unwrap();
+        attack(&mut u, sheep);
+        (u.attacker, u.last_hit, u.think) = (Some(human), w.tick, 0);
+        update_unit(&mut w, &mut u);
+        assert!(matches!(u.task, Task::Attack { .. }), "a scratch does not stop it");
+        (u.hp, u.think) = (u.max_hp / 3, 0);
+        update_unit(&mut w, &mut u);
+        assert!(matches!(u.task, Task::Flee { .. }), "{:?}", u.task);
+        assert!(u.path.first().is_some_and(|p| p.0 < 20), "away from the one who hit it");
+    }
+
+    #[test]
+    fn fed_wolves_slip_away_from_people() {
+        let mut w = border();
+        let wolf = w.spawn_unit(species::WOLF, 15, 24, 5.0).unwrap();
+        w.spawn_unit(species::HUMAN, 19, 24, 25.0).unwrap();
+        w.spatial.rebuild(&w.units);
+        let mut u = w.units.take(wolf.idx as usize).unwrap();
+        let def = species::def(species::WOLF);
+        react(&mut w, &mut u, def);
+        assert!(matches!(u.task, Task::Flee { .. }), "{:?}", u.task);
+        u.task = Task::Idle;
+        u.hunger = u.eat_every() * 2;
+        react(&mut w, &mut u, def);
+        assert_eq!(u.task, Task::Idle, "a starving one stands its ground");
+    }
+
+    #[test]
+    fn people_drive_wolves_off_and_let_them_go() {
+        let mut w = border();
+        let wolf = w.spawn_unit(species::WOLF, 15, 24, 5.0).unwrap();
+        let human = w.spawn_unit(species::HUMAN, 19, 24, 25.0).unwrap();
+        let mut u = w.units.take(human.idx as usize).unwrap();
+        let def = species::def(species::HUMAN);
+        attack(&mut u, wolf);
+        fight(&mut w, &mut u, def, wolf);
+        assert!(matches!(u.task, Task::Attack { .. }), "after a wolf that stays");
+        w.units.get_mut(wolf).unwrap().task = Task::Flee { until: 100 };
+        fight(&mut w, &mut u, def, wolf);
+        assert_eq!(u.task, Task::Idle, "it runs: let it go");
+    }
+
+    #[test]
+    fn wolves_raise_no_cubs_without_game() {
+        let mut w = meadow();
+        let id = w.spawn_unit(species::WOLF, 24, 24, 5.0).unwrap();
+        w.spatial.rebuild(&w.units);
+        let mut u = w.units.take(id.idx as usize).unwrap();
+        let def = species::def(species::WOLF);
+        assert!(!breed(&mut w, &mut u, def), "an island eaten bare");
+        for k in 0..5 {
+            w.spawn_unit(species::SHEEP, 20 + k, 28, 3.0);
+        }
+        w.spatial.rebuild(&w.units);
+        assert!(breed(&mut w, &mut u, def));
+    }
+
+    #[test]
+    fn the_last_of_a_kind_breed_more() {
+        let mut w = meadow();
+        let def = species::def(species::WOLF);
+        let cap = animal_cap(&w, def, species::WOLF);
+        let mut room = |n| {
+            w.census.species[species::WOLF as usize] = n;
+            elbow_room(&w, def, species::WOLF)
+        };
+        assert_eq!(room(cap), 1.0);
+        assert_eq!(room(cap * 3), 1.0);
+        assert!(room(1) > 2.0 && room(1) > room(cap / 2));
     }
 
     #[test]

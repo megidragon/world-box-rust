@@ -810,6 +810,14 @@ pub fn undead(id: SpeciesId) -> bool {
     id == SKELETON
 }
 
+/// The big hunters ashore, wolves and bears: dangerous to people, and wary of
+/// them.
+#[inline]
+pub fn fierce(id: SpeciesId) -> bool {
+    let d = def(id);
+    d.kind == Kind::Predator && d.hp >= 20 && !swims(id)
+}
+
 /// Can `hunter` take `prey` down? Predators go for grazers no bigger than
 /// themselves (with a little daring), where both can get: fish only fall
 /// to swimmers and birds, and swimmers hunt nothing on land.

@@ -69,6 +69,10 @@ fuente e interfaz son propios.
     ciervos y cabras; los osos, cualquier cosa (y comen bayas); los zorros solo
     se atreven con los conejos y, si no ven ninguno, cazan ratones de campo
     entre la hierba.
+    - *Lobos y osos* rehúyen a la gente y no entran en las tierras de los
+      pueblos mientras haya caza fuera. El hambre los empuja a por los rebaños,
+      y si los hieren sueltan la presa y huyen. La gente los ahuyenta, pero no
+      los persigue. Crían más cuantos menos quedan, siempre que haya caza cerca.
   - *Águilas*: anidan en las alturas y vuelan sobre ríos, mares y montañas sin
     caminos. Su sombra se ve en el suelo. Caen sobre los conejos o pescan en
     las aguas someras.
