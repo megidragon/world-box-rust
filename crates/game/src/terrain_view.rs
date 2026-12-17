@@ -520,6 +520,21 @@ fn overview_texel(g: &Grid, x: i32, y: i32, look: &Look, texels: &[[u8; 4]; 16])
     px(c)
 }
 
+/// A map drawn a pixel to the tile, for the dialog that makes new worlds.
+pub fn picture(g: &Grid, seed: u64) -> Image {
+    let (look, seed) = (Look::default(), seed as u32 ^ 0x7A11);
+    let mut img = Image::gen_image_color(g.w as u16, g.h as u16, BLACK);
+    let mut tex = [[0u8; 4]; 16];
+    for y in 0..g.h {
+        for x in 0..g.w {
+            tile_texels(g, x, y, seed, &look, &mut tex);
+            let o = ((y * g.w + x) * 4) as usize;
+            img.bytes[o..o + 4].copy_from_slice(&overview_texel(g, x, y, &look, &tex));
+        }
+    }
+    img
+}
+
 /// City index -> realm id and realm id -> banner colour, for one bake pass.
 struct Realms {
     city_kingdom: Vec<i32>,

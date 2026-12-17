@@ -10,8 +10,17 @@ fuente e interfaz son propios.
 
 ## Qué hay en el mundo
 
-- **Mundos procedurales**: continentes, pangea o archipiélago, en tres tamaños, con
-  relieve, costas, colinas y montañas nevadas.
+- **Mundos a medida**, con relieve, costas, colinas y montañas nevadas:
+  - *Siete formas*: continentes, pangea, archipiélago, dos mundos separados por
+    un océano, un anillo de tierra con un mar interior, una tierra de lagos y
+    un lienzo en blanco (solo agua) para dibujar el tuyo.
+  - *Cinco tamaños*, de 96x72 a 512x352 casillas.
+  - *Ajustes* de cinco grados: cuánta tierra, relieve, clima, humedad,
+    bosques, fauna y con cuántos grupos empieza cada pueblo.
+  - *Pueblos*: se elige cuáles aparecen.
+  - *Semilla*: un número o cualquier palabra. La misma semilla con los mismos
+    ajustes da siempre el mismo mundo, y se puede repetir la del actual.
+  - *Vista previa*: el mapa que saldrá se dibuja al momento con cada cambio.
 - **Ocho biomas**, que reparte el clima y que se pueden pintar:
   - *Templado*, *Árido*, *Frío* y *Frondoso*: praderas, desierto, tundra y selva.
   - *Pantano*: tierra encharcada que frena a quien la cruza, salvo a los
@@ -443,6 +452,7 @@ fuente e interfaz son propios.
     en la ventana de partidas.
   - Se escribe en segundo plano, sin parar el juego.
   - Un mundo recién abierto que nadie ha tocado no ocupa sitio.
+  - Empezar otra vez el mismo mundo no borra la copia del que ya tenía años.
   - `--continue` retoma el último mundo al arrancar.
 - **Poderes divinos**:
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
@@ -548,8 +558,10 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | Opción | Efecto |
 | --- | --- |
 | `--seed N` | Semilla del mundo |
-| `--size small\|medium\|large` | Tamaño del mapa |
-| `--shape continents\|pangea\|archipelago` | Forma de las tierras |
+| `--size tiny\|small\|medium\|large\|huge` | Tamaño del mapa |
+| `--shape continents\|pangea\|archipelago\|twins\|innersea\|lakes\|blank` | Forma de las tierras |
+| `--map AJUSTE=N,...` | Ajustes del mapa, de 0 a 4 (2 es lo normal): `land`, `relief`, `warmth`, `wetness`, `woods`, `beasts` y `groups`. Con `peoples=humanos+mareños` se eligen los pueblos |
+| `--new-world` | Abre el diálogo de mundo nuevo |
 | `--empty` | Mundo sin pueblos iniciales (solo fauna) |
 | `--years N` | Simula N años antes de empezar |
 | `--load N` | Carga la partida de la ranura N |
@@ -617,7 +629,8 @@ crates/
 **`orbis-sim`** no depende de nada externo:
 
 - `worldgen`: relieve por ruido fractal con distribución por rangos, clima y
-  vegetación.
+  vegetación. `GenParams` reúne los ajustes, y `preview` dibuja el mismo mapa
+  en pequeño.
 - `grid`: el mapa en estructura de arrays.
 - `ecology`: crecimiento por *random ticks*, fuego y lava.
 - `ai`: percepción, decisiones y tareas de cada criatura.
@@ -698,7 +711,7 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # ROADS=1 cuenta cada 5 años las casillas de senda y calzada, los puentes y las obras en curso
@@ -719,6 +732,5 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 Lo previsto está hecho. Ideas para más adelante:
 
-- Más tamaños, formas y ajustes de mapa.
 - Erosión y minerales que reaparecen.
 - Control directo de una criatura.

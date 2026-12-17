@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn blessings_curses_and_mutations_touch_creatures() {
-        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 6, civilizations: false, ..Default::default() });
+        let mut w = World::new(&GenParams::wild(96, 64, 6));
         let (id, x, y) = w.units.iter().map(|u| (u.id, u.tile().0, u.tile().1)).next().unwrap();
         let before = w.units.get(id).unwrap().max_hp;
         apply(&mut w, Power::Bless, x, y, 0);
@@ -612,7 +612,7 @@ mod tests {
 
     #[test]
     fn meteor_leaves_a_crater() {
-        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 6, civilizations: false, ..Default::default() });
+        let mut w = World::new(&GenParams::wild(96, 64, 6));
         let (x, y) = (48, 32);
         let before = w.grid.height[w.grid.idx(x, y)];
         apply(&mut w, Power::Meteor, x, y, 4);
@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn traits_are_given_and_taken_for_good() {
-        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 6, civilizations: false, ..Default::default() });
+        let mut w = World::new(&GenParams::wild(96, 64, 6));
         let id = w.units.iter().map(|u| u.id).next().unwrap();
         let u = w.units.get_mut(id).unwrap();
         give_trait(u, Trait::Giant, true);

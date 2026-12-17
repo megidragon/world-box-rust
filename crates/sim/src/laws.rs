@@ -255,7 +255,7 @@ mod tests {
     fn aging_law_decides_old_age_deaths() {
         use crate::world::World;
         use crate::worldgen::GenParams;
-        let mut w = World::new(&GenParams { width: 64, height: 48, seed: 8, civilizations: false, ..Default::default() });
+        let mut w = World::new(&GenParams::wild(64, 48, 8));
         w.laws.set(Law::Aging, false);
         for u in w.units.iter_mut() {
             u.age = u.lifespan + 5;

@@ -16,6 +16,7 @@ use orbis_sim::era::{self, Era};
 use orbis_sim::save::SaveMeta;
 use orbis_sim::{GenParams, MapShape, World};
 
+use crate::ui::Draft;
 use crate::achievements::{self, Achievements};
 use crate::audio::Audio;
 use crate::sky::Sky;
@@ -48,14 +49,15 @@ const MAX_HELD: usize = 80;
 /// Frames per second while paused with nobody touching anything.
 const IDLE_FPS: u32 = 15;
 
-pub const SIZES: [(&str, i32, i32); 3] = [("Pequeño", 160, 120), ("Mediano", 256, 192), ("Grande", 384, 256)];
+pub const SIZES: [(&str, i32, i32); 5] =
+    [("Diminuto", 96, 72), ("Pequeño", 160, 120), ("Mediano", 256, 192), ("Grande", 384, 256), ("Enorme", 512, 352)];
+pub const USUAL_SIZE: usize = 2;
 
 #[derive(Clone, Debug)]
 pub struct Options {
     pub seed: Option<u64>,
-    pub size: usize,
-    pub shape: MapShape,
-    pub empty: bool,
+    /// The map to make (its seed aside) and who lives in it.
+    pub world: GenParams,
     pub years: u32,
     pub screenshot: Option<String>,
     pub frames: u64,
@@ -70,6 +72,7 @@ pub struct Options {
     pub apply: Vec<(String, i32, i32, i32)>,
     pub era: Option<Era>,
     pub disaster: Option<Disaster>,
+    pub new_world_dialog: bool,
     pub laws_dialog: bool,
     pub saves_dialog: bool,
     pub lineages_dialog: bool,
@@ -108,9 +111,7 @@ impl Default for Options {
     fn default() -> Self {
         Options {
             seed: None,
-            size: 1,
-            shape: MapShape::Continents,
-            empty: false,
+            world: GenParams::default(),
             years: 0,
             screenshot: None,
             frames: 4,
@@ -124,6 +125,7 @@ impl Default for Options {
             apply: Vec::new(),
             era: None,
             disaster: None,
+            new_world_dialog: false,
             laws_dialog: false,
             saves_dialog: false,
             lineages_dialog: false,
@@ -160,22 +162,23 @@ impl Options {
             match a.as_str() {
                 "--seed" => o.seed = Some(val("--seed")?.parse().map_err(|_| "semilla inválida")?),
                 "--size" => {
-                    o.size = match val("--size")?.as_str() {
-                        "small" | "pequeño" => 0,
-                        "medium" | "mediano" => 1,
-                        "large" | "grande" => 2,
+                    let k = match val("--size")?.as_str() {
+                        "tiny" | "diminuto" => 0,
+                        "small" | "pequeño" => 1,
+                        "medium" | "mediano" => 2,
+                        "large" | "grande" => 3,
+                        "huge" | "enorme" => 4,
                         s => return Err(format!("tamaño desconocido: {s}")),
-                    }
+                    };
+                    (_, o.world.width, o.world.height) = SIZES[k];
                 }
                 "--shape" => {
-                    o.shape = match val("--shape")?.as_str() {
-                        "continents" => MapShape::Continents,
-                        "pangea" => MapShape::Pangea,
-                        "archipelago" => MapShape::Archipelago,
-                        s => return Err(format!("forma desconocida: {s}")),
-                    }
+                    let s = val("--shape")?;
+                    o.world.shape = MapShape::by_name(&s).ok_or_else(|| format!("forma desconocida: {s}"))?;
                 }
-                "--empty" => o.empty = true,
+                "--map" => o.world.adjust(&val("--map")?)?,
+                "--empty" => o.world.peoples = 0,
+                "--new-world" => o.new_world_dialog = true,
                 "--years" => o.years = val("--years")?.parse().map_err(|_| "años inválidos")?,
                 "--screenshot" => o.screenshot = Some(val("--screenshot")?),
                 "--frames" => o.frames = val("--frames")?.parse().map_err(|_| "frames inválidos")?,
@@ -462,9 +465,8 @@ pub struct Game {
     pub slots: Vec<saves::Info>,
     pub autosaves: Vec<saves::Info>,
     autosave: Autosave,
-    pub new_shape: MapShape,
-    pub new_size: usize,
-    pub new_civs: bool,
+    /// The world being prepared in the dialog.
+    pub draft: Draft,
     pub toasts: Vec<Toast>,
     log_seen: u64,
     last_apply: f64,
@@ -481,21 +483,13 @@ pub struct Game {
     pub opts: Options,
 }
 
-fn random_seed() -> u64 {
+pub fn random_seed() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) & 0xFFFF_FFFF
 }
 
 impl Game {
     pub fn new(opts: Options) -> Game {
-        let (_, w, h) = SIZES[opts.size.min(2)];
-        let params = GenParams {
-            width: w,
-            height: h,
-            seed: opts.seed.unwrap_or_else(random_seed),
-            shape: opts.shape,
-            animals: true,
-            civilizations: !opts.empty,
-        };
+        let params = GenParams { seed: opts.seed.unwrap_or_else(random_seed), ..opts.world.clone() };
         let mut world = World::new(&params);
         for _ in 0..opts.years as u64 * orbis_sim::TICKS_PER_YEAR {
             world.step();
@@ -512,11 +506,12 @@ impl Game {
         let terrain = TerrainView::new(&mut world);
         let autosave = Autosave::new(&world, false);
         let cats = tools::catalog(&art);
-        let (cx, cy) = opts.at.unwrap_or((w as f32 / 2.0, h as f32 / 2.0));
+        let (cx, cy) = opts.at.unwrap_or((params.width as f32 / 2.0, params.height as f32 / 2.0));
         let mut game = Game {
             cam: Camera::new(cx, cy, opts.zoom.unwrap_or(4)),
             log_seen: world.log_seq,
             world,
+            draft: Draft::new(&params, params.seed),
             params,
             art,
             terrain,
@@ -536,7 +531,7 @@ impl Game {
             show_territory: true,
             show_kingdoms: opts.kingdoms,
             show_help: false,
-            show_new_world: false,
+            show_new_world: opts.new_world_dialog,
             show_laws: opts.laws_dialog,
             show_saves: false,
             show_lineages: false,
@@ -566,9 +561,6 @@ impl Game {
             slots: Vec::new(),
             autosaves: Vec::new(),
             autosave,
-            new_shape: opts.shape,
-            new_size: opts.size.min(2),
-            new_civs: !opts.empty,
             toasts: Vec::new(),
             last_apply: 0.0,
             last_tile: None,
@@ -683,6 +675,7 @@ impl Game {
         }
         self.show_help = false;
         self.show_new_world = false;
+        self.draft.typing = false;
         self.show_saves = false;
         self.show_laws = false;
         self.show_lineages = false;
@@ -827,15 +820,8 @@ impl Game {
 
     pub fn regenerate(&mut self) {
         self.keep_world(true);
-        let (_, w, h) = SIZES[self.new_size];
-        self.params = GenParams {
-            width: w,
-            height: h,
-            seed: random_seed(),
-            shape: self.new_shape,
-            animals: true,
-            civilizations: self.new_civs,
-        };
+        self.params = self.draft.params.clone();
+        let (w, h) = (self.params.width, self.params.height);
         self.world = World::new(&self.params);
         self.autosave = Autosave::new(&self.world, false);
         self.terrain = TerrainView::new(&mut self.world);
@@ -1102,6 +1088,10 @@ impl Game {
     }
 
     fn keyboard(&mut self, dt: f32) {
+        // the letters of a seed are no shortcuts
+        if self.draft.typing {
+            return;
+        }
         if is_key_pressed(KeyCode::Space) {
             self.paused = !self.paused;
         }
@@ -1210,9 +1200,11 @@ impl Game {
             }
         }
         if is_key_pressed(KeyCode::N) {
-            let was = self.show_new_world;
-            self.close_dialogs();
-            self.show_new_world = !was;
+            if self.show_new_world {
+                self.close_dialogs();
+            } else {
+                self.open_new_world();
+            }
         }
         if is_key_pressed(KeyCode::F) {
             self.follow = matches!(self.selection, Selection::Unit(_) | Selection::Boat(_) | Selection::Caravan(_)) && !self.follow;

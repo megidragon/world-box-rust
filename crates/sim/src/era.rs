@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn eras_rotate_when_due() {
-        let mut w = World::new(&GenParams { width: 64, height: 48, seed: 3, civilizations: false, ..Default::default() });
+        let mut w = World::new(&GenParams::wild(64, 48, 3));
         assert_eq!(w.era.era, Era::Calm);
         w.era.until = w.day() + 1;
         w.step_days(2);

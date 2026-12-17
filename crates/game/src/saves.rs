@@ -35,9 +35,11 @@ impl Slot {
 pub type Info = Option<Result<SaveMeta, String>>;
 
 /// The automatic slot for a world: the one it already has, else an empty or
-/// unreadable one, else the one left alone the longest.
-pub fn auto_slot_for(seed: u64, held: &[Info]) -> usize {
-    let own = held.iter().position(|i| matches!(i, Some(Ok(m)) if m.params.seed == seed));
+/// unreadable one, else the one left alone the longest. A slot from later
+/// years is another story of the same world, started again: it is kept.
+pub fn auto_slot_for(meta: &SaveMeta, held: &[Info]) -> usize {
+    let ok = |k: usize| held[k].as_ref().and_then(|i| i.as_ref().ok());
+    let own = (0..held.len()).filter(|&k| ok(k).is_some_and(|m| m.params == meta.params && m.year <= meta.year)).max_by_key(|&k| ok(k).map(|m| m.saved_at));
     own.or_else(|| held.iter().position(|i| !matches!(i, Some(Ok(_)))))
         .or_else(|| (0..held.len()).min_by_key(|&k| held[k].as_ref().and_then(|i| i.as_ref().ok()).map_or(0, |m| m.saved_at)))
         .unwrap_or(0)
@@ -124,18 +126,35 @@ mod tests {
     use super::*;
     use orbis_sim::GenParams;
 
+    fn meta(seed: u64, saved_at: u64) -> SaveMeta {
+        let params = GenParams::bare(48, 32, seed);
+        SaveMeta::describe(&World::new(&params), &params, (0.0, 0.0, 0), saved_at)
+    }
+
     fn held(seed: u64, saved_at: u64) -> Info {
-        let params = GenParams { width: 48, height: 32, seed, civilizations: false, animals: false, ..Default::default() };
-        let w = World::new(&params);
-        Some(Ok(SaveMeta::describe(&w, &params, (0.0, 0.0, 0), saved_at)))
+        Some(Ok(meta(seed, saved_at)))
     }
 
     #[test]
     fn each_world_keeps_to_its_own_automatic_slot() {
         let slots = [held(1, 300), held(2, 100), held(3, 200)];
-        assert_eq!(auto_slot_for(3, &slots), 2, "a known world reuses its slot");
-        assert_eq!(auto_slot_for(9, &slots), 1, "a new one takes the place of the oldest");
-        assert_eq!(auto_slot_for(9, &[held(1, 5), None, held(3, 1)]), 1, "an empty slot comes first");
-        assert_eq!(auto_slot_for(9, &[held(1, 5), held(2, 1), Some(Err("vieja".into()))]), 2, "then one nobody can open");
+        assert_eq!(auto_slot_for(&meta(3, 0), &slots), 2, "a known world reuses its slot");
+        let new = meta(9, 0);
+        assert_eq!(auto_slot_for(&new, &slots), 1, "a new one takes the place of the oldest");
+        assert_eq!(auto_slot_for(&new, &[held(1, 5), None, held(3, 1)]), 1, "an empty slot comes first");
+        assert_eq!(auto_slot_for(&new, &[held(1, 5), held(2, 1), Some(Err("vieja".into()))]), 2, "then one nobody can open");
+    }
+
+    #[test]
+    fn a_world_started_again_leaves_the_old_one_alone() {
+        let lived = |year, saved_at| Some(Ok(SaveMeta { year, ..meta(3, saved_at) }));
+        let slots = [lived(110, 300), held(1, 100), held(2, 200)];
+        assert_eq!(auto_slot_for(&meta(3, 0), &slots), 1, "the hundred years are not lost");
+        let slots = [lived(110, 300), lived(8, 400), held(2, 200)];
+        assert_eq!(auto_slot_for(&SaveMeta { year: 9, ..meta(3, 0) }, &slots), 1);
+        // the same seed with other settings is another world
+        let drier = SaveMeta { params: meta(2, 0).params.with(orbis_sim::Dial::Wetness, 0), ..meta(2, 0) };
+        assert_eq!(auto_slot_for(&drier, &slots), 2, "only for being the oldest");
+        assert_eq!(auto_slot_for(&drier, &[held(2, 500), held(1, 100), held(5, 200)]), 1);
     }
 }

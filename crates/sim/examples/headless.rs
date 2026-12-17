@@ -17,13 +17,18 @@ fn main() {
     let years: u64 = args.next().and_then(|s| s.parse().ok()).unwrap_or(60);
     let seed: u64 = args.next().and_then(|s| s.parse().ok()).unwrap_or(7);
     let t0 = Instant::now();
-    let civilizations = std::env::var("NOCIV").is_err();
-    let shape = match std::env::var("SHAPE").as_deref() {
-        Ok("archipelago") => MapShape::Archipelago,
-        Ok("pangea") => MapShape::Pangea,
-        _ => MapShape::Continents,
-    };
-    let mut w = World::new(&GenParams { seed, civilizations, shape, ..Default::default() });
+    let shape = std::env::var("SHAPE").ok().map_or(MapShape::Continents, |s| MapShape::by_name(&s).expect("SHAPE desconocida"));
+    let mut params = GenParams { seed, shape, ..Default::default() };
+    if std::env::var("NOCIV").is_ok() {
+        params.peoples = 0;
+    }
+    if let Some((x, y)) = std::env::var("SIZE").ok().as_deref().and_then(|s| s.split_once('x')) {
+        (params.width, params.height) = (x.parse().expect("ancho"), y.parse().expect("alto"));
+    }
+    if let Err(e) = params.adjust(&std::env::var("MAP").unwrap_or_default()) {
+        panic!("MAP: {e}");
+    }
+    let mut w = World::new(&params);
     if std::env::var("NODISASTERS").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Disasters, false);
     }

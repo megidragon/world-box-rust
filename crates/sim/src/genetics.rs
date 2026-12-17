@@ -527,7 +527,7 @@ mod tests {
     /// A world twenty years old with a flock of giant sheep: a population
     /// that no longer matches its lineage.
     fn giant_flock() -> World {
-        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 3, civilizations: false, animals: false, ..Default::default() });
+        let mut w = World::new(&GenParams::bare(96, 64, 3));
         w.tick = 20 * crate::world::TICKS_PER_YEAR;
         let (x, y) = (0..w.grid.len())
             .map(|i| w.grid.xy(i))

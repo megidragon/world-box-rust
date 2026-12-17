@@ -38,8 +38,11 @@ fn window_conf() -> Conf {
 
 const USAGE: &str = "Uso: orbis [opciones]
   --seed N              semilla del mundo
-  --size small|medium|large
-  --shape continents|pangea|archipelago
+  --size tiny|small|medium|large|huge
+  --shape continents|pangea|archipelago|twins|innersea|lakes|blank
+  --map AJUSTE=N,...    land, relief, warmth, wetness, woods, beasts, groups (0 a 4; 2 es lo normal)
+                        y peoples=humanos+mareños
+  --new-world           abre el diálogo de mundo nuevo
   --empty               mundo sin pueblos iniciales
   --years N             simula N años antes de empezar
   --speed 0-6           velocidad inicial (0 = x1, un día por segundo; 6 = x64)

@@ -3,7 +3,9 @@
 //! the same pass, every frame.
 
 use macroquad::prelude::*;
-use orbis_sim::MapShape;
+mod new_world;
+pub use new_world::Draft;
+
 use orbis_sim::era::{self, ERAS};
 use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
@@ -25,7 +27,7 @@ use orbis_sim::terrain::Terrain;
 use orbis_sim::unit::{Job, Resource, Task};
 
 use crate::art::Art;
-use crate::game::{Game, SIZES, SPEEDS, Selection, era_label};
+use crate::game::{Game, SPEEDS, Selection, era_label};
 use crate::saves::{self, Slot};
 use crate::palette::{col, col_a, ui};
 use crate::scene::team_color;
@@ -623,7 +625,7 @@ impl Game {
             if !was_open {
                 match i {
                     0 => self.show_help = true,
-                    1 => self.show_new_world = true,
+                    1 => self.open_new_world(),
                     2 => self.open_saves(),
                     3 => self.show_laws = true,
                     6 => self.toggle_lineages(),
@@ -2498,69 +2500,6 @@ impl Game {
         }
         if cx.outside(r) {
             self.show_help = false;
-        }
-    }
-
-    fn new_world_dialog(&mut self, cx: &mut Ctx) {
-        let s = cx.s;
-        let w = 230.0 * s;
-        let h = 92.0 * s;
-        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
-        cx.over = true;
-        panel(r, s);
-        let art = &self.art;
-        text::draw(art, "Nuevo mundo", r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
-        let bh = 12.0 * s;
-        let label_w = 70.0 * s;
-        let mut y = r.y + 20.0 * s;
-
-        text::draw(art, "Forma", r.x + 8.0 * s, y + 3.0 * s, s, col(ui::DIM));
-        let mut x = r.x + label_w;
-        let mut new_shape = None;
-        for shape in MapShape::ALL {
-            let (b, c) = text_button(cx, art, shape.name(), x, y, bh, self.new_shape == shape);
-            if c {
-                new_shape = Some(shape);
-            }
-            x += b.w + 2.0 * s;
-        }
-        y += bh + 4.0 * s;
-        text::draw(art, "Tamaño", r.x + 8.0 * s, y + 3.0 * s, s, col(ui::DIM));
-        let mut x = r.x + label_w;
-        let mut new_size = None;
-        for (i, (name, _, _)) in SIZES.iter().enumerate() {
-            let (b, c) = text_button(cx, art, name, x, y, bh, self.new_size == i);
-            if c {
-                new_size = Some(i);
-            }
-            x += b.w + 2.0 * s;
-        }
-        y += bh + 4.0 * s;
-        text::draw(art, "Pueblos", r.x + 8.0 * s, y + 3.0 * s, s, col(ui::DIM));
-        let (b1, yes) = text_button(cx, art, "Con pueblos", r.x + label_w, y, bh, self.new_civs);
-        let (_, no) = text_button(cx, art, "Vacío", r.x + label_w + b1.w + 2.0 * s, y, bh, !self.new_civs);
-        y += bh + 8.0 * s;
-        let (b2, create) = text_button(cx, art, "Crear mundo", r.x + 8.0 * s, y, bh, false);
-        let (_, cancel) = text_button(cx, art, "Cancelar", r.x + 8.0 * s + b2.w + 4.0 * s, y, bh, false);
-
-        if let Some(v) = new_shape {
-            self.new_shape = v;
-        }
-        if let Some(v) = new_size {
-            self.new_size = v;
-        }
-        if yes {
-            self.new_civs = true;
-        }
-        if no {
-            self.new_civs = false;
-        }
-        if cancel || (cx.outside(r)) {
-            self.show_new_world = false;
-        }
-        if create {
-            self.show_new_world = false;
-            self.regenerate();
         }
     }
 }

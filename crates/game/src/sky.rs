@@ -465,7 +465,7 @@ mod tests {
     #[test]
     fn looks_follow_the_year() {
         use orbis_sim::worldgen::GenParams;
-        let mut w = World::new(&GenParams { width: 64, height: 48, seed: 4, civilizations: false, ..Default::default() });
+        let mut w = World::new(&GenParams::wild(64, 48, 4));
         let at = |w: &mut World, season: u64| {
             w.tick = season * season::LENGTH + season::LENGTH / 2;
             Look::of(w)

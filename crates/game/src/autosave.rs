@@ -56,7 +56,7 @@ impl Autosave {
     /// game is about to close.
     pub fn save(&mut self, world: &World, meta: &SaveMeta, wait: bool) -> Result<(), String> {
         let bytes = save::encode(world, meta)?;
-        let slot = Slot::Auto(saves::auto_slot_for(meta.params.seed, &saves::read_autosaves()));
+        let slot = Slot::Auto(saves::auto_slot_for(meta, &saves::read_autosaves()));
         (self.clock, self.saved, self.changed) = (0.0, world.tick, false);
         if wait {
             return saves::write(slot, &bytes);
@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn only_worlds_worth_keeping_are_saved() {
-        let mut w = World::new(&GenParams { width: 48, height: 32, seed: 3, civilizations: false, animals: false, ..Default::default() });
+        let mut w = World::new(&GenParams::bare(48, 32, 3));
         let mut a = Autosave::new(&w, false);
         w.step_days(5);
         assert!(!a.due(1e6, 5, &w), "a glance at a new world leaves no trace");

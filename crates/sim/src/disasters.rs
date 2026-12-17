@@ -807,7 +807,7 @@ mod tests {
 
     #[test]
     fn laws_silence_disasters() {
-        let mut w = World::new(&GenParams { width: 96, height: 64, seed: 2, civilizations: false, ..Default::default() });
+        let mut w = World::new(&GenParams::wild(96, 64, 2));
         w.laws.set(Law::Disasters, false);
         for _ in 0..(CHECK_EVERY * 40) {
             w.step();

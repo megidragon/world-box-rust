@@ -8,14 +8,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::era;
 use crate::world::World;
-use crate::worldgen::GenParams;
+use crate::worldgen::{Dial, GenParams, MapShape};
 
 const MAGIC: &[u8; 4] = b"ORBS";
 /// Bump whenever the serialized world layout changes.
-pub const FORMAT: u32 = 21;
+pub const FORMAT: u32 = 22;
 /// Formats still understood, the oldest first, with what each lacked: the
 /// encoded defaults of the fields added at the end of `World` right after it.
-const MISSING: [(u32, &[u8]); 4] = [
+const MISSING: [(u32, &[u8]); 5] = [
     // 18 added `roadworks`, an empty list
     (17, &[0]),
     // 19 added `hearts`: no minds and no feasts
@@ -24,6 +24,8 @@ const MISSING: [(u32, &[u8]); 4] = [
     (19, &[0, 0, 0, 0]),
     // 21 knows two peoples more, whose lineages are grafted on loading
     (20, &[]),
+    // 22 keeps more map settings in the metadata (see `OldMeta`)
+    (21, &[]),
 ];
 pub const HEADER_LEN: usize = 12;
 
@@ -54,6 +56,49 @@ impl SaveMeta {
             view,
         }
     }
+}
+
+/// The metadata up to format 21, when maps had hardly any settings.
+#[derive(Serialize, Deserialize)]
+struct OldMeta {
+    params: OldParams,
+    year: u64,
+    population: u32,
+    kingdoms: u32,
+    cities: u32,
+    era: String,
+    saved_at: u64,
+    view: (f32, f32, u8),
+}
+
+#[derive(Serialize, Deserialize)]
+struct OldParams {
+    width: i32,
+    height: i32,
+    seed: u64,
+    shape: MapShape,
+    animals: bool,
+    civilizations: bool,
+}
+
+impl From<OldMeta> for SaveMeta {
+    fn from(m: OldMeta) -> SaveMeta {
+        let o = m.params;
+        let mut params = GenParams { width: o.width, height: o.height, seed: o.seed, shape: o.shape, ..Default::default() };
+        if !o.animals {
+            params = params.with(Dial::Beasts, 0);
+        }
+        if !o.civilizations {
+            params.peoples = 0;
+        }
+        SaveMeta { params, year: m.year, population: m.population, kingdoms: m.kingdoms, cities: m.cities, era: m.era, saved_at: m.saved_at, view: m.view }
+    }
+}
+
+/// Reads the metadata block of a save whose header is sound.
+fn parse_meta(bytes: &[u8], meta: &[u8]) -> Result<SaveMeta, String> {
+    let version = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+    if version < 22 { postcard::from_bytes::<OldMeta>(meta).map(Into::into) } else { postcard::from_bytes(meta) }.map_err(err)
 }
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -95,12 +140,12 @@ fn split(bytes: &[u8]) -> Result<(&[u8], &[u8]), String> {
 /// Reads only the metadata; `bytes` may stop right after it.
 pub fn read_meta(bytes: &[u8]) -> Result<SaveMeta, String> {
     let (meta, _) = split(bytes)?;
-    postcard::from_bytes(meta).map_err(err)
+    parse_meta(bytes, meta)
 }
 
 pub fn decode(bytes: &[u8]) -> Result<(SaveMeta, World), String> {
     let (meta, body) = split(bytes)?;
-    let meta: SaveMeta = postcard::from_bytes(meta).map_err(err)?;
+    let meta = parse_meta(bytes, meta)?;
     let version = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
     let mut world: World = if version == FORMAT {
         postcard::from_bytes(body).map_err(err)?
@@ -157,7 +202,14 @@ mod tests {
         w.roadworks.clear();
         w.hearts = Default::default();
         (w.tongues, w.books) = Default::default();
-        let mut bytes = encode(&w, &SaveMeta::describe(&w, &params, (0.0, 0.0, 0), 1)).unwrap();
+        let old = OldParams { width: 96, height: 64, seed: 11, shape: MapShape::Continents, animals: true, civilizations: false };
+        let old = OldMeta { params: old, year: w.year(), population: 7, kingdoms: 0, cities: 0, era: "Era".into(), saved_at: 1, view: (3.0, 4.0, 2) };
+        // up to 21 the metadata said less of the map
+        let meta = postcard::to_stdvec(&old).unwrap();
+        let mut bytes = [MAGIC.as_slice(), &21u32.to_le_bytes(), &(meta.len() as u32).to_le_bytes(), &meta, &postcard::to_stdvec(&w).unwrap()].concat();
+        let (meta, back) = decode(&bytes).unwrap();
+        assert_eq!((back.units.len(), meta.population, meta.view), (w.units.len(), 7, (3.0, 4.0, 2)));
+        assert_eq!(meta.params, GenParams { peoples: 0, ..params.clone() });
         // 20 had the same layout
         bytes[4..8].copy_from_slice(&20u32.to_le_bytes());
         assert_eq!(decode(&bytes).unwrap().1.units.len(), w.units.len());
