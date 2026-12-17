@@ -171,7 +171,7 @@ fn hazards(w: &mut World, u: &mut Unit) {
         }
     }
     let t = w.grid.terrain_i(i);
-    if t.is_water() || t == Terrain::Peak {
+    if t.is_water() && !w.grid.surface[i].is_bridge() || t == Terrain::Peak {
         // Stranded by a terrain change: head for dry land or drown.
         if u.path.is_empty() {
             if let Some((x, y)) = nearest_walkable(&w.grid, tx, ty, 3) {
@@ -982,7 +982,8 @@ fn spot_prey(w: &World, u: &Unit, def: &SpeciesDef) -> Option<UnitId> {
             && kind == Kind::Sapient
             && w.laws.get(Law::PredatorsHuntPeople)
             && w.grid.in_bounds(ox, oy)
-            && w.grid.is_water_i(w.grid.idx(ox, oy));
+            && w.grid.is_water_i(w.grid.idx(ox, oy))
+            && !w.grid.walkable(ox, oy);
         let prey = species::can_hunt(u.species, o.species) || wading || (desperate && kind == Kind::Sapient && !o.is_adult() && !species::swims(u.species));
         if !prey {
             return;
@@ -1236,8 +1237,8 @@ fn find_build(w: &mut World, u: &mut Unit, cid: u32) -> bool {
 
 /// The next tile of the road the town is opening.
 fn find_road(w: &mut World, u: &mut Unit, cid: u32) -> bool {
-    let Some(t) = roads::next_tile(w, cid) else { return false };
-    start_work(w, u, Work::Pave, t, t, cid)
+    let Some((t, spot)) = roads::next_tile(w, cid) else { return false };
+    start_work(w, u, Work::Pave, t, spot, cid)
 }
 
 /// A burning tile on the city's land, and an unburnt spot next to it to

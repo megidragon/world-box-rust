@@ -36,7 +36,8 @@ fn main() {
                     e.1 += d;
                 }
             }
-            if (t.is_water() || t == Terrain::Peak) && wet.len() < 12 {
+            let bridge = w.grid.surface[w.grid.idx(x, y)].is_bridge();
+            if (t.is_water() && !bridge || t == Terrain::Peak) && wet.len() < 12 {
                 wet.push(format!("{} on {:?} task {:?} at ({x},{y})", species::def(u.species).name, t, u.task));
             }
         }

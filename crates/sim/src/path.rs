@@ -4,6 +4,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use crate::grid::Grid;
+use crate::terrain::Terrain;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PathResult {
@@ -15,19 +16,54 @@ pub enum PathResult {
 
 /// What a path may cross: dry land for walkers, open water for boats. `Road`
 /// is dry land as a road builder sees it: what is already laid is kept to,
-/// and houses and fields are gone round.
+/// and houses and fields are gone round. `Bridge` is the same for builders
+/// who can also cross the water, straight from shore to shore.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Medium {
     Land,
     Water,
     Road,
+    Bridge {
+        /// Longest bridge they can build, in tiles.
+        span: i32,
+        /// Whether it can stand in deep water.
+        deep: bool,
+    },
+}
+
+/// What a tile of bridge costs to plan, against 16 for a tile of road: worth
+/// it to save a detour about three times as long.
+const BRIDGE_COST: u32 = 48;
+
+/// A bridge over the water from a shore at (x, y), straight in a direction:
+/// where it lands and how many tiles of water it crosses.
+fn crossing(grid: &Grid, (x, y): (i32, i32), (dx, dy): (i32, i32), span: i32, deep: bool) -> Option<(usize, u32)> {
+    for k in 1..=span + 1 {
+        let (nx, ny) = (x + dx * k, y + dy * k);
+        if !grid.in_bounds(nx, ny) {
+            return None;
+        }
+        let i = grid.idx(nx, ny);
+        if grid.walkable_i(i) {
+            return (k > 1).then_some((i, k as u32 - 1));
+        }
+        match grid.terrain_i(i) {
+            Terrain::Shallow => {}
+            Terrain::Deep if deep => {}
+            _ => return None,
+        }
+        if grid.building[i] != 0 {
+            return None;
+        }
+    }
+    None
 }
 
 impl Medium {
     #[inline]
     fn passable(self, grid: &Grid, i: usize) -> bool {
         match self {
-            Medium::Land | Medium::Road => grid.walkable_i(i),
+            Medium::Land | Medium::Road | Medium::Bridge { .. } => grid.walkable_i(i),
             Medium::Water => grid.is_water_i(i),
         }
     }
@@ -114,6 +150,8 @@ impl Pathfinder {
         let (rs, rg) = match medium {
             Medium::Land | Medium::Road => (grid.region[si], grid.region[gi]),
             Medium::Water => (grid.sea.get(si).copied().unwrap_or(0), grid.sea.get(gi).copied().unwrap_or(0)),
+            // other shores may be within reach
+            Medium::Bridge { .. } => (0, 0),
         };
         if rs != 0 && rs != rg {
             return (PathResult::Unreachable, 1);
@@ -170,7 +208,7 @@ impl Pathfinder {
                 }
                 let cost = match medium {
                     Medium::Land => grid.move_cost_i(ni),
-                    Medium::Road => grid.road_cost_i(ni),
+                    Medium::Road | Medium::Bridge { .. } => grid.road_cost_i(ni),
                     Medium::Water => 10,
                 };
                 let ng = self.g[i] + base * cost / 10;
@@ -179,6 +217,19 @@ impl Pathfinder {
                     self.parent[ni] = i as u32;
                     self.open_stamp[ni] = stamp;
                     self.heap.push(Reverse((ng + octile(nx, ny, goal.0, goal.1), ni as u32)));
+                }
+            }
+            if let Medium::Bridge { span, deep } = medium {
+                for &(dx, dy, _) in &DIRS[..4] {
+                    let Some((ni, water)) = crossing(grid, (x, y), (dx, dy), span, deep) else { continue };
+                    let ng = self.g[i] + water * BRIDGE_COST + grid.road_cost_i(ni);
+                    if self.closed_stamp[ni] != stamp && (self.open_stamp[ni] != stamp || ng < self.g[ni]) {
+                        self.g[ni] = ng;
+                        self.parent[ni] = i as u32;
+                        self.open_stamp[ni] = stamp;
+                        let (nx, ny) = grid.xy(ni);
+                        self.heap.push(Reverse((ng + octile(nx, ny, goal.0, goal.1), ni as u32)));
+                    }
                 }
             }
         }
@@ -193,9 +244,15 @@ impl Pathfinder {
     fn reconstruct(&self, grid: &Grid, si: usize, end: usize, out: &mut Vec<(i16, i16)>) {
         let mut cur = end;
         while cur != si {
-            let (x, y) = grid.xy(cur);
-            out.push((x as i16, y as i16));
+            let (mut x, mut y) = grid.xy(cur);
             cur = self.parent[cur] as usize;
+            let from = grid.xy(cur);
+            // a bridge is a single long step: every tile of it counts
+            while (x, y) != from {
+                out.push((x as i16, y as i16));
+                x += (from.0 - x).signum();
+                y += (from.1 - y).signum();
+            }
         }
     }
 }
@@ -286,6 +343,44 @@ mod tests {
         assert_eq!(res, PathResult::Unreachable, "the lake is another body of water");
         assert!(g.sea_size_at(g.idx(25, 10)) == 16 && g.sea_size_at(g.idx(2, 10)) > 300);
         assert_eq!(g.sea[g.idx(12, 8)], 0, "land is no sea");
+    }
+
+    #[test]
+    fn bridges_cross_straight_where_the_water_is_narrow() {
+        // two shores, eight tiles apart but for a narrows of four
+        let mut g = open_grid(40, 30);
+        for y in 0..30 {
+            for x in 16..24 {
+                let i = g.idx(x, y);
+                if !(y == 20 && (x < 18 || x > 21)) {
+                    g.height[i] = crate::terrain::H_SHALLOW + 5;
+                }
+            }
+        }
+        g.compute_regions();
+        let mut pf = Pathfinder::new(g.len());
+        let mut out = Vec::new();
+        let (a, b) = ((8, 12), (32, 12));
+        assert_eq!(pf.find_in(&g, Medium::Road, a, b, 10_000, &mut out).0, PathResult::Unreachable);
+        assert_ne!(pf.find_in(&g, Medium::Bridge { span: 3, deep: false }, a, b, 10_000, &mut out).0, PathResult::Found);
+        assert_eq!(pf.find_in(&g, Medium::Bridge { span: 6, deep: false }, a, b, 10_000, &mut out).0, PathResult::Found);
+        let wet: Vec<_> = out.iter().filter(|&&(x, y)| g.is_water_i(g.idx(x as i32, y as i32))).collect();
+        assert_eq!(wet.len(), 4, "{wet:?}");
+        assert!(wet.iter().all(|p| p.1 == 20));
+        let mut at = a;
+        for &(x, y) in out.iter().rev() {
+            let (x, y) = (x as i32, y as i32);
+            assert!((x - at.0).abs() <= 1 && (y - at.1).abs() <= 1, "a gap at {at:?}");
+            at = (x, y);
+        }
+        assert_eq!(at, b);
+        // the deep is for master builders
+        for y in 0..30 {
+            let i = g.idx(19, y);
+            g.height[i] = 10;
+        }
+        assert_ne!(pf.find_in(&g, Medium::Bridge { span: 6, deep: false }, a, b, 10_000, &mut out).0, PathResult::Found);
+        assert_eq!(pf.find_in(&g, Medium::Bridge { span: 6, deep: true }, a, b, 10_000, &mut out).0, PathResult::Found);
     }
 
     #[test]

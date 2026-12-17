@@ -78,7 +78,7 @@ pub const LORE: [LoreInfo; COUNT] = [
     lore(Lore::Medicine, "Medicina", "la medicina", "Las enfermedades matan la mitad y se curan antes.", 1, &[Lore::Pottery]),
     lore(Lore::Coinage, "Moneda", "la moneda", "Los mercados recaudan un 50 % más y el comercio rinde más.", 2, &[Lore::Writing]),
     lore(Lore::Astronomy, "Astronomía", "la astronomía", "Un calendario para sembrar: mejores cosechas y menos daño del invierno.", 2, &[Lore::Writing]),
-    lore(Lore::Architecture, "Arquitectura", "la arquitectura", "Cada casa aloja a una persona más.", 2, &[Lore::Masonry]),
+    lore(Lore::Architecture, "Arquitectura", "la arquitectura", "Cada casa aloja a una persona más, y los puentes llegan el doble de lejos, incluso sobre el mar.", 2, &[Lore::Masonry]),
     lore(Lore::Law, "Leyes", "las leyes", "Las provincias se rebelan mucho menos.", 3, &[Lore::Coinage]),
     lore(Lore::Cartography, "Cartografía", "la cartografía", "Las rutas comerciales llegan un 30 % más lejos.", 3, &[Lore::Sailing, Lore::Astronomy]),
     lore(Lore::Wheel, "Rueda", "la rueda", "Las caravanas van un 25 % más rápido y cargan la mitad más.", 0, &[]),

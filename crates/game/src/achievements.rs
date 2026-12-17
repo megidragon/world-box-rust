@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 43] = [
+pub const ALL: [Achievement; 44] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -62,6 +62,7 @@ pub const ALL: [Achievement; 43] = [
     a("bosque", "El bosque despierta", "Que una tala excesiva despierte a un guardián del bosque."),
     a("ogro", "Matagigantes", "Que alguien abata a un ogro."),
     a("caminos", "Red de caminos", "Que haya 200 casillas de camino en el mundo."),
+    a("puentes", "De orilla a orilla", "Que un pueblo tienda un puente entre dos tierras."),
     a("boda", "Boda real", "Que dos casas reinantes se unan en matrimonio."),
     a("venganza", "Ojo por ojo", "Que alguien vengue la muerte de los suyos."),
 ];
@@ -194,6 +195,9 @@ impl Achievements {
         }
         if w.grid.surface.iter().filter(|s| s.is_road()).count() >= 200 {
             self.unlock("caminos");
+        }
+        if w.chronicle.iter().any(|e| e.text.starts_with("Un puente une")) {
+            self.unlock("puentes");
         }
         if w.year() >= 100 {
             self.unlock("siglo");

@@ -215,7 +215,8 @@ fuente e interfaz son propios.
     - *Moneda*: los mercados recaudan más y el comercio rinde más.
     - *Astronomía*: un calendario para sembrar, con mejores cosechas e
       inviernos que dañan menos los campos.
-    - *Arquitectura*: cada casa aloja a una persona más.
+    - *Arquitectura*: cada casa aloja a una persona más y los puentes llegan el
+      doble de lejos.
     - *Saneamiento*: brotan muchas menos enfermedades y se contagian peor.
     - *Táctica*: los guerreros golpean un 20 % más fuerte.
     - *Diplomacia*: los demás reinos los miran mejor.
@@ -275,7 +276,7 @@ fuente e interfaz son propios.
     Cada arma forjada suena a yunque y suelta chispas, y de noche la fragua
     brilla.
 - **Caminos**: las ciudades abren caminos hacia las de su reino, sus aliadas y
-  las que comercian con ellas por tierra.
+  sus socias comerciales.
   - *Obras*: los constructores los abren casilla a casilla, y a menudo los de
     las dos ciudades se encuentran a mitad de camino. Cuestan madera.
   - *Calzadas*: cuando el reino domina la cantería, los empiedran.
@@ -284,6 +285,16 @@ fuente e interfaz son propios.
     las caravanas y también a los ejércitos enemigos.
   - *Cortafuegos*: el fuego no prende en ellos.
   - *Olvido*: los que nadie pisa durante años se los come la hierba.
+- **Puentes**: donde un río o un estrecho corta el camino, se tiende un puente
+  recto de orilla a orilla.
+  - *Obras*: al principio son de madera, sobre aguas someras y de hasta seis
+    casillas. Con arquitectura llegan a catorce, incluso en aguas profundas, y
+    con cantería se rehacen en piedra. Cuestan el triple que un camino.
+  - *Paso*: unen las tierras para todos: gente, caravanas, colonos, ejércitos
+    enemigos y fieras. Los barcos y los peces pasan por debajo.
+  - *Ruina*: los de madera arden y los tornados los rompen. Terremotos y
+    explosiones derriban unos y otros, y los que nadie cruza acaban cayendo.
+    Si las ciudades siguen en buenos términos, los reparan.
 - **Comercio y mercados**:
   - *Mercados*: las aldeas que crecen levantan un mercado, cuyo toldo lleva el
     color del reino. Cada mes recauda oro de la gente.
@@ -371,8 +382,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 35 interruptores para permitir o prohibir
-  asentamientos, colonias, caminos, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
+- **Leyes del mundo**: 36 interruptores para permitir o prohibir
+  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -389,7 +400,7 @@ fuente e interfaz son propios.
   - `--continue` retoma el último mundo al arrancar.
 - **Poderes divinos**:
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
-    montaña o cumbre, dibujar caminos y verter lava.
+    montaña o cumbre, dibujar caminos, tender puentes y verter lava.
   - *Biomas*: un pincel para cada uno de los ocho. Lo que crece en la tierra
     cambia con ella.
   - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
@@ -428,7 +439,7 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 43 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 44 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
@@ -580,8 +591,9 @@ crates/
   forja).
 - `trade`: mercados, oro, rutas comerciales, caravanas y barcos mercantes
   (con su propio A* por tierra o por mar) y saqueos.
-- `roads`: trazado, obras y desgaste de los caminos. Se planean con costes
-  propios, que siguen lo ya abierto y rodean casas y campos.
+- `roads`: trazado, obras y desgaste de los caminos y puentes. Se planean con
+  costes propios, que siguen lo ya abierto y rodean casas y campos. Un puente
+  es, para el A*, un solo paso largo y recto sobre el agua.
 - `history`: el anuario del mundo, una instantánea por año para las gráficas.
 - `health`: enfermedades, contagio, letalidad e inmunidad.
 - `sea`: puertos, barcas de pesca y naves que llevan colonos y ejércitos por
@@ -633,10 +645,10 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea cambia la forma del mapa;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
-# ROADS=1 cuenta cada 5 años las casillas de senda y calzada y las obras en curso
+# ROADS=1 cuenta cada 5 años las casillas de senda y calzada, los puentes y las obras en curso
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 # LORE=1 muestra la edad y los saberes de cada reino
 # FEEL=1 resume ánimo, parejas, amistades, rencores y venganzas
@@ -652,7 +664,6 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 Lo previsto está hecho. Ideas para más adelante:
 
-- Puentes sobre ríos y estrechos.
 - Más tamaños, formas y ajustes de mapa.
 - Erosión y minerales que reaparecen.
 - Idiomas y libros.

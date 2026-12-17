@@ -88,9 +88,15 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                 paint(Terrain::Peak, "Cumbre", "Picos nevados e infranqueables."),
                 tool(
                     "Camino",
-                    "Dibuja una senda por la que todos andan más deprisa. Si nadie la pisa, la hierba se la come.",
+                    "Dibuja una senda por la que todos andan más deprisa; sobre el agua, un puente de madera. Si nadie la pisa, se pierde.",
                     Action::Power(Power::Road),
                     Icon::Sprite(i.road),
+                ),
+                tool(
+                    "Puente",
+                    "Haz clic en el agua: un puente de piedra une las dos orillas por el lado más corto. Los barcos pasan por debajo.",
+                    Action::Power(Power::Bridge),
+                    Icon::Sprite(i.bridge),
                 ),
                 tool("Lava", "Roca fundida que fluye ladera abajo y lo quema todo.", Action::Power(Power::Lava), Icon::Sprite(i.lava)),
             ],

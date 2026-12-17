@@ -22,8 +22,10 @@ pub enum Power {
     Paint(Terrain),
     /// Turns the land into another biome, whatever grows on it included.
     Biome(Biome),
-    /// Draws a track, one tile wide.
+    /// Draws a track, one tile wide; over the water, a bridge.
     Road,
+    /// Throws a stone bridge over the water, from shore to shore.
+    Bridge,
     Lava,
     Forest,
     Fertilize,
@@ -114,7 +116,17 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
                 let i = w.grid.idx(cx, cy);
                 if roads::fits(&w.grid, i, false) {
                     roads::pave(&mut w.grid, i, Surface::Road);
+                    if w.grid.is_water_i(i) {
+                        roads::square_up(&mut w.grid, cx, cy);
+                        w.regions_dirty = true;
+                    }
                 }
+            }
+        }
+        Power::Bridge => {
+            for i in roads::span_at(&w.grid, cx, cy) {
+                roads::pave(&mut w.grid, i, Surface::Paved);
+                w.regions_dirty = true;
             }
         }
         Power::Lava => for_circle(w, cx, cy, radius, |w, x, y, _| {
@@ -378,10 +390,17 @@ pub fn set_height(w: &mut World, i: usize, h: u8) {
             g.flora[i] = Flora::None;
             g.flora_stage[i] = 0;
         }
-        if new.is_water() || new == Terrain::Peak {
+        if new == Terrain::Peak || new.is_water() && !(old.is_water() && g.surface[i].is_bridge()) {
             g.fire[i] = 0;
             g.surface[i] = Surface::Natural;
             g.surface_timer[i] = 0;
+        } else if !new.is_water() {
+            // the land rises under a bridge, which goes on as a road
+            match g.surface[i] {
+                Surface::Bridge => g.surface[i] = Surface::Road,
+                Surface::StoneBridge => g.surface[i] = Surface::Paved,
+                _ => {}
+            }
         }
         if new == Terrain::Deep {
             g.owner[i] = 0;
@@ -478,6 +497,9 @@ pub fn blast(w: &mut World, cx: i32, cy: i32, r: i32, depth: i32) {
                 g.flora_stage[i] = 0;
                 g.surface[i] = Surface::Ash;
                 g.surface_timer[i] = 0;
+            } else if g.surface[i].is_bridge() {
+                roads::collapse(g, i);
+                w.regions_dirty = true;
             }
         } else if w.rng.chance(0.5) {
             ecology::ignite(&mut w.grid, &mut w.fires, i);
@@ -518,6 +540,15 @@ fn quake(w: &mut World, cx: i32, cy: i32, r: i32) {
         let b = w.grid.building[i];
         if b != 0 && w.rng.chance(0.3) {
             civ::damage_building(w, b - 1, 25);
+        }
+        let sways = match w.grid.surface[i] {
+            Surface::Bridge => 0.2,
+            Surface::StoneBridge => 0.1,
+            _ => return,
+        };
+        if w.rng.chance(sways) {
+            roads::collapse(&mut w.grid, i);
+            w.regions_dirty = true;
         }
     });
     damage_units(w, cx as f32 + 0.5, cy as f32 + 0.5, r as f32, 4);

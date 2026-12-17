@@ -70,8 +70,10 @@ fn tick_tile(w: &mut World, i: usize) {
             }
             return;
         }
-        Surface::Road | Surface::Paved => {
-            crate::roads::weather(g, i);
+        Surface::Road | Surface::Paved | Surface::Bridge | Surface::StoneBridge => {
+            if crate::roads::weather(g, i) && g.is_water_i(i) {
+                w.regions_dirty = true;
+            }
             return;
         }
         Surface::Natural => {}
@@ -229,6 +231,9 @@ fn update_lava(w: &mut World) {
 }
 
 pub fn burn_time(g: &Grid, i: usize) -> u8 {
+    if g.surface[i] == Surface::Bridge {
+        return 45;
+    }
     if g.surface[i] == Surface::Lava || g.terrain_i(i).is_water() {
         return 0;
     }
@@ -251,6 +256,8 @@ fn spread_chance(g: &Grid, i: usize) -> f32 {
     let base = if g.building[i] != 0 {
         // a burnt-out shell has nothing left to feed the flames
         if g.surface[i] == Surface::Ash { 0.0 } else { 0.035 }
+    } else if g.surface[i] == Surface::Bridge {
+        0.035
     } else {
         match g.flora[i] {
             Flora::Tree => 0.045,
@@ -286,6 +293,8 @@ fn burn_out(g: &mut Grid, i: usize) {
     if matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills | Terrain::Sand) {
         g.surface[i] = Surface::Ash;
         g.surface_timer[i] = 0;
+    } else if g.surface[i] == Surface::Bridge {
+        crate::roads::collapse(g, i);
     }
     g.mark_dirty_i(i);
 }
@@ -313,7 +322,9 @@ fn update_fire(w: &mut World) {
             civ::damage_building(w, b - 1, 1);
         }
         if f == 0 {
+            let bridge = w.grid.surface[i].is_bridge();
             burn_out(&mut w.grid, i);
+            w.regions_dirty |= bridge;
             w.fires.swap_remove(k);
             continue;
         }

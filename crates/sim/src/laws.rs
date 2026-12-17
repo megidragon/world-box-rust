@@ -43,9 +43,11 @@ pub enum Law {
     Feelings,
     /// People who hate each other fight, and the bereaved seek revenge.
     Feuds,
+    /// Those roads go on over the water.
+    Bridges,
 }
 
-pub const LAW_COUNT: usize = 35;
+pub const LAW_COUNT: usize = 36;
 
 pub struct LawInfo {
     pub law: Law,
@@ -172,6 +174,13 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Criaturas",
         "Riñas y venganzas",
         "Quienes se odian llegan a las manos, y hay quien jura vengar a sus muertos.",
+        true,
+    ),
+    law(
+        Law::Bridges,
+        "Civilización",
+        "Puentes",
+        "Los caminos cruzan ríos y estrechos por puentes, que unen orillas para amigos, enemigos y fieras.",
         true,
     ),
 ];

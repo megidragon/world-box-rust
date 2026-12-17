@@ -17,6 +17,7 @@ use crate::art::Art;
 use crate::camera::Camera;
 use crate::palette::{self, NEUTRAL_TEAM, col, col_a, ui};
 use crate::sky::Look;
+use crate::terrain_view::bridge_deck;
 
 pub struct SceneCtx<'a> {
     pub world: &'a World,
@@ -124,6 +125,7 @@ impl Scene {
         }
         let s = ctx.cam.tile_px / 4.0;
         let mut row_units: Vec<&Unit> = Vec::new();
+        let mut row_convoys: Vec<&Caravan> = Vec::new();
         for row in 0..rows {
             let y = y0 + row as i32;
             for x in x0..=x1 {
@@ -147,25 +149,38 @@ impl Scene {
                     draw_building(ctx, b, s);
                 }
             }
-            for o in ctx.world.ongoing.iter().filter(|o| o.kind == Disaster::Powder && o.y == y && o.x >= x0 && o.x <= x1) {
-                let (w, h) = ctx.art.size(ctx.art.barrel);
-                let (bx, by) = ctx.cam.world_to_screen(o.x as f32 + 0.5, (y + 1) as f32);
-                ctx.art.draw(ctx.art.barrel, (bx - w * s / 2.0).round(), (by - h * s).round(), s, false, WHITE);
-            }
             for &id in &self.boat_rows[row] {
                 if let Some(b) = ctx.world.boats.get(id as usize).and_then(|b| b.as_ref()) {
                     draw_boat(ctx, b, s);
                 }
             }
-            for &id in &self.caravan_rows[row] {
-                if let Some(c) = ctx.world.caravans.get(id as usize).and_then(|c| c.as_ref()) {
-                    draw_caravan(ctx, c, s);
-                }
+            row_convoys.clear();
+            row_convoys.extend(self.caravan_rows[row].iter().filter_map(|&id| ctx.world.caravans.get(id as usize).and_then(|c| c.as_ref())));
+            for c in row_convoys.iter().filter(|c| c.sea) {
+                draw_caravan(ctx, c, s);
             }
             row_units.clear();
             row_units.extend(self.unit_rows[row].iter().filter_map(|&idx| ctx.world.units.get_idx(idx)));
             row_units.sort_by(|a, b| unit_pos(a, ctx.alpha).1.total_cmp(&unit_pos(b, ctx.alpha).1));
-            for u in &row_units {
+            for u in row_units.iter().filter(|u| species::swims(u.species)) {
+                draw_unit(ctx, u, s);
+            }
+            // ships and fish go under the bridges, the rest over them
+            let afloat = !self.boat_rows[row].is_empty() || row_convoys.iter().any(|c| c.sea) || row_units.iter().any(|u| species::swims(u.species));
+            if afloat {
+                for x in (x0..=x1).filter(|&x| g.surface[g.idx(x, y)].is_bridge()) {
+                    draw_deck(ctx, x, y, s);
+                }
+            }
+            for o in ctx.world.ongoing.iter().filter(|o| o.kind == Disaster::Powder && o.y == y && o.x >= x0 && o.x <= x1) {
+                let (w, h) = ctx.art.size(ctx.art.barrel);
+                let (bx, by) = ctx.cam.world_to_screen(o.x as f32 + 0.5, (y + 1) as f32);
+                ctx.art.draw(ctx.art.barrel, (bx - w * s / 2.0).round(), (by - h * s).round(), s, false, WHITE);
+            }
+            for c in row_convoys.iter().filter(|c| !c.sea) {
+                draw_caravan(ctx, c, s);
+            }
+            for u in row_units.iter().filter(|u| !species::swims(u.species)) {
                 draw_unit(ctx, u, s);
             }
         }
@@ -242,6 +257,22 @@ fn draw_plant(ctx: &SceneCtx, x: i32, y: i32, s: f32) {
     let sx = bx - (w / 2.0).floor() * s + jitter * s;
     let tint = if g.fire[i] > 0 { col(0x6a4a3a) } else { WHITE };
     art.draw(spr, sx, by - h * s, s, hsh & 8 == 0, tint);
+}
+
+/// A tile of bridge again, over whatever sails under it.
+fn draw_deck(ctx: &SceneCtx, x: i32, y: i32, s: f32) {
+    let g = &ctx.world.grid;
+    let (left, top) = ctx.cam.world_to_screen(x as f32, y as f32);
+    for (k, c) in bridge_deck(g, x, y).into_iter().enumerate() {
+        if let Some([r, g, b]) = c {
+            let (tx, ty) = ((k % 4) as f32, (k / 4) as f32);
+            draw_rectangle(left + tx * s, top + ty * s, s, s, Color::new(r / 255.0, g / 255.0, b / 255.0, 1.0));
+        }
+    }
+    let i = g.idx(x, y);
+    if g.fire[i] > 0 {
+        draw_flame(ctx, x, y, s, false);
+    }
 }
 
 fn draw_flame(ctx: &SceneCtx, x: i32, y: i32, s: f32, big: bool) {

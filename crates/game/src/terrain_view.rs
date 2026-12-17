@@ -15,7 +15,7 @@ use crate::sky::Look;
 /// Texels per tile side in the detailed map.
 pub const TILE_TEX: i32 = 4;
 
-type Rgb = [f32; 3];
+pub type Rgb = [f32; 3];
 
 #[inline]
 fn hex(h: u32) -> Rgb {
@@ -78,6 +78,9 @@ const CROP: [u32; 4] = [0x7dbb4a, 0x62a83c, 0xb0b84a, 0xe8c64a];
 const PLAZA: u32 = 0xa08058;
 const TRACK: [u32; 4] = [0xcca66e, 0xc49c64, 0xb88e58, 0xd6b27c];
 const PAVING: [u32; 4] = [0xd8d4cc, 0xc8c4bc, 0xaeaaa2, 0xe4e0d8];
+const PLANKS: [u32; 4] = [0xb98a54, 0xa67846, 0xc49660, 0x986b3c];
+const RAIL: u32 = 0x5e3f24;
+const PARAPET: u32 = 0x77747c;
 const FLOWERS: [u32; 4] = [0xf6f2e4, 0xf4d24a, 0xea82aa, 0xa884e4];
 const TREE_TOP: PerBiome<u32> = [0x2f7430, 0x6a8a30, 0x2e6a4c, 0x2f8a3a, 0x4e6a34, 0x8a9a3a, 0xe89ab8, 0x58b8cc];
 const ROOF: u32 = 0xa0502e;
@@ -165,6 +168,58 @@ fn road_over(g: &Grid, x: i32, y: i32, snow: f32, shade: f32, noise: impl Fn(i32
     }
 }
 
+/// The deck of a bridge, its rails and the piles on its near side; None where
+/// the water shows. Ships pass under it, so the scene draws it over them.
+pub fn bridge_deck(g: &Grid, x: i32, y: i32) -> [Option<Rgb>; 16] {
+    let stone = g.surface[g.idx(x, y)] == Surface::StoneBridge;
+    let span = |dx: i32, dy: i32| g.in_bounds(x + dx, y + dy) && g.surface[g.idx(x + dx, y + dy)].is_bridge();
+    let shore = |dx: i32, dy: i32| g.walkable(x + dx, y + dy) && !span(dx, dy);
+    let (mut n, mut e, mut s, mut w) = (span(0, -1), span(1, 0), span(0, 1), span(-1, 0));
+    // where nothing says which way it runs, it reaches for the shores
+    let along = e || w || !(n || s) && (shore(1, 0) || shore(-1, 0));
+    if along {
+        (e, w) = (e || shore(1, 0), w || shore(-1, 0));
+    }
+    if n || s || !along {
+        (n, s) = (n || shore(0, -1), s || shore(0, 1));
+    }
+    let laid = |tx: i32, ty: i32| {
+        let (mid_x, mid_y) = ((1..=2).contains(&tx), (1..=2).contains(&ty));
+        mid_x && mid_y || mid_x && (ty == 0 && n || ty == 3 && s) || mid_y && (tx == 0 && w || tx == 3 && e)
+    };
+    let inside = |tx: i32, ty: i32| (0..4).contains(&tx) && (0..4).contains(&ty) && laid(tx, ty);
+    let mut out = [None; 16];
+    for k in 0..16 {
+        let (tx, ty) = (k % 4, k / 4);
+        let (px, py) = (x * TILE_TEX + tx, y * TILE_TEX + ty);
+        out[k as usize] = if laid(tx, ty) {
+            // planks lie across the way
+            Some(hex(if stone { PAVING[hash2(px, py, 5) as usize % 4] } else { PLANKS[hash2(if along { px } else { py }, 3, 11) as usize % 4] }))
+        } else if inside(tx, ty - 1) {
+            // seen from the south: piles, or arches, with the water between
+            let pile = if stone { px.rem_euclid(4) < 2 } else { px.rem_euclid(2) == 0 };
+            pile.then(|| mul(hex(if stone { PARAPET } else { RAIL }), 0.85))
+        } else if inside(tx, ty + 1) || inside(tx - 1, ty) || inside(tx + 1, ty) {
+            Some(hex(if stone { PARAPET } else { RAIL }))
+        } else {
+            None
+        };
+    }
+    out
+}
+
+fn bridge_over(g: &Grid, x: i32, y: i32, out: &mut [[u8; 4]; 16]) {
+    let deck = bridge_deck(g, x, y);
+    for k in 0..16 {
+        match deck[k] {
+            Some(c) => out[k] = px(c),
+            // the bridge's own shade on the water
+            None if k >= 4 && deck[k - 4].is_some() => out[k] = px(mul(rgb(out[k]), 0.62)),
+            None => {}
+        }
+    }
+}
+
 /// The 4x4 texels of one tile, as it looks at this point of the year.
 pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [[u8; 4]; 16]) {
     let i = g.idx(x, y);
@@ -194,6 +249,9 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
             out[k as usize] = px(hex(c));
         }
         snow_over(out, (snow - 0.6) * 1.5, 1.0, noise);
+        if g.surface[i].is_bridge() {
+            bridge_over(g, x, y, out);
+        }
         return;
     }
 
@@ -235,6 +293,9 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
                 out[o] = px(mix(rgb(out[o]), hex(SHALLOW_LIGHT), 0.35));
             }
         }
+        if g.surface[i].is_bridge() {
+            bridge_over(g, x, y, out);
+        }
         return;
     }
 
@@ -275,7 +336,7 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
             snow_over(out, snow, shade, noise);
             return;
         }
-        Surface::Natural | Surface::Road | Surface::Paved => {}
+        _ => {}
     }
     if g.building[i] != 0 {
         for k in 0..16 {

@@ -190,12 +190,27 @@ pub enum Surface {
     Road,
     /// A road paved with stone.
     Paved,
+    /// A road over the water, on timber piles.
+    Bridge,
+    /// The same on stone arches.
+    StoneBridge,
 }
 
 impl Surface {
     #[inline]
     pub fn is_road(self) -> bool {
-        matches!(self, Surface::Road | Surface::Paved)
+        matches!(self, Surface::Road | Surface::Paved) || self.is_bridge()
+    }
+
+    /// Walkers go over it and ships under it.
+    #[inline]
+    pub fn is_bridge(self) -> bool {
+        matches!(self, Surface::Bridge | Surface::StoneBridge)
+    }
+
+    #[inline]
+    pub fn is_paved(self) -> bool {
+        matches!(self, Surface::Paved | Surface::StoneBridge)
     }
 }
 

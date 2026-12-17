@@ -7,6 +7,7 @@ use orbis_sim::civ;
 use orbis_sim::events::LogKind;
 use orbis_sim::politics;
 use orbis_sim::powers::{self, Power};
+use orbis_sim::roads;
 use orbis_sim::species;
 use orbis_sim::terrain::{Biome, Terrain};
 use orbis_sim::unit::UnitId;
@@ -317,6 +318,7 @@ fn action_by_name(n: &str) -> Option<Action> {
         "blossom" => Power::Biome(Biome::Blossom),
         "radiant" => Power::Biome(Biome::Radiant),
         "road" => Power::Road,
+        "bridge" => Power::Bridge,
         "lava" => Power::Lava,
         "forest" => Power::Forest,
         "fertilize" => Power::Fertilize,
@@ -1315,6 +1317,10 @@ impl Game {
         if !self.world.grid.in_bounds(x, y) {
             return;
         }
+        if action == Action::Power(Power::Bridge) && roads::span_at(&self.world.grid, x, y).is_empty() {
+            self.toast("Haz clic en el agua entre dos orillas cercanas".into());
+            return;
+        }
         // the player's own strokes show at once
         self.terrain.rush();
         self.autosave.touched();
@@ -1480,6 +1486,14 @@ impl Game {
             } * self.cam.tile_px;
             if r > 0.0 {
                 draw_circle_lines(sx, sy, r, 1.5, Color::new(1.0, 0.8, 0.5, 0.5));
+            }
+            if tool.action == Action::Power(Power::Bridge) {
+                // where the bridge would stand
+                for i in roads::span_at(&self.world.grid, wx.floor() as i32, wy.floor() as i32) {
+                    let (x, y) = self.world.grid.xy(i);
+                    let (left, top) = self.cam.world_to_screen(x as f32, y as f32);
+                    draw_rectangle(left, top, self.cam.tile_px, self.cam.tile_px, Color::new(1.0, 0.85, 0.5, 0.45));
+                }
             }
             let a = (4.0 * self.ui_scale).max(self.cam.tile_px * 0.6);
             draw_line(sx - a, sy, sx + a, sy, 1.5, col(ui::ACCENT));

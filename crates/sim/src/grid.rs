@@ -112,7 +112,8 @@ impl Grid {
     #[inline]
     pub fn walkable_i(&self, i: usize) -> bool {
         let t = self.terrain_i(i);
-        !t.is_water() && t != Terrain::Peak && self.surface[i] != Surface::Lava
+        let s = self.surface[i];
+        (!t.is_water() || s.is_bridge()) && t != Terrain::Peak && s != Surface::Lava
     }
 
     #[inline]
@@ -125,8 +126,8 @@ impl Grid {
     pub fn move_cost_i(&self, i: usize) -> u32 {
         // cheaper than the straight line reckons, so that roads are followed
         match self.surface[i] {
-            Surface::Road => return 7,
-            Surface::Paved => return 6,
+            Surface::Road | Surface::Bridge => return 7,
+            Surface::Paved | Surface::StoneBridge => return 6,
             _ => {}
         }
         let base = match self.terrain_i(i) {

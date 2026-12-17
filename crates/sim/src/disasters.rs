@@ -364,6 +364,10 @@ fn whirl(w: &mut World, o: &Ongoing) -> Option<(i32, i32)> {
                 g.flora_stage[i] = 0;
                 g.mark_dirty(xx, yy);
             }
+            if g.surface[i] == Surface::Bridge && w.rng.chance(0.1) {
+                crate::roads::collapse(g, i);
+                w.regions_dirty = true;
+            }
         }
     }
     if w.rng.chance(0.1) {
@@ -384,7 +388,7 @@ fn run_ongoing(w: &mut World) {
         if o.kind == Disaster::Powder {
             // barrels wait for a spark; dropped in water they are lost
             let lit = o.left == LIT;
-            if !lit && !w.grid.terrain(o.x, o.y).is_water() {
+            if !lit && (!w.grid.terrain(o.x, o.y).is_water() || w.grid.walkable(o.x, o.y)) {
                 w.ongoing[k].next = w.tick + o.every as u64;
                 if touched_by_fire(w, o.x, o.y) {
                     w.ongoing[k].left = LIT;

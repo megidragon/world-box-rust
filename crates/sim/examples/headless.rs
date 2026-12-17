@@ -33,6 +33,9 @@ fn main() {
     if std::env::var("NOFEEL").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Feelings, false);
     }
+    if std::env::var("NOBRIDGES").is_ok() {
+        w.laws.set(orbis_sim::laws::Law::Bridges, false);
+    }
     if std::env::var("NOSEA").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Seafaring, false);
     }
@@ -71,7 +74,34 @@ fn main() {
                     .filter(|(_, r)| !r.tiles.is_empty())
                     .map(|(c, r)| format!("{c}->{}{} ({})", r.to, if r.paving { " paving" } else { "" }, r.tiles.len()))
                     .collect();
-                println!("roads: year {year}: tracks {} paved {} | works {}", of(Surface::Road), of(Surface::Paved), sites.join(", "));
+                // bridges, as stretches of tiles in touch with each other
+                let g = &w.grid;
+                let mut seen = vec![false; g.len()];
+                let mut spans: Vec<usize> = Vec::new();
+                for start in (0..g.len()).filter(|&i| g.surface[i].is_bridge()) {
+                    let (mut stack, mut n) = (vec![start], 0);
+                    while let Some(i) = stack.pop() {
+                        if std::mem::replace(&mut seen[i], true) {
+                            continue;
+                        }
+                        n += 1;
+                        let (x, y) = g.xy(i);
+                        let near = [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)];
+                        stack.extend(near.iter().filter(|p| g.in_bounds(p.0, p.1)).map(|p| g.idx(p.0, p.1)).filter(|&j| g.surface[j].is_bridge()));
+                    }
+                    if n > 0 {
+                        spans.push(n);
+                    }
+                }
+                println!(
+                    "roads: year {year}: tracks {} paved {} | bridges {} timber {} stone {} spans {spans:?} | works {}",
+                    of(Surface::Road),
+                    of(Surface::Paved),
+                    spans.len(),
+                    of(Surface::Bridge),
+                    of(Surface::StoneBridge),
+                    sites.join(", ")
+                );
             }
             let ports = w.buildings.iter().flatten().filter(|b| b.kind == BuildingKind::Port && b.done()).count();
             let boats = w.boats.iter().flatten().filter(|b| b.kind == BoatKind::Fishing).count();
