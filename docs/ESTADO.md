@@ -46,8 +46,8 @@ subió sin terminar de comprobar.
 | 17-12 | Criaturas | Peces y lobos dejan de extinguirse | `d8355a2`, `fe26038` |
 | 17-12 | Vida | Magia: el don, seis artes y reinos que la buscan o la temen | `70995fb` |
 | 17-12 | Guerra | Ejércitos, generales, estandartes, máquinas de asedio y batallas con nombre | `21f574a` |
-| 17-12 | Reinos | Ruinas con oro y libros enterrados, y expediciones que las excavan | sin subir |
-| 17-12 | Reinos | Reliquias con historia: armas legendarias, coronas, reliquias de profetas y trofeos que pasan de mano en mano | sin subir |
+| 17-12 | Reinos | Ruinas con oro y libros enterrados, y expediciones que las excavan | `9ce18a2` |
+| 17-12 | Reinos | Reliquias con historia: armas legendarias, coronas, reliquias de profetas y trofeos que pasan de mano en mano | `9ce18a2` |
 
 ## Pendiente
 
