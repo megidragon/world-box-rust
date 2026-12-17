@@ -73,9 +73,13 @@ const USAGE: &str = "Uso: orbis [opciones]
   --lore                abre el árbol de saberes del mayor reino
   --books               abre los libros del mundo
   --languages           abre el árbol de las lenguas
+  --wars                abre las guerras en curso
+  --battles             abre las batallas del pasado
+  --honours             abre los generales y los estandartes perdidos
   --traits              abre el editor de rasgos de la criatura seleccionada
   --select-ruler        selecciona al soberano del reino más poblado
   --select-mage         selecciona a quien más sabe de magia
+  --select-army         selecciona al general del mayor ejército
   --select-boat         selecciona un barco (una nave, si hay alguna)
   --select-caravan      selecciona una caravana o un barco mercante
   --select-wonder       selecciona la ciudad de una maravilla

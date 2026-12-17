@@ -44,6 +44,9 @@ fn main() {
     if std::env::var("NOMAGIC").is_ok() {
         w.laws.set(Law::Magic, false);
     }
+    if std::env::var("NOARMIES").is_ok() {
+        w.laws.set(Law::Armies, false);
+    }
     if std::env::var("NOEROSION").is_ok() {
         w.laws.set(Law::Erosion, false);
     }
@@ -230,6 +233,9 @@ fn main() {
     }
     if std::env::var("LETTERS").is_ok() {
         letters(&w);
+    }
+    if std::env::var("WARS").is_ok() {
+        wars(&w);
     }
     if std::env::var("MAGIC").is_ok() {
         arcane(&w);
@@ -514,5 +520,41 @@ fn arcane(w: &World) {
     for g in &m.mages {
         let Some(u) = w.units.get(g.who) else { continue };
         println!("  {} · {} · {} · {} años · fuerza {} · {} hechizos · {} desbordes", u.name, g.art.info().name, g.rank_name(), u.age_years(), g.power, g.casts, g.slips);
+    }
+}
+
+/// Armies in the field, and the battles fought.
+fn wars(w: &World) {
+    let m = &w.warfare;
+    let men: u32 = m.battles.iter().map(|b| (b.force[0] + b.force[1]) as u32).sum();
+    let dead: u32 = m.battles.iter().map(|b| (b.fallen[0] + b.fallen[1]) as u32).sum();
+    let (n, even) = (m.battles.len().max(1) as f32, m.battles.iter().filter(|b| b.winner.is_none()).count());
+    println!(
+        "guerra: {} batallas ({:.1} en liza y {:.1} caídos de media, {even} sin vencedor), {} brechas, {} estandartes perdidos, {} ejércitos",
+        m.fought,
+        men as f32 / n,
+        dead as f32 / n,
+        m.breaches,
+        m.trophies.len(),
+        m.armies.len()
+    );
+    for a in &m.armies {
+        let realm = w.kingdom(a.realm).map_or("?", |k| k.name.as_str());
+        let goal = a.goal.and_then(|c| w.city(c)).map_or("-", |c| c.name.as_str());
+        println!("  {realm}: {:?} {} días, {} en armas ({} cerca, salieron {}), hacia {goal}, {:?}", a.stage, w.day() - a.since, a.men, a.close, a.set_out, a.engine.map(|e| (e.kind, e.work)));
+    }
+    for b in &m.battles {
+        println!(
+            "  {} · {} · {} contra {} · {:?} en liza, {:?} caídos · gana {:?} · {:?} · {} ticks",
+            b.year(),
+            b.title(),
+            b.names[0],
+            b.names[1],
+            b.force,
+            b.fallen,
+            b.winner.map(|k| &b.names[k as usize]),
+            b.generals,
+            b.last - b.since
+        );
     }
 }

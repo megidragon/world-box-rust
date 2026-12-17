@@ -26,6 +26,7 @@ use crate::society::{self, Custom};
 use crate::species::{self, STONEBORN, SpeciesId};
 use crate::terrain::*;
 use crate::tongue;
+use crate::war;
 use crate::traits::Trait;
 use crate::unit::*;
 use crate::world::{DAYS_PER_YEAR, World};
@@ -1547,7 +1548,7 @@ fn diplomacy(w: &mut World, kid: u32) {
             // a bloody war wears a realm out long before its ruler's patience
             let fallen = war.as_ref().map_or(0, |x| if x.a == kid { x.losses[0] } else { x.losses[1] });
             let bled = fallen as f32 >= (my_pop as f32 * 0.2).max(6.0);
-            let tired = (years >= patience || bled) && w.rng.chance(0.08 + years as f32 * 0.01 + if bled { 0.3 } else { 0.0 });
+            let tired = (years >= patience || bled) && w.rng.chance(0.08 + years as f32 * 0.01 + if bled { 0.3 } else { 0.0 } + if war::tide(w, kid, oid, since) <= -2 { 0.07 } else { 0.0 });
             let stalemate = my_army == 0 && oarmy == 0 && years >= 1;
             if tired || stalemate || d > 90.0 {
                 // a clear victor may take the loser as its vassal
@@ -1631,7 +1632,7 @@ pub fn make_peace(w: &mut World, a: u32, b: u32) {
     w.log(LogKind::Peace, format!("Paz firmada entre {na} y {nb}"), x, y);
 }
 
-fn choose_target(w: &mut World, kid: u32) {
+pub(crate) fn choose_target(w: &mut World, kid: u32) {
     let enemies: Vec<u32> =
         w.wars.iter().filter_map(|x| if x.a == kid { Some(x.b) } else if x.b == kid { Some(x.a) } else { None }).collect();
     let mut best = None;
@@ -1670,10 +1671,13 @@ fn choose_target(w: &mut World, kid: u32) {
 pub fn siege_pressure(w: &mut World, cid: u32, attacker: u32) {
     let Some(c) = w.city(cid) else { return };
     let (cx, cy, defender) = (c.cx as f32 + 0.5, c.cy as f32 + 0.5, c.kingdom);
+    // a few soldiers are kept at bay by anyone at home, an army is not
+    let army = war::besieges(w, attacker, cid);
     let mut defended = false;
     w.spatial.for_each_near(cx, cy, 7.0, |idx| {
         if let Some(u) = w.units.get_idx(idx) {
-            if u.kingdom == Some(defender) && u.is_adult() && u.dist2(cx, cy) < 49.0 {
+            let fights = !army || u.job == Job::Warrior || u.is_king() || matches!(u.task, Task::Attack { .. });
+            if u.kingdom == Some(defender) && u.is_adult() && fights && u.dist2(cx, cy) < 49.0 {
                 defended = true;
             }
         }
@@ -1741,6 +1745,7 @@ fn capture_city(w: &mut World, cid: u32, new_k: u32) {
     mark_territory_dirty(w, cid);
     let winner = w.kingdom(new_k).map(|k| k.name.clone()).unwrap_or_default();
     w.log(LogKind::War, format!("{winner} conquista {name}"), cx, cy);
+    war::taken(w, old_k, new_k, cx, cy);
     lore::learn_by_conquest(w, old_k, new_k);
     books::looted(w, cid, new_k);
     heart::conquered(w, cid, new_k);

@@ -21,6 +21,7 @@ use crate::history::{self, YearStats};
 use crate::laws::Laws;
 use crate::lore;
 use crate::magic;
+use crate::war;
 use crate::wonders;
 use crate::names;
 use crate::path::Pathfinder;
@@ -124,6 +125,8 @@ pub struct World {
     pub earth: geology::Earth,
     /// Those with the gift of magic, and what the realms make of them.
     pub magic: magic::Arcana,
+    /// Armies in the field and battles past.
+    pub warfare: war::Warfare,
 }
 
 impl World {
@@ -178,6 +181,7 @@ impl World {
             books: Default::default(),
             earth: Default::default(),
             magic: Default::default(),
+            warfare: Default::default(),
         }
     }
 
@@ -227,6 +231,7 @@ impl World {
         sea::update(self);
         trade::update(self);
         defense::update(self);
+        war::update(self);
         magic::update(self);
         ecology::update(self);
         disasters::update(self);
@@ -235,6 +240,7 @@ impl World {
             geology::update_day(self);
             trade::update_day(self);
             civ::update(self);
+            war::update_day(self);
             genetics::update(self);
             society::update(self);
             tongue::update(self);
@@ -277,6 +283,7 @@ impl World {
                     let foe = u.attacker.and_then(|a| self.units.get(a)).and_then(|a| a.kingdom);
                     if foe.is_none_or(|f| self.at_war(realm, f)) {
                         civ::war_loss(self, realm, foe);
+                        war::fallen(self, realm, u.x, u.y);
                     }
                 }
                 let (x, y) = u.tile();
@@ -288,6 +295,7 @@ impl World {
             if species::is_sapient(u.species) {
                 heart::mourn(self, &u);
                 magic::lost(self, &u);
+                war::lost(self, &u);
             }
             if u.is_king() {
                 if let Some(k) = u.kingdom.and_then(|k| self.kingdom(k)) {

@@ -61,6 +61,21 @@ struct Arrow {
 
 const ARROW_TIME: f32 = 0.3;
 
+/// A stone or a ball thrown by a siege engine.
+struct Boulder {
+    from: (f32, f32),
+    to: (f32, f32),
+    fire: bool,
+    life: f32,
+}
+
+impl Boulder {
+    /// Seconds in the air.
+    fn time(fire: bool) -> f32 {
+        if fire { 0.3 } else { 0.75 }
+    }
+}
+
 /// A spell on its way: a wavering thread of light from hand to target.
 struct Thread {
     from: (f32, f32),
@@ -85,6 +100,7 @@ pub struct Fx {
     rings: Vec<Ring>,
     showers: Vec<Shower>,
     arrows: Vec<Arrow>,
+    boulders: Vec<Boulder>,
     threads: Vec<Thread>,
     flash: f32,
     shake: f32,
@@ -99,6 +115,7 @@ impl Fx {
             rings: Vec::new(),
             showers: Vec::new(),
             arrows: Vec::new(),
+            boulders: Vec::new(),
             threads: Vec::new(),
             flash: 0.0,
             shake: 0.0,
@@ -112,6 +129,7 @@ impl Fx {
         self.rings.clear();
         self.showers.clear();
         self.arrows.clear();
+        self.boulders.clear();
         self.flash = 0.0;
         self.shake = 0.0;
     }
@@ -302,6 +320,27 @@ impl Fx {
                     self.arrows.push(Arrow { from: (x0, y0), to: (x1, y1), life: ARROW_TIME });
                 }
             }
+            Event::Boulder { x0, y0, x1, y1, fire } => {
+                if self.boulders.len() < 60 {
+                    self.boulders.push(Boulder { from: (x0, y0), to: (x1, y1), fire, life: Boulder::time(fire) });
+                }
+                if fire {
+                    // flame and smoke at the muzzle
+                    for c in [0xffd050, 0xff8a30, 0xffd050] {
+                        self.spawn(x0, y0, 0.8, 1.6, 1.0, 0.25, 2.0, c, 0.0);
+                    }
+                    for _ in 0..8 {
+                        self.spawn(x0, y0, 0.8, 0.6, 1.0, 1.4, 2.0, 0xb0acac, -0.2);
+                    }
+                }
+            }
+            Event::Batter { x, y } => {
+                for _ in 0..6 {
+                    let c = *self.rng.pick(&[0x9a7a5a, 0xc8b08a, 0x8a8a96]);
+                    self.spawn(x, y, 0.5, 1.4, 1.8, 0.6, 1.0, c, 6.0);
+                }
+            }
+            Event::Clash { x, y } => self.rings.push(Ring { x, y, radius: 5.0, life: 0.6 }),
             Event::Spell { x0, y0, x1, y1, color } => {
                 if self.threads.len() < 100 {
                     let twist = self.rng.range_f32(0.0, 6.3);
@@ -341,6 +380,15 @@ impl Fx {
         self.rings.retain(|r| r.life > 0.0);
         self.arrows.iter_mut().for_each(|a| a.life -= dt);
         self.arrows.retain(|a| a.life > 0.0);
+        self.boulders.iter_mut().for_each(|b| b.life -= dt);
+        let landed: Vec<(f32, f32)> = self.boulders.iter().filter(|b| b.life <= 0.0).map(|b| b.to).collect();
+        self.boulders.retain(|b| b.life > 0.0);
+        for (x, y) in landed {
+            for _ in 0..10 {
+                let c = *self.rng.pick(&[0x8a8a96, 0xc8b08a, 0x6a5a4a]);
+                self.spawn(x, y, 0.3, 1.8, 2.6, 0.7, 2.0, c, 7.0);
+            }
+        }
         self.threads.iter_mut().for_each(|t| t.life -= dt);
         self.threads.retain(|t| t.life > 0.0);
 
@@ -442,6 +490,18 @@ impl Fx {
             let (tx, ty) = cam.world_to_screen(at((t - 0.12).max(0.0)).0, at((t - 0.12).max(0.0)).1);
             draw_line(tx, ty, hx, hy, s.max(1.0), col(0x5a3a22));
             draw_rectangle(hx - s / 2.0, hy - s / 2.0, s, s, col(0xe0e0e8));
+        }
+        for b in &self.boulders {
+            let t = 1.0 - b.life / Boulder::time(b.fire);
+            let (x, y) = (b.from.0 + (b.to.0 - b.from.0) * t, b.from.1 + (b.to.1 - b.from.1) * t);
+            let lift = 0.6 * (1.0 - t) + if b.fire { 0.6 } else { 3.2 } * 4.0 * t * (1.0 - t);
+            // its shadow runs along the ground
+            let (gx, gy) = cam.world_to_screen(x, y);
+            draw_ellipse(gx, gy, 1.4 * s, 0.7 * s, 0.0, col_a(0x10141c, 0.35));
+            let (sx, sy) = cam.world_to_screen(x, y - lift);
+            let r = if b.fire { 1.0 } else { 1.5 };
+            draw_circle(sx, sy, (r + 0.6) * s, col(0x2a2a30));
+            draw_circle(sx, sy, r * s, col(if b.fire { 0x6a6e7a } else { 0xb0b0b8 }));
         }
         for h in &self.threads {
             // it shoots out, then fades from the tail

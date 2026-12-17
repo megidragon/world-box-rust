@@ -465,6 +465,11 @@ pub(crate) fn of_realm(name: &str) -> String {
     of(&the_realm(name))
 }
 
+/// "al Reino de Valdor", "a la Horda de Xotl".
+pub(crate) fn to_realm(name: &str) -> String {
+    to(&the_realm(name))
+}
+
 pub(crate) fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())

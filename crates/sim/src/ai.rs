@@ -17,6 +17,7 @@ use crate::grid::{Grid, nearest_walkable, nearest_water, search_ring};
 use crate::heart::{self, Cause};
 use crate::laws::Law;
 use crate::magic;
+use crate::war::{self, Order};
 use crate::path::{Medium, PathResult, line_path_in};
 use crate::religion::{self, Tenet};
 use crate::roads;
@@ -256,7 +257,8 @@ fn react(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
             // after one on the hunt, and everyone else steps out of its way
             let beast = kind == Some(Kind::Predator);
             let duty = if beast { u.job == Job::Warrior && hunting } else { u.job == Job::Warrior || u.is_king() || d2 < 6.0 };
-            u.is_adult() && healthy && (brave && (!beast || hunting) || duty || u.attacker == Some(tid) || w.hearts.sworn(u.id, tid))
+            let beaten = kind == Some(Kind::Sapient) && d2 > 3.0 && war::routed(w, u);
+            u.is_adult() && healthy && !beaten && (brave && (!beast || hunting) || duty || u.attacker == Some(tid) || w.hearts.sworn(u.id, tid))
         }
         // beasts know better than to take on a monster, or to go on once
         // hurt; and the wary slip away from people unless they are cornered
@@ -856,11 +858,12 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         u.task = Task::Deliver;
         return;
     }
+    let soldier = u.job == Job::Warrior || u.is_king() && war::leads(w, u);
     // newcomers and strays make for their town
-    if u.dist2(hx as f32 + 0.5, hy as f32 + 0.5) > 26.0 * 26.0 && u.job != Job::Warrior && go_to(w, u, hx, hy + 2) {
+    if u.dist2(hx as f32 + 0.5, hy as f32 + 0.5) > 26.0 * 26.0 && !soldier && go_to(w, u, hx, hy + 2) {
         return;
     }
-    if u.job != Job::Warrior && heart::feasting(w, cid) {
+    if !soldier && heart::feasting(w, cid) {
         // the whole town gathers round the hall
         if u.dist2(hx as f32 + 0.5, hy as f32 + 2.5) < 20.0 && w.rng.chance(0.6) {
             u.task = Task::Wait { until: w.tick + 10 + w.rng.below(25) as u64 };
@@ -889,7 +892,7 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         return;
     }
     let busy = match u.job {
-        Job::Warrior => {
+        _ if soldier => {
             warrior(w, u, hx, hy);
             true
         }
@@ -899,7 +902,7 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         Job::Woodcutter => !wood_full && find_tree(w, u, cid, hx, hy),
         Job::Miner => dig(w, u, cid, hx, hy, stone_full),
         Job::Builder => find_build(w, u, cid) || find_road(w, u, cid) || (!wood_full && find_tree(w, u, cid, hx, hy)),
-        Job::None => false,
+        Job::Warrior | Job::None => false,
     };
     if !busy {
         wander_near(w, u, hx, hy + 2, 6);
@@ -968,13 +971,38 @@ fn city_to_join(w: &World, u: &Unit) -> Option<(u32, i32, i32)> {
 
 /// The region a creature stands on or, for one swimming, that of the shore
 /// next to it.
-fn land_of(g: &Grid, u: &Unit) -> Option<u32> {
+pub(crate) fn land_of(g: &Grid, u: &Unit) -> Option<u32> {
     let (x, y) = u.tile();
     let (x, y) = if species::wades(u.species) { nearest_walkable(g, x, y, 5)? } else { (x, y) };
     g.in_bounds(x, y).then(|| g.region[g.idx(x, y)])
 }
 
 fn warrior(w: &mut World, u: &mut Unit, hx: i32, hy: i32) {
+    match war::orders(w, u) {
+        Some(Order::March(city)) => {
+            let near = w.city(city).is_some_and(|c| u.dist2(c.cx as f32 + 0.5, c.cy as f32 + 0.5) <= 36.0);
+            u.task = if near { Task::Siege { city } } else { Task::March { city } };
+            return;
+        }
+        Some(Order::Gather(x, y)) => {
+            if u.dist2(x as f32 + 0.5, y as f32 + 0.5) > 14.0 {
+                if go_to(w, u, x, y) {
+                    return;
+                }
+            } else if w.rng.chance(0.7) {
+                u.task = Task::Wait { until: w.tick + 10 + w.rng.below(30) as u64 };
+                return;
+            } else {
+                wander_near(w, u, x, y, 3);
+                return;
+            }
+        }
+        Some(Order::Guard) => {
+            wander_near(w, u, hx, hy, 9);
+            return;
+        }
+        None => {}
+    }
     if let Some(kid) = u.kingdom {
         let target = w.kingdom(kid).and_then(|k| k.target);
         // Three in four warriors march; the rest guard home.
@@ -2047,6 +2075,7 @@ fn strike(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitId) {
         if u.kingdom.is_some_and(|k| lore::knows(w, k, Lore::Tactics)) {
             dmg += (dmg / 5).max(1);
         }
+        dmg = (dmg as f32 * war::spur(w, u)).round() as i32;
     }
     dmg += defense::WEAPONS[u.weapon.min(3) as usize].1;
     if !u.is_adult() {
@@ -2068,10 +2097,11 @@ pub(crate) fn wound(w: &mut World, u: &mut Unit, def: &SpeciesDef, target: UnitI
     if t.hp <= 0 {
         t.dead = true;
     }
-    let (tx, ty, killed, prey) = (t.x, t.y, t.dead, t.species);
+    let (tx, ty, killed, prey, side) = (t.x, t.y, t.dead, t.species, t.kingdom);
     let victim = if killed && w.hearts.sworn(u.id, target) { t.name.clone() } else { String::new() };
     let fighter = |s| species::is_sapient(s) || species::def(s).kind == species::Kind::Monster;
     w.push_event(Event::Hit { x: tx, y: ty, battle: fighter(u.species) && fighter(prey) });
+    war::blow(w, u.kingdom, side, tx, ty);
     if !killed {
         if species::is_sapient(prey) {
             heart::rally(w, target, u.id);
@@ -2158,8 +2188,16 @@ fn march(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32) {
         u.task = Task::Idle;
         return;
     };
+    if war::holds(w, u, city) {
+        u.task = Task::Idle;
+        u.path.clear();
+        return;
+    }
     if u.dist2(cx as f32 + 0.5, cy as f32 + 0.5) <= 36.0 {
         u.task = Task::Siege { city };
+        return;
+    }
+    if !war::keeps_rank(w, u, cx as f32 + 0.5, cy as f32 + 0.5) {
         return;
     }
     if u.path.is_empty() {
@@ -2184,8 +2222,16 @@ fn siege(w: &mut World, u: &mut Unit, def: &SpeciesDef, city: u32) {
         u.task = Task::March { city };
         return;
     }
+    if war::holds(w, u, city) {
+        u.task = Task::Idle;
+        u.path.clear();
+        return;
+    }
+    let chore = war::chore(w, u, city).filter(|&(x, y)| u.dist2(x as f32 + 0.5, y as f32 + 0.5) > 5.0);
     if !u.path.is_empty() {
         step(w, u, def);
+    } else if let Some((x, y)) = chore {
+        navigate(w, u, x, y, 600);
     } else if w.rng.chance(0.04) {
         let (x, y) = (cx + w.rng.range(-3, 4), cy + w.rng.range(-3, 4));
         if w.grid.walkable(x, y) {

@@ -70,6 +70,8 @@ pub struct Icons {
     pub muse: Spr,
     pub gift: Spr,
     pub silence: Spr,
+    pub promote: Spr,
+    pub rouse: Spr,
     pub hand: Spr,
     pub traits: Spr,
     pub road: Spr,
@@ -107,6 +109,11 @@ pub struct Art {
     /// By `events::Emote`.
     pub emotes: [Spr; 4],
     pub crown: Spr,
+    /// A tent with the realm's pennant.
+    pub tent: Spr,
+    pub tent_mask: Option<Spr>,
+    /// Siege engines at rest and as they strike, by `war::EngineKind`.
+    pub engines: [[Spr; 2]; 3],
     pub carry: [Spr; 7],
     /// [mineral][nearly spent, plenty left]
     pub lodes: [[Spr; 2]; MINERALS.len()],
@@ -460,6 +467,37 @@ const TOWER: Rows = &[
     "..TT..", "..pT..", "sSsSsS", "ssssss", ".sdss.", ".ssss.", ".sSss.", ".ssss.", ".ssds.", ".Ssss.", ".ssss.", "ssddss",
 ];
 const TOWER_PAL: Pal = &[('s', 0xa0a0ac), ('S', 0x64646e), ('d', 0x241e28), ('p', 0x6a4426)];
+/// A soldier's tent.
+const TENT: Rows = &["....p....", "....TT...", "...cc....", "..cwcc...", ".cwwdcc..", ".cwddcCc.", "cwwddcCCc"];
+const TENT_PAL: Pal = &[('p', 0x6a4426), ('c', 0xd8ccae), ('w', 0xf0e8d0), ('C', 0xb0a282), ('d', 0x3a2c28)];
+/// Ram under its roof, catapult and cannon, all facing right.
+const ENGINES: [[Rows; 2]; 3] = [
+    [
+        &["..rrrrrr...", ".rRRRRRRr..", "..p....p...", "..phhhhhhmm", "..p....pmm.", "..pppppp...", ".kok..kok..", "..k....k..."],
+        &["..rrrrrr...", ".rRRRRRRr..", "..p....p...", "..p.hhhhhhmm", "..p....p.mm", "..pppppp...", ".kok..kok..", "..k....k..."],
+    ],
+    [
+        &["............", "ss..........", "sshh...p....", "...hhh.p....", ".....hhp....", "..hhhhhhhhh.", ".kok...kok..", "..k.....k..."],
+        &["......h.....", "......hh....", ".......h....", ".......hp...", ".......hp...", "..hhhhhhhhh.", ".kok...kok..", "..k.....k..."],
+    ],
+    [
+        &[".......ggg", "...gggggGk", "..ggggGGG.", "..hgGGG...", ".hhkok....", "hh..k....."],
+        &["......ggg.", "..gggggGky", ".ggggGGG.o", ".hgGGG....", "hhkok.....", "h..k......"],
+    ],
+];
+const ENGINE_PAL: Pal = &[
+    ('r', 0x9a7a4a),
+    ('R', 0x7a5c34),
+    ('p', 0x6a4426),
+    ('h', 0xa67846),
+    ('m', 0x8a8a96),
+    ('k', 0x3a2c24),
+    ('o', 0x8a6236),
+    ('s', 0xa8a8b0),
+    ('g', 0x6a6e7a),
+    ('G', 0x4a4e5a),
+    ('y', 0xffd050),
+];
 /// Temple with the faith's emblem on its spire.
 const TEMPLE: Rows = &[
     "...TT...", "..TTTT..", "...TT...", "..rRRr..", ".rRRRRr.", "rRRRRRRr", ".wcwwcw.", ".wcwwcw.", ".wcwdcw.", "wwwwwwww", "SSSSSSSS",
@@ -1140,6 +1178,36 @@ const I_SILENCE: Rows = &[
     "rr..........",
     "............",
 ];
+/// A plumed helmet under a star.
+const I_PROMOTE: Rows = &[
+    ".....Y......",
+    "...YYWYY....",
+    "....YYY..rr.",
+    "...Y...Yrrr.",
+    "...cccc.rrr.",
+    "..cCCCCcrr..",
+    ".cCCCCCCcr..",
+    ".cCCCCCCc...",
+    ".cCkkCkkc...",
+    ".cC..C..c...",
+    ".cCc.C.cc...",
+    "..cc...c....",
+];
+/// A war horn being blown.
+const I_ROUSE: Rows = &[
+    ".........y..",
+    "......o...y.",
+    "..AAA..o...y",
+    ".AhhhA..o..y",
+    ".Ahhhho.o..y",
+    "..hhhh..o..y",
+    "..uhhh.o...y",
+    "...uhho...y.",
+    "....uhh..y..",
+    ".....uhh....",
+    "......uuYY..",
+    "........YY..",
+];
 /// What people feel, drawn over their heads: love, joy, sorrow and anger.
 const EMOTES: [Rows; 4] = [
     &[".pp.pp.", "pppplpp", "ppppppp", ".ppppp.", "..ppp..", "...p..."],
@@ -1407,6 +1475,9 @@ impl Art {
             rows.map(|r| b.outlined(r, &pal))
         });
         let tower = b.outlined(TOWER, TOWER_PAL);
+        let tent = b.outlined(TENT, TENT_PAL);
+        let tent_mask = b.mask_ex(TENT, true);
+        let engines = ENGINES.map(|e| e.map(|r| b.outlined(r, ENGINE_PAL)));
         let tower_mask = b.mask_ex(TOWER, true);
         let walls = [b.ascii(PALISADE, WALL_PAL), b.ascii(STONE_WALL, WALL_PAL)];
         let temple = b.outlined(TEMPLE, TEMPLE_PAL);
@@ -1474,6 +1545,8 @@ impl Art {
             muse: b.ascii(I_MUSE, ICON_PAL),
             gift: b.ascii(I_GIFT, ICON_PAL),
             silence: b.ascii(I_SILENCE, ICON_PAL),
+            promote: b.ascii(I_PROMOTE, ICON_PAL),
+            rouse: b.ascii(I_ROUSE, ICON_PAL),
             hand: b.ascii(I_HAND, ICON_PAL),
             traits: b.ascii(I_TRAITS, ICON_PAL),
             road: b.ascii(I_ROAD, &[('u', 0x7a5a36), ('h', 0xd0a872)]),
@@ -1516,6 +1589,9 @@ impl Art {
             ghost,
             emotes,
             crown,
+            tent,
+            tent_mask,
+            engines,
             carry,
             lodes,
             tower,

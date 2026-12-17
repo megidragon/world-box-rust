@@ -15,6 +15,7 @@ use orbis_sim::terrain::{Biome, Flora, Terrain};
 use orbis_sim::trade::Caravan;
 use orbis_sim::traits::Trait;
 use orbis_sim::unit::{Resource, Unit, UnitId};
+use orbis_sim::war::{self, Army, Engine};
 
 use crate::art::Art;
 use crate::camera::Camera;
@@ -126,6 +127,9 @@ impl Scene {
                 self.caravan_rows[(ty - y0) as usize].push(c.id);
             }
         }
+        // what armies leave standing on the ground
+        let tents: Vec<(i32, i32, u32)> =
+            ctx.world.warfare.armies.iter().flat_map(|a| war::tents(ctx.world, a).into_iter().map(|(x, y)| (x, y, a.realm))).collect();
         let s = ctx.cam.tile_px / 4.0;
         let mut row_units: Vec<&Unit> = Vec::new();
         let mut row_convoys: Vec<&Caravan> = Vec::new();
@@ -149,6 +153,15 @@ impl Scene {
                 let (_, h) = ctx.art.size(spr);
                 let (bx, by) = ctx.cam.world_to_screen(x as f32, (y + 1) as f32);
                 ctx.art.draw(spr, bx, by - h * s, s, false, WHITE);
+            }
+            for &(x, _, realm) in tents.iter().filter(|t| t.1 == y && t.0 >= x0 - 1 && t.0 <= x1 + 1) {
+                let (w, h) = ctx.art.size(ctx.art.tent);
+                let (bx, by) = ctx.cam.world_to_screen(x as f32 + 0.5, (y + 1) as f32);
+                let (sx, sy) = ((bx - w * s / 2.0).round(), (by - h * s).round());
+                ctx.art.draw(ctx.art.tent, sx, sy, s, false, WHITE);
+                if let Some(m) = ctx.art.tent_mask {
+                    ctx.art.draw(m, sx, sy, s, false, team_color(ctx.world, Some(realm)));
+                }
             }
             for &bid in &self.building_rows[row] {
                 if let Some(b) = ctx.world.building(bid) {
@@ -188,6 +201,10 @@ impl Scene {
             }
             for u in row_units.iter().filter(|u| !species::swims(u.species)) {
                 draw_unit(ctx, u, s);
+            }
+            // over its crew, who would hide it otherwise
+            for (a, e) in war::engines(ctx.world).filter(|(_, e)| e.y == y && e.x >= x0 - 2 && e.x <= x1 + 2) {
+                draw_engine(ctx, a, e, s);
             }
         }
         self.draw_tornadoes(ctx, s);
@@ -514,6 +531,7 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     } else {
         0
     };
+    let army = if sapient && u.is_adult() { u.kingdom.and_then(|k| ctx.world.warfare.army(k)) } else { None };
     let pale = u.has(Trait::Albino);
     let (spr, mask) = match (u.is_adult() || !sapient, pale) {
         (true, false) => (ua.frames[frame], ua.masks[frame]),
@@ -544,6 +562,11 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         sy = (sy - (7.0 + glide) * s).round();
     }
 
+    if army.is_some_and(|a| a.bearer == Some(u.id)) {
+        // behind the bearer, held high over everybody
+        let px = if flip { sx + (w - 1.0) * s } else { sx };
+        draw_standard(px, sy + (h - 2.0) * s, h + 7.0, s, team_color(ctx.world, u.kingdom), ctx.time + u.id.idx as f64);
+    }
     if Some(u.id) == ctx.selected_unit {
         let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin() as f32;
         draw_ellipse_lines(bx, by + s * 0.5, (w * 0.5 + 1.5) * s, 1.5 * s, 0.0, s.max(1.0), col_a(ui::ACCENT, 0.5 + 0.5 * pulse));
@@ -605,6 +628,18 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
             }
         }
     }
+    if army.is_some_and(|a| a.general == Some(u.id)) {
+        // a tall plume in the realm's colour, beside the crown if they wear one
+        let c = team_color(ctx.world, u.kingdom);
+        let (mid, back) = (sx + (w / 2.0).floor() * s, if flip { s } else { -s });
+        let off = if u.is_king() { back * 4.0 } else { 0.0 };
+        draw_rectangle(mid + off - s, sy - 4.0 * s, 3.0 * s, 5.0 * s, col(0x241a14));
+        draw_rectangle(mid + off + back - s, sy - 5.0 * s, 3.0 * s, 4.0 * s, col(0x241a14));
+        draw_rectangle(mid + off, sy - 3.0 * s, s, 3.0 * s, c);
+        draw_rectangle(mid + off + back, sy - 4.0 * s, s, 2.0 * s, c);
+        draw_rectangle(mid + off, sy - 4.0 * s, s, s, Color::new((c.r + 0.35).min(1.0), (c.g + 0.35).min(1.0), (c.b + 0.35).min(1.0), 1.0));
+        draw_rectangle(mid + off - s, sy, 3.0 * s, s, col(0xffd040));
+    }
     if u.is_king() {
         art.draw(art.crown, sx + ((w - 5.0) / 2.0).floor() * s, sy - 3.0 * s, s, false, WHITE);
     }
@@ -637,6 +672,40 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
         let top = sy - if u.is_king() { 5.0 } else { 2.0 } * s;
         draw_rectangle(sx, top, bw, bh, col(ui::SHADOW));
         draw_rectangle(sx, top, bw * frac, bh, if frac > 0.5 { col(ui::GREEN) } else { col(ui::RED) });
+    }
+}
+
+/// A siege engine facing the town, with its frame going up while it is built.
+fn draw_engine(ctx: &SceneCtx, a: &Army, e: &Engine, s: f32) {
+    let art = ctx.art;
+    let spr = art.engines[e.kind as usize][e.recoils() as usize];
+    let (w, h) = art.size(spr);
+    let (bx, by) = ctx.cam.world_to_screen(e.x as f32 + 0.5, (e.y + 1) as f32);
+    let (sx, sy) = ((bx - w * s / 2.0).round(), (by - h * s).round());
+    let aim = a.goal.and_then(|c| ctx.world.city(c)).map_or(e.aim.0, |c| c.cx);
+    let flip = aim < e.x;
+    if e.done() {
+        art.draw(spr, sx, sy, s, flip, WHITE);
+        return;
+    }
+    let part = e.work as f32 / e.kind.info().work as f32;
+    art.draw(spr, sx, sy, s, flip, Color::new(0.75, 0.7, 0.6, 0.35 + 0.4 * part));
+    draw_rectangle(sx, by + s, w * s, 2.0 * s, col(ui::SHADOW));
+    draw_rectangle(sx, by + s, (w * s * part).round(), 2.0 * s, col(ui::ACCENT));
+}
+
+/// A standard on its pole, the cloth waving; (x, y) is the foot of the pole.
+pub fn draw_standard(x: f32, y: f32, tall: f32, s: f32, c: Color, time: f64) {
+    draw_rectangle(x - s, y - tall * s, 3.0 * s, tall * s, col(0x241a14));
+    draw_rectangle(x, y - tall * s, s, tall * s, col(0xb08040));
+    draw_rectangle(x - s, y - (tall + 1.0) * s, 3.0 * s, s, col(0xffd040));
+    for k in 0..6 {
+        let wave = ((time * 6.0 - k as f64 * 0.9).sin() * 0.8 * (k as f64 / 5.0)).round() as f32;
+        let len = if k == 5 { 3.0 } else { 5.0 };
+        let (cx, cy) = (x + (k as f32 + 1.0) * s, y + (wave - tall) * s);
+        draw_rectangle(cx, cy - s, s, (len + 2.0) * s, col(0x241a14));
+        draw_rectangle(cx, cy, s, len * s, c);
+        draw_rectangle(cx, cy + 2.0 * s, s, s, Color::new((c.r * 1.3 + 0.2).min(1.0), (c.g * 1.3 + 0.2).min(1.0), (c.b * 1.3 + 0.2).min(1.0), 1.0));
     }
 }
 

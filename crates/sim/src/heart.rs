@@ -63,6 +63,9 @@ pub enum Cause {
     Marvel,
     Dread,
     Banished,
+    Triumph,
+    Defeat,
+    Roused,
 }
 
 pub struct CauseInfo {
@@ -100,6 +103,9 @@ impl Cause {
             Cause::Marvel => ("Vio un hechizo que ayudó a los suyos", 7, 0.6),
             Cause::Dread => ("Vio desbocarse un hechizo", -14, 0.8),
             Cause::Banished => ("Tuvo que huir por su magia", -30, 3.0),
+            Cause::Triumph => ("Luchó en una batalla ganada", 16, 2.0),
+            Cause::Defeat => ("Luchó en una batalla perdida", -12, 1.0),
+            Cause::Roused => ("Los dioses le dieron ánimos en la guerra", 14, 1.0),
         };
         CauseInfo { text, weight, years }
     }

@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 53] = [
+pub const ALL: [Achievement; 57] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -74,10 +74,16 @@ pub const ALL: [Achievement; 53] = [
     a("cima", "La cima del arte", "Que alguien llegue a lo más alto de su magia."),
     a("refugio", "Tierra de refugio", "Que una ciudad acoja a alguien perseguido por su magia."),
     a("arcana", "Corona y magia", "Que un reino tenga un soberano con magia."),
+    a("batalla", "La gran batalla", "Que veinte soldados o más se enfrenten en una batalla."),
+    a("estratega", "Genio militar", "Que alguien gane cinco batallas al mando de su ejército."),
+    a("estandarte", "El honor recobrado", "Que un reino recupere el estandarte que perdió."),
+    a("brecha", "Brecha", "Que una máquina de asedio abra una brecha en una muralla."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
-const PHRASES: [(&str, &str); 22] = [
+const PHRASES: [(&str, &str); 24] = [
+    ("recupera su estandarte", "estandarte"),
+    ("abre brecha", "brecha"),
     ("descubre que tiene el don", "don"),
     ("la cima de la magia", "cima"),
     ("halla refugio en", "refugio"),
@@ -274,6 +280,12 @@ impl Achievements {
         }
         if w.earth.lost >= 500 {
             self.unlock("mareas");
+        }
+        if w.warfare.battles.iter().any(|b| b.force[0] + b.force[1] >= 20) {
+            self.unlock("batalla");
+        }
+        if w.warfare.records.iter().any(|r| r.won >= 5) {
+            self.unlock("estratega");
         }
         if w.living_cities().any(|c| c.gold >= 250) {
             self.unlock("arcas");

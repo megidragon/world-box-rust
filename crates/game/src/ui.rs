@@ -27,12 +27,13 @@ use orbis_sim::events::LogKind;
 use orbis_sim::species::{self, Kind};
 use orbis_sim::terrain::Terrain;
 use orbis_sim::unit::{Job, Task, Work};
+use orbis_sim::war::{self, Stage};
 
 use crate::art::Art;
 use crate::game::{Game, SPEEDS, Selection, era_label};
 use crate::saves::{self, Slot};
 use crate::palette::{col, col_a, ui};
-use crate::scene::team_color;
+use crate::scene::{draw_standard, team_color};
 use crate::text;
 use crate::tools::Icon;
 
@@ -172,6 +173,11 @@ fn genre_color(g: Genre) -> u32 {
 }
 
 /// "A, B y C".
+/// What is proper to a realm's name: "Valdor", of "Reino de Valdor".
+fn proper(name: &str) -> &str {
+    name.rsplit_once(" de ").map_or(name, |n| n.1)
+}
+
 fn listed(names: &[&str]) -> String {
     match names {
         [most @ .., last] if !most.is_empty() => {
@@ -432,6 +438,7 @@ impl Game {
         }
         let mut cx = Ctx { s, mouse: vec2(mx, my), pressed, over: false, clicked: std::cell::Cell::new(false) };
         self.city_labels(&cx);
+        self.war_marks(&cx);
         self.lode_label(&cx);
         self.toasts_ui(&mut cx);
         self.top_bar(&mut cx);
@@ -472,6 +479,9 @@ impl Game {
         }
         if self.show_letters {
             self.letters_dialog(&mut cx);
+        }
+        if self.show_wars {
+            self.wars_dialog(&mut cx);
         }
         if self.show_help {
             self.help(&mut cx);
@@ -535,6 +545,50 @@ impl Game {
                 let p = c.siege_progress().min(1.0);
                 draw_rectangle(x, y + 10.0 * ls, w, 2.0 * ls, col(ui::SHADOW));
                 draw_rectangle(x, y + 10.0 * ls, w * p, 2.0 * ls, col(ui::RED));
+            }
+        }
+    }
+
+    /// Crossed swords over the battles being fought and, from afar, the
+    /// standards of the armies on campaign.
+    fn war_marks(&self, cx: &Ctx) {
+        let w = &self.world;
+        let art = &self.art;
+        let now = get_time();
+        let on_screen = |x: f32, y: f32| x > -20.0 && y > -20.0 && x < screen_width() + 20.0 && y < screen_height() + 20.0;
+        if !self.cam.detailed() {
+            let s = (cx.s - 1.0).max(1.0);
+            for a in w.warfare.armies.iter().filter(|a| !matches!(a.stage, Stage::Muster)) {
+                let Some(g) = a.general.and_then(|g| w.units.get(g)) else { continue };
+                let (x, y) = self.cam.world_to_screen(g.x, g.y);
+                if on_screen(x, y) {
+                    draw_standard(x.round(), y.round(), 11.0, s, team_color(w, Some(a.realm)), now + a.realm as f64);
+                }
+            }
+        }
+        for f in w.warfare.fights.iter().filter(|f| f.named) {
+            let (x, y) = self.cam.world_to_screen(f.x, f.y);
+            if !on_screen(x, y) {
+                continue;
+            }
+            let s = cx.s;
+            let bob = ((now * 4.0).sin() * 1.5) as f32;
+            let up = if self.cam.detailed() { 5.0 * self.cam.tile_px } else { 14.0 * s };
+            let (ix, iy) = ((x - 6.0 * s).round(), (y - up - (12.0 - bob) * s).round());
+            for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                art.draw(art.icons.war, ix + dx * s, iy + dy * s, s, false, col(ui::SHADOW));
+            }
+            art.draw(art.icons.war, ix, iy, s, false, WHITE);
+            // how many stand on either side
+            let (a, b) = (f.here[0].to_string(), f.here[1].to_string());
+            let aw = text::width(art, &a, s);
+            let (ca, cb) = (crate::palette::kingdom(f.colors[0]), crate::palette::kingdom(f.colors[1]));
+            let bw = text::width(art, &b, s);
+            let (ly, gap) = (iy + 2.0 * s, 3.0 * s);
+            for (t, tx, tw, c) in [(&a, ix - gap - aw - 3.0 * s, aw, ca), (&b, ix + 12.0 * s + gap, bw, cb)] {
+                draw_rectangle(tx, ly - 1.0 * s, tw + 3.0 * s, 10.0 * s, col_a(ui::BG, 0.85));
+                draw_rectangle(tx, ly + 8.0 * s, tw + 3.0 * s, s, c);
+                text::draw(art, t, tx + 2.0 * s, ly, s, col(ui::TEXT));
             }
         }
     }
@@ -846,6 +900,8 @@ impl Game {
         cx.claim(r);
         panel(r, s);
         text::draw(art, &format!("Reinos ({})", realms.len()), r.x + 5.0 * s, r.y + 5.0 * s, s, col(ui::ACCENT));
+        let label = "Guerras (J)";
+        let (_, wars_click) = text_button(cx, art, label, r.x + w - text::width(art, label, s) - 11.0 * s, r.y + 2.0 * s, 12.0 * s, self.show_wars);
         let mut pick = None;
         let mut hovered: Option<(u32, f32)> = None;
         for (k, realm) in realms.iter().take(shown).enumerate() {
@@ -897,6 +953,9 @@ impl Game {
             if let Some(st) = studying {
                 text::draw(art, &st, tr.x + 6.0 * s, tr.y + 17.0 * s + wrapped.len() as f32 * 9.0 * s, s, col(ui::DIM));
             }
+        }
+        if wars_click {
+            self.toggle_wars();
         }
         if let Some(c) = pick {
             if let Some(city) = self.world.city(c) {
@@ -978,6 +1037,18 @@ impl Game {
                     if u.kingdom.is_some_and(|k| w.magic.standing(k).court == Some(u.id)) {
                         lines.push(Line::Text("Sirve en la corte con su magia".to_string(), col(ARCANE)));
                     }
+                }
+                if let Some(a) = u.kingdom.and_then(|k| w.warfare.army(k)).filter(|_| sapient) {
+                    if a.general == Some(u.id) {
+                        lines.push(Line::Text(format!("Al mando del ejército ({} en armas)", a.men), col(GOLD)));
+                        lines.push(Line::Text(capitalise(&war::status(w, a)), col(ui::DIM)));
+                    } else if a.bearer == Some(u.id) {
+                        lines.push(Line::Text("Porta el estandarte de su reino".to_string(), col(GOLD)));
+                    }
+                }
+                if let Some(r) = w.warfare.record(u.id) {
+                    let n = |n: u16, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+                    lines.push(Line::Pair("Batallas", format!("{}, {}", n(r.won, "ganada"), n(r.lost, "perdida")), col(ui::TEXT)));
                 }
                 if let Some(d) = (u.illness > 0).then(|| w.diseases.get(u.illness as usize - 1)).flatten() {
                     lines.push(Line::Pair("Enfermo de", d.name.clone(), col(0x9ad060)));
@@ -1269,6 +1340,17 @@ impl Game {
                         if let Some(o) = w.kingdom(other) {
                             lines.push(Line::Text(format!("En guerra con {}", o.name), col(ui::RED)));
                         }
+                    }
+                    if let Some(a) = w.warfare.army(k.id) {
+                        let who = a.general.and_then(|g| w.units.get(g)).map_or(String::new(), |g| format!(" al mando de {}", g.name));
+                        lines.push(Line::Text(format!("Su ejército, {} en armas{who}, {}", a.men, war::status(w, a)), col(GOLD)));
+                    }
+                    let won: Vec<&str> = war::trophies_of(w, k.id).map(|t| t.name.as_str()).collect();
+                    if !won.is_empty() {
+                        lines.push(Line::Text(format!("Guarda el estandarte de {}", listed(&won)), col(GOLD)));
+                    }
+                    if let Some(h) = w.warfare.trophies.iter().find(|t| t.of == k.id).and_then(|t| w.kingdom(t.by)) {
+                        lines.push(Line::Text(format!("Perdió su estandarte a manos de {}", h.name), col(0xd8a8a0)));
                     }
                 }
                 if c.siege > 0 {
@@ -1832,6 +1914,239 @@ impl Game {
         }
         if close || cx.outside(r) {
             self.show_letters = false;
+        }
+    }
+
+    /// The wars going on with their armies, the battles of the past, and
+    /// those who made a name in them.
+    fn wars_dialog(&mut self, cx: &mut Ctx) {
+        const ROWS: usize = 18;
+        let s = cx.s;
+        let art = &self.art;
+        let w = &self.world;
+        let (dw, row_h) = (400.0 * s, 10.0 * s);
+        let dh = 24.0 * s + (ROWS + 1) as f32 * row_h + 6.0 * s + 3.0 * 9.0 * s + 22.0 * s;
+        let r = Rect::new(((screen_width() - dw) / 2.0).round(), ((screen_height() - dh) / 2.0).round(), dw, dh);
+        cx.over = true;
+        panel(r, s);
+        let (left, right) = (r.x + 8.0 * s, r.x + dw - 8.0 * s);
+        let (mut tab, mut page) = (self.wars_tab, self.wars_page);
+        let mut bx = left;
+        for (i, name) in ["Guerras", "Batallas", "Honores"].iter().enumerate() {
+            let (b, clicked) = text_button(cx, art, name, bx, r.y + 4.0 * s, 12.0 * s, self.wars_tab == i);
+            if clicked {
+                (tab, page) = (i, 0);
+            }
+            bx += b.w + 2.0 * s;
+        }
+        let top = r.y + 24.0 * s;
+        let fy = top + (ROWS + 1) as f32 * row_h + 4.0 * s;
+        draw_rectangle(r.x + 6.0 * s, fy - 2.0 * s, dw - 12.0 * s, s, col(ui::BORDER));
+        let foot = |lines: &[(String, u32)]| {
+            let wrapped = lines.iter().flat_map(|(t, c)| text::wrap(art, t, s, dw - 16.0 * s).into_iter().map(move |l| (l, *c)));
+            for (k, (part, c)) in wrapped.take(4).enumerate() {
+                text::draw(art, &part, left, fy + 2.0 * s + k as f32 * 9.0 * s, s, col(c));
+            }
+        };
+        let cut = |t: &str, x: f32, y: f32, room: f32, c: Color| text::draw(art, &text::fit(art, t, s, room), x, y, s, c);
+        let about = |t: String| text::draw(art, &t, right - text::width(art, &t, s), r.y + 7.0 * s, s, col(ui::DIM));
+        let chip = |x: f32, y: f32, c: Color| draw_rectangle(x, y, 6.0 * s, 6.0 * s, c);
+        let mut go: Option<(f32, f32)> = None;
+        let mut pages = 1;
+        match self.wars_tab {
+            0 => {
+                const EACH: usize = 6;
+                let wars = &w.wars;
+                pages = wars.len().div_ceil(ROWS / EACH).max(1);
+                page = page.min(pages - 1);
+                about(match wars.len() {
+                    0 => "El mundo está en paz".to_string(),
+                    1 => "1 guerra en curso".to_string(),
+                    n => format!("{n} guerras en curso"),
+                });
+                for (k, war) in wars.iter().skip(page * (ROWS / EACH)).take(ROWS / EACH).enumerate() {
+                    let y = top + (k * EACH) as f32 * row_h;
+                    let sides = [war.a, war.b].map(|k| w.kingdom(k));
+                    let (Some(a), Some(b)) = (sides[0], sides[1]) else { continue };
+                    let since = w.day().saturating_sub(war.since);
+                    let long = match since / DAYS_PER_YEAR {
+                        0 => "desde este año".to_string(),
+                        1 => "desde hace un año".to_string(),
+                        n => format!("desde hace {n} años"),
+                    };
+                    let mut x = left;
+                    x += cut(&a.name, x, y, 140.0 * s, col(ui::ACCENT));
+                    x += text::draw(art, " contra ", x, y, s, col(ui::DIM));
+                    cut(&b.name, x, y, 140.0 * s, col(ui::ACCENT));
+                    text::draw(art, &long, right - text::width(art, &long, s), y, s, col(ui::DIM));
+                    for (i, side) in [a, b].into_iter().enumerate() {
+                        let y = y + (1 + i * 2) as f32 * row_h;
+                        let row = Rect::new(r.x + 5.0 * s, y - 2.0 * s, dw - 10.0 * s, 2.0 * row_h);
+                        let army = w.warfare.army(side.id);
+                        let general = army.and_then(|a| a.general).and_then(|g| w.units.get(g));
+                        if cx.hit(row) {
+                            draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+                            if cx.pressed {
+                                let seat = side.capital.and_then(|c| w.city(c)).map(|c| (c.cx as f32 + 0.5, c.cy as f32 + 0.5));
+                                go = general.map(|g| (g.x, g.y)).or(seat);
+                            }
+                        }
+                        chip(left + 6.0 * s, y, crate::palette::kingdom(side.color));
+                        let line = match army {
+                            Some(a) => {
+                                let who = general.map_or(String::new(), |g| format!(" al mando de {}", g.name));
+                                format!("{} en armas{who}: {}", a.men, war::status(w, a))
+                            }
+                            None => "Sin ejército: solo le queda la guardia de sus ciudades".to_string(),
+                        };
+                        cut(&line, left + 16.0 * s, y, right - left - 18.0 * s, col(if army.is_some() { ui::TEXT } else { ui::DIM }));
+                        let n = |n: u32, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
+                        let mut facts = vec![
+                            n(war.gains[i], "ciudad tomada", "ciudades tomadas"),
+                            n(war.losses[i], "persona caída", "personas caídas"),
+                        ];
+                        if let Some(e) = army.and_then(|a| a.engine) {
+                            let name = e.kind.info().name.to_lowercase();
+                            facts.push(if e.done() { format!("{name} en posición") } else { format!("{name} en construcción") });
+                        }
+                        text::draw(art, &facts.join(" · "), left + 16.0 * s, y + 9.0 * s, s, col(ui::DIM));
+                    }
+                }
+                if wars.is_empty() {
+                    text::draw(art, "Ningún reino está en guerra.", left, top, s, col(ui::DIM));
+                }
+                foot(&[("Haz clic en un bando para ir a su ejército o, si no lo tiene, a su capital.".to_string(), ui::DIM)]);
+            }
+            1 => {
+                let list = &w.warfare.battles;
+                pages = list.len().div_ceil(ROWS).max(1);
+                page = page.min(pages - 1);
+                about(match w.warfare.fought {
+                    1 => "1 batalla".to_string(),
+                    n => format!("{n} batallas"),
+                });
+                let columns = [left, left + 28.0 * s, left + 204.0 * s, right - 42.0 * s];
+                for (x, t) in columns.iter().zip(["Año", "Batalla", "Vence y pierde", "Fuerzas"]) {
+                    text::draw(art, t, *x, top, s, col(ui::DIM));
+                }
+                let mut read = None;
+                for (k, b) in list.iter().rev().skip(page * ROWS).take(ROWS).enumerate() {
+                    let y = top + (k + 1) as f32 * row_h;
+                    let row = Rect::new(r.x + 5.0 * s, y - 2.0 * s, dw - 10.0 * s, row_h);
+                    if cx.hit(row) {
+                        draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+                        read = Some(b);
+                        if cx.pressed {
+                            go = Some((b.x, b.y));
+                        }
+                    }
+                    let great = b.force[0] + b.force[1] >= 20;
+                    text::draw(art, &b.year().to_string(), columns[0], y, s, col(ui::DIM));
+                    cut(&b.title(), columns[1], y, columns[2] - columns[1] - 6.0 * s, col(if great { GOLD } else { ui::TEXT }));
+                    // the victor first; both faded when nobody won
+                    let first = b.winner.unwrap_or(0) as usize;
+                    let half = (columns[3] - columns[2]) / 2.0;
+                    for (i, side) in [first, 1 - first].into_iter().enumerate() {
+                        let x = columns[2] + i as f32 * half;
+                        chip(x, y, crate::palette::kingdom(b.colors[side]));
+                        let c = if b.winner.is_some() && i == 0 { ui::TEXT } else { ui::DIM };
+                        cut(proper(&b.names[side]), x + 9.0 * s, y, half - 13.0 * s, col(c));
+                    }
+                    text::draw(art, &format!("{} - {}", b.force[first], b.force[1 - first]), columns[3], y, s, col(ui::TEXT));
+                }
+                if list.is_empty() {
+                    text::draw(art, "Todavía no se ha librado ninguna batalla digna de ese nombre.", left, top + row_h, s, col(ui::DIM));
+                }
+                match read {
+                    Some(b) => {
+                        let side = |k: usize| {
+                            let lead = b.generals[k].as_ref().map_or(String::new(), |g| format!(" al mando de {g}"));
+                            let more = match b.sides[k].len() {
+                                0 | 1 => String::new(),
+                                2 => " y un aliado".to_string(),
+                                n => format!(" y {} aliados", n - 1),
+                            };
+                            format!("{}{more}: {} en liza{lead}, {} caídos", b.names[k], b.force[k], b.fallen[k])
+                        };
+                        let first = b.winner.unwrap_or(0) as usize;
+                        let end = if b.winner.is_some() { "" } else { " Nadie venció." };
+                        foot(&[
+                            (format!("{}, año {}.{end}", b.title(), b.year()), GOLD),
+                            (format!("{}.", side(first)), ui::TEXT),
+                            (format!("{}.", side(1 - first)), ui::DIM),
+                        ]);
+                    }
+                    None => foot(&[("Pasa el ratón por una batalla para saber cómo fue; haz clic para ir al lugar.".to_string(), ui::DIM)]),
+                }
+            }
+            _ => {
+                let half = (right - left) / 2.0;
+                let x1 = left + half + 4.0 * s;
+                draw_rectangle(x1 - 6.0 * s, top - 2.0 * s, s, (ROWS + 1) as f32 * row_h, col(ui::BORDER));
+                text::draw(art, "Generales", left, top, s, col(ui::DIM));
+                text::draw(art, "Estandartes perdidos", x1, top, s, col(ui::DIM));
+                let names = war::generals(w);
+                for (k, n) in names.iter().take(ROWS).enumerate() {
+                    let y = top + (k + 1) as f32 * row_h;
+                    let row = Rect::new(r.x + 5.0 * s, y - 2.0 * s, half - 4.0 * s, row_h);
+                    if cx.hit(row) {
+                        draw_rectangle(row.x, row.y, row.w, row.h, col(ui::BG2));
+                        if cx.pressed {
+                            go = n.who.and_then(|g| w.units.get(g)).map(|u| (u.x, u.y));
+                        }
+                    }
+                    chip(left, y, crate::palette::kingdom(n.color));
+                    let tally = format!("{} - {}", n.won, n.lost);
+                    let tw = text::width(art, &tally, s);
+                    let ink = match n.who {
+                        Some(g) if w.warfare.led_by(g).is_some() => GOLD,
+                        Some(_) => ui::TEXT,
+                        None => ui::DIM,
+                    };
+                    let nw = cut(&n.name, left + 9.0 * s, y, 90.0 * s, col(ink));
+                    cut(proper(&n.realm), left + 15.0 * s + nw, y, half - nw - tw - 34.0 * s, col(ui::DIM));
+                    text::draw(art, &tally, left + half - 12.0 * s - tw, y, s, col(if n.won > n.lost { ui::GREEN } else { ui::DIM }));
+                }
+                if names.is_empty() {
+                    text::draw(art, "Nadie se ha hecho un nombre aún.", left, top + row_h, s, col(ui::DIM));
+                }
+                for (k, t) in w.warfare.trophies.iter().rev().take(ROWS / 2).enumerate() {
+                    let y = top + (k * 2 + 1) as f32 * row_h;
+                    // the cloth itself, in its colours
+                    draw_rectangle(x1, y, s, 15.0 * s, col(0xb08040));
+                    draw_rectangle(x1 + s, y, 8.0 * s, 8.0 * s, crate::palette::kingdom(t.color));
+                    draw_rectangle(x1 + s, y + 3.0 * s, 8.0 * s, s, col_a(0xffffff, 0.35));
+                    cut(&t.name, x1 + 14.0 * s, y, right - x1 - 14.0 * s, col(ui::TEXT));
+                    let holder = w.kingdom(t.by).map_or("otro reino", |k| proper(&k.name));
+                    cut(&format!("En {holder} desde el año {}", t.day / DAYS_PER_YEAR), x1 + 14.0 * s, y + 9.0 * s, right - x1 - 14.0 * s, col(ui::DIM));
+                }
+                if w.warfare.trophies.is_empty() {
+                    text::draw(art, "Todos los reinos conservan el suyo.", x1, top + row_h, s, col(ui::DIM));
+                }
+                foot(&[(
+                    "Batallas ganadas y perdidas: en dorado, quienes mandan un ejército ahora; en gris, quienes ya han muerto. Un reino recupera su estandarte al vencer a quien lo guarda o tomarle una ciudad."
+                        .to_string(),
+                    ui::DIM,
+                )]);
+            }
+        }
+        if pages > 1 {
+            let y = r.y + dh - 16.0 * s;
+            let label = format!("{} de {pages}", page + 1);
+            let lw = text::width(art, &label, s);
+            let (_, next) = text_button(cx, art, ">", right - 12.0 * s, y, 12.0 * s, false);
+            text::draw(art, &label, right - 16.0 * s - lw, y + 3.0 * s, s, col(ui::DIM));
+            let (_, back) = text_button(cx, art, "<", right - 33.0 * s - lw, y, 12.0 * s, false);
+            page = (page as i32 + next as i32 - back as i32).clamp(0, pages as i32 - 1) as usize;
+        }
+        let (_, close) = text_button(cx, art, "Cerrar", left, r.y + dh - 16.0 * s, 12.0 * s, false);
+        (self.wars_tab, self.wars_page) = (tab, page);
+        if let Some((x, y)) = go {
+            self.cam.center_on(x, y);
+            self.show_wars = false;
+        }
+        if close || cx.outside(r) {
+            self.show_wars = false;
         }
     }
 
@@ -2550,6 +2865,7 @@ impl Game {
             ("O", "logros"),
             ("B", "árbol de saberes"),
             ("I", "libros e idiomas"),
+            ("J", "guerras y batallas"),
             ("V", "silenciar o activar el sonido"),
             ("C", "mostrar u ocultar las rutas comerciales"),
             ("F5 / F9", "guardado y carga rápidos"),

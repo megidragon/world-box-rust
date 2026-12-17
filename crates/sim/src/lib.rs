@@ -40,6 +40,7 @@ pub mod tongue;
 pub mod traits;
 pub mod unit;
 pub mod wonders;
+pub mod war;
 pub mod world;
 pub mod worldgen;
 

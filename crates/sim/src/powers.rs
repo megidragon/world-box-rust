@@ -12,6 +12,7 @@ use crate::heart;
 use crate::magic;
 use crate::roads;
 use crate::sea;
+use crate::war;
 use crate::rng::hash2;
 use crate::species::{self, Kind, SpeciesId};
 use crate::terrain::*;
@@ -76,6 +77,10 @@ pub enum Power {
     Gift,
     /// Puts out the magic of everyone touched.
     Silence,
+    /// Puts a warrior at the head of their realm's army.
+    Promote,
+    /// Heals soldiers and stirs their armies.
+    Rouse,
 }
 
 /// Radius of the crater a cataclysm opens.
@@ -214,6 +219,10 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
         }
         Power::Gift => magic::bestow(w, cx, cy, radius),
         Power::Silence => magic::silence(w, cx, cy, radius),
+        Power::Promote => {
+            war::promote(w, cx, cy, radius);
+        }
+        Power::Rouse => war::rouse(w, cx, cy, radius),
         Power::Weather => for_circle(w, cx, cy, radius, |w, x, y, _| {
             let i = w.grid.idx(x, y);
             geology::weather(w, i);

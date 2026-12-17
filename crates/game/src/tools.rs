@@ -279,6 +279,18 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Icon::Sprite(i.plot),
                 ),
                 tool(
+                    "Nombrar general",
+                    "Haz clic en alguien cuyo reino tenga un ejército en pie: los dioses le dan el mando.",
+                    Action::Power(Power::Promote),
+                    Icon::Sprite(i.promote),
+                ),
+                tool(
+                    "Arenga",
+                    "Cura a los soldados bajo el pincel y enardece a sus ejércitos durante un mes: golpean más fuerte y olvidan la retirada.",
+                    Action::Power(Power::Rouse),
+                    Icon::Sprite(i.rouse),
+                ),
+                tool(
                     "Babel",
                     "Haz clic en las tierras de una ciudad: despierta hablando una lengua nueva que nadie más entiende.",
                     Action::Power(Power::Babel),

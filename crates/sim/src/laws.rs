@@ -55,9 +55,11 @@ pub enum Law {
     Minerals,
     /// Some people have a gift for magic, and use it.
     Magic,
+    /// Realms at war call armies, with a general and siege engines.
+    Armies,
 }
 
-pub const LAW_COUNT: usize = 41;
+pub const LAW_COUNT: usize = 42;
 
 pub struct LawInfo {
     pub law: Law,
@@ -226,6 +228,13 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Mundo",
         "Magia",
         "Hay quien nace con el don de la magia, y los reinos lo buscan o lo temen. Desactivada, nadie lanza hechizos.",
+        true,
+    ),
+    law(
+        Law::Armies,
+        "Civilización",
+        "Ejércitos",
+        "Los reinos en guerra reúnen ejércitos con general, estandarte y máquinas de asedio. Desactivada, cada soldado marcha por su cuenta.",
         true,
     ),
 ];

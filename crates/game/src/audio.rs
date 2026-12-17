@@ -419,6 +419,10 @@ impl Audio {
             Event::Trade { x, y } => (Sfx::Coins, x, y, false, 0.8),
             Event::Forge { x, y } => (Sfx::Anvil, x, y, false, 0.8),
             Event::Spell { x0, y0, .. } => (Sfx::Spell, x0, y0, false, 0.7),
+            Event::Clash { x, y } => (Sfx::WarHorn, x, y, false, 0.6),
+            Event::Boulder { x0, y0, fire: true, .. } => (Sfx::Boom, x0, y0, false, 0.4),
+            Event::Boulder { x0, y0, .. } => (Sfx::Arrow, x0, y0, false, 1.0),
+            Event::Batter { x, y } => (Sfx::Build, x, y, false, 0.7),
             Event::Spout { x, y } => (Sfx::WhaleSong, x, y, false, 0.7),
             Event::Rain { x, y, .. } => {
                 if Self::spatial(cam, x, y, true).is_some() {
@@ -457,6 +461,8 @@ impl Audio {
             Power::Spawn(_) => Sfx::Pop,
             Power::Fire => Sfx::Ignite,
             Power::Bless | Power::Joy | Power::Muse | Power::Gift => Sfx::Bless,
+            Power::Promote => Sfx::Accord,
+            Power::Rouse => Sfx::WarHorn,
             Power::Curse | Power::Spite | Power::Babel | Power::Silence => Sfx::Curse,
             Power::Mutate => Sfx::Mutate,
             Power::Plague => Sfx::Plague,
@@ -486,6 +492,9 @@ impl Audio {
         } else {
             match kind {
                 LogKind::War if text.starts_with("¡Guerra!") => Sfx::WarHorn,
+                LogKind::War if text.starts_with("¡Batalla!") => Sfx::WarHorn,
+                LogKind::War if text.contains(" vence a") || text.contains(" abre brecha ") => Sfx::Drums,
+                LogKind::War if text.contains("recupera su estandarte") => Sfx::Accord,
                 LogKind::War if text.contains("conquista") || text.contains("ha caído") || text.contains("derroca") => Sfx::Drums,
                 LogKind::Peace if text.starts_with("Comercio entre") => Sfx::Coins,
                 LogKind::Peace => Sfx::Accord,

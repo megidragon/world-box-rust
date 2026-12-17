@@ -8,6 +8,7 @@ use crate::lore::{self, Lore};
 use crate::society::{self, Custom};
 use crate::species::{self, Kind};
 use crate::unit::{Job, Task, Unit};
+use crate::war;
 use crate::world::World;
 
 /// Weapons: name and extra damage per blow.
@@ -46,6 +47,10 @@ fn build_walls(w: &mut World, cid: u32) {
     let cheap = society::city_has(w, cid, Custom::Builders);
     let cost = |n: i32| if cheap { (n * 7 + 9) / 10 } else { n };
     let Some(c) = w.city(cid) else { return };
+    // nobody lays stones under the eyes of the enemy
+    if war::beleaguered(w, cid) {
+        return;
+    }
     let upgrade = match c.walls {
         0 if c.tier >= 2 && c.wood >= cost(PALISADE_WOOD) + 30 => Some((1, cost(PALISADE_WOOD), 0)),
         1 if c.tier >= 3 && c.stone >= cost(WALL_STONE) + 10 && c.wood >= cost(WALL_WOOD) + 30 => Some((2, cost(WALL_WOOD), cost(WALL_STONE))),
@@ -168,6 +173,9 @@ pub fn mitigate(w: &World, t: &Unit, dmg: i32) -> i32 {
             keep *= 1.0 - WALLS[c.walls.min(2) as usize].1;
         }
     }
+    if war::shielded(w, t) {
+        keep *= 0.5;
+    }
     ((dmg as f32 * keep).round() as i32).max(1)
 }
 
@@ -229,7 +237,8 @@ pub fn update(w: &mut World) {
         if t.hp <= 0 {
             t.dead = true;
         }
-        let (tx, ty) = (t.x, t.y);
+        let (tx, ty, foe) = (t.x, t.y, t.kingdom);
+        war::blow(w, Some(realm), foe, tx, ty);
         w.push_event(Event::Arrow { x0: x, y0: y - 1.5, x1: tx, y1: ty });
     }
 }

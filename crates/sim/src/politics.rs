@@ -94,6 +94,8 @@ pub fn opinion(w: &World, a: u32, b: u32) -> f32 {
     o += heart::royal_tie(w, a, b);
     // those who shelter magic and those who hunt it do not mix
     o += crate::magic::regard(w, a, b);
+    // nor is a lost standard soon forgotten
+    o += crate::war::regard(w, a, b);
     // trading partners value the peace
     if crate::trade::partners(w, a, b) {
         o += 0.25;

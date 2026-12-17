@@ -931,8 +931,12 @@ mod tests {
         w.step();
         let off = |u: &&crate::unit::Unit| matches!(u.task, crate::unit::Task::March { .. });
         let mut marching = 0;
-        for _ in 0..40 {
+        // they gather first, and then set out
+        for _ in 0..60 * crate::world::TICKS_PER_DAY {
             w.step();
+            if marching >= 3 {
+                break;
+            }
             marching = marching.max(swimmers.iter().filter_map(|&id| w.units.get(id)).filter(off).count());
         }
         assert!(marching >= 3, "only {marching} set out");

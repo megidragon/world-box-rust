@@ -63,6 +63,12 @@ pub enum Event {
     Forge { x: f32, y: f32 },
     /// Someone at (x0, y0) casts a spell on (x1, y1), in the colour of its art.
     Spell { x0: f32, y0: f32, x1: f32, y1: f32, color: u32 },
+    /// A battle worth the name breaks out at (x, y).
+    Clash { x: f32, y: f32 },
+    /// A siege engine at (x0, y0) hurls a stone, or a ball, at (x1, y1).
+    Boulder { x0: f32, y0: f32, x1: f32, y1: f32, fire: bool },
+    /// A ram pounds a wall at (x, y).
+    Batter { x: f32, y: f32 },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

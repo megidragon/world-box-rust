@@ -11,7 +11,7 @@ use orbis_sim::powers::{self, Power};
 use orbis_sim::roads;
 use orbis_sim::species;
 use orbis_sim::terrain::{Biome, Terrain};
-use orbis_sim::unit::{Unit, UnitId};
+use orbis_sim::unit::{Job, Unit, UnitId};
 use orbis_sim::laws::Law;
 use orbis_sim::disasters::{self, Disaster};
 use orbis_sim::era::{self, Era};
@@ -99,6 +99,8 @@ pub struct Options {
     pub lore_dialog: bool,
     /// Open on the books (0) or the languages (1).
     pub letters_tab: Option<usize>,
+    pub wars_tab: Option<usize>,
+    pub select_army: bool,
     pub select_boat: bool,
     pub quicksave: bool,
     pub load: Option<usize>,
@@ -147,6 +149,8 @@ impl Default for Options {
             traits_dialog: false,
             lore_dialog: false,
             letters_tab: None,
+            wars_tab: None,
+            select_army: false,
             select_boat: false,
             quicksave: false,
             load: None,
@@ -240,6 +244,10 @@ impl Options {
                 "--lore" => o.lore_dialog = true,
                 "--books" => o.letters_tab = Some(0),
                 "--languages" => o.letters_tab = Some(1),
+                "--wars" => o.wars_tab = Some(0),
+                "--battles" => o.wars_tab = Some(1),
+                "--honours" => o.wars_tab = Some(2),
+                "--select-army" => o.select_army = true,
                 "--select-boat" => o.select_boat = true,
                 "--quicksave" => o.quicksave = true,
                 "--load" => {
@@ -391,6 +399,8 @@ fn action_by_name(n: &str) -> Option<Action> {
         "muse" => Power::Muse,
         "gift" => Power::Gift,
         "silence" => Power::Silence,
+        "promote" => Power::Promote,
+        "rouse" => Power::Rouse,
         _ => return None,
     };
     Some(Action::Power(p))
@@ -465,6 +475,10 @@ pub struct Game {
     pub letters_tab: usize,
     pub letters_city: Option<u32>,
     pub letters_page: usize,
+    pub show_wars: bool,
+    /// Wars, battles or honours, and the page shown.
+    pub wars_tab: usize,
+    pub wars_page: usize,
     pub letters_tongue: Option<u32>,
     /// Creatures in the hand: where each hangs from the mouse, and its health
     /// (nothing harms them up there).
@@ -566,6 +580,9 @@ impl Game {
             letters_tab: opts.letters_tab.unwrap_or(0),
             letters_city: None,
             letters_page: 0,
+            show_wars: false,
+            wars_tab: opts.wars_tab.unwrap_or(0),
+            wars_page: 0,
             letters_tongue: None,
             held: Vec::new(),
             show_routes: opts.routes,
@@ -620,6 +637,17 @@ impl Game {
                 }
             }
         }
+        if game.opts.select_army {
+            // the largest army, before a wall if there is one
+            let w = &game.world;
+            let pick = w.warfare.armies.iter().filter(|a| a.general.is_some()).max_by_key(|a| (a.engine.is_some(), a.men));
+            if let Some(u) = pick.and_then(|a| a.general).and_then(|g| w.units.get(g)) {
+                game.selection = Selection::Unit(u.id);
+                if game.opts.at.is_none() {
+                    game.cam.center_on(u.x, u.y);
+                }
+            }
+        }
         if game.opts.select_boat {
             let boats = || game.world.boats.iter().flatten();
             let pick = boats().find(|b| b.kind == orbis_sim::sea::BoatKind::Transport).or_else(|| boats().find(|b| b.moving)).or_else(|| boats().next());
@@ -666,6 +694,9 @@ impl Game {
         if game.opts.letters_tab.is_some() {
             game.toggle_letters();
         }
+        if game.opts.wars_tab.is_some() {
+            game.toggle_wars();
+        }
         if game.opts.lineages_dialog {
             game.toggle_lineages();
         }
@@ -701,6 +732,15 @@ impl Game {
         self.show_traits = false;
         self.show_lore = false;
         self.show_letters = false;
+        self.show_wars = false;
+    }
+
+    /// Opens the wars of the world and its battles, or closes them.
+    pub fn toggle_wars(&mut self) {
+        let was = self.show_wars;
+        self.close_dialogs();
+        self.show_wars = !was;
+        self.wars_page = 0;
     }
 
     /// Opens the world's books and languages, starting with those of the
@@ -1198,6 +1238,9 @@ impl Game {
         if is_key_pressed(KeyCode::I) {
             self.toggle_letters();
         }
+        if is_key_pressed(KeyCode::J) {
+            self.toggle_wars();
+        }
         if is_key_pressed(KeyCode::C) {
             self.show_routes = !self.show_routes;
         }
@@ -1240,6 +1283,7 @@ impl Game {
                 || self.show_traits
                 || self.show_lore
                 || self.show_letters
+                || self.show_wars
             {
                 self.close_dialogs();
             } else if self.tool.is_some() {
@@ -1394,6 +1438,25 @@ impl Game {
             }
             if p == Power::Gift && !w.laws.get(Law::Magic) {
                 self.toast("Tendrá el don, pero la ley «Magia» está desactivada".into());
+            }
+        }
+        if let Action::Power(p @ (Power::Promote | Power::Rouse)) = action {
+            let reach = (brush - 1).max(1) as f32 + 0.5;
+            let w = &self.world;
+            let near = |u: &&Unit| species::is_sapient(u.species) && u.is_adult() && u.dist2(x as f32 + 0.5, y as f32 + 0.5) <= reach * reach;
+            let army = |u: &Unit| u.kingdom.is_some_and(|k| w.warfare.army(k).is_some_and(|a| a.general != Some(u.id)));
+            let hint = if p == Power::Promote {
+                (!w.units.iter().filter(near).any(army)).then_some(if w.laws.get(Law::Armies) {
+                    "Haz clic en alguien cuyo reino tenga un ejército en pie"
+                } else {
+                    "La ley «Ejércitos» está desactivada"
+                })
+            } else {
+                (!w.units.iter().filter(near).any(|u| u.job == Job::Warrior || u.is_king())).then_some("Aquí no hay soldados")
+            };
+            if let Some(hint) = hint {
+                self.toast(hint.into());
+                return;
             }
         }
         // the player's own strokes show at once
@@ -1561,7 +1624,7 @@ impl Game {
                 Action::Power(Power::Cataclysm) => powers::CATACLYSM as f32,
                 Action::Power(Power::Unleash(Disaster::Storm)) => 10.0,
                 Action::Power(Power::Unleash(Disaster::Meteors)) => 14.0,
-                Action::Power(Power::Clone | Power::Gift | Power::Silence) | Action::Hand => self.brush as f32 - 0.5,
+                Action::Power(Power::Clone | Power::Gift | Power::Silence | Power::Promote | Power::Rouse) | Action::Hand => self.brush as f32 - 0.5,
                 _ => 0.0,
             } * self.cam.tile_px;
             if r > 0.0 {

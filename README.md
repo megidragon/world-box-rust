@@ -409,6 +409,28 @@ fuente e interfaz son propios.
     escudos y cotas de malla. El hierro necesita la forja de un taller y
     saber herrería.
   - *Mineral de hierro*: los mineros lo sacan sobre todo de las montañas.
+- **Ejércitos y batallas**: un reino en guerra no manda a sus soldados de uno
+  en uno, los reúne.
+  - *Campamento*: la tropa se junta en la capital, entre tiendas, y parte
+    cuando son bastantes para la ciudad que van a atacar. Uno de cada cuatro
+    guerreros se queda de guardia.
+  - *General*: manda quien más batallas ha ganado o tiene madera para ello, y a
+    veces el propio soberano. Nadie se le adelanta en la marcha, y espera a
+    quienes se quedan atrás. Cerca de su general la tropa golpea más fuerte, y
+    más aún si tiene fama. Si cae, los suyos flaquean.
+  - *Estandarte*: alguien lo lleva en alto con el color del reino. Si el
+    enemigo lo arrebata, es una afrenta que dura décadas, y el reino tarda dos
+    años en alzar otro. Se recupera al vencer a quien lo guarda o tomarle una
+    ciudad.
+  - *Asedios*: ante murallas o torres se monta un ariete, una catapulta (con la
+    rueda y la cantería) o un cañón (con la pólvora). Abren brecha en la
+    muralla, derriban torres y, si se quedan sin nadie que las guarde, arden.
+  - *Prudencia*: un ejército muy inferior se retira a casa a reponerse, y
+    vuelve si una ciudad propia tiene al enemigo a las puertas.
+  - *Batallas*: cuando chocan ocho soldados o más, la batalla recibe el nombre
+    del lugar («Segunda batalla de las colinas de Valdor») y pasa a la crónica
+    con su vencedor, sus generales y sus caídos. Deja recuerdos en quienes la
+    vivieron, y quien pierde varias pide antes la paz.
 - **Vetas**: hierro, oro, sal y gemas que asoman donde el terreno las favorece
   (la sal, en playas y desiertos; las gemas, en las cumbres y en los bosques
   luminosos).
@@ -481,8 +503,8 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 41 interruptores para permitir o prohibir
-  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, magia, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
+- **Leyes del mundo**: 42 interruptores para permitir o prohibir
+  asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, magia, religiones, alianzas, complots, guerras, ejércitos, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
   bosques, propagación del fuego, la erosión, las vetas nuevas, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
@@ -534,6 +556,8 @@ fuente e interfaz son propios.
       expansiva llega mucho más lejos.
   - *Reinos*: sembrar discordia, imponer la paz, sellar una alianza,
     instigar un complot o confundir la lengua de una ciudad (*Babel*).
+    - *Nombrar general*: da el mando de un ejército a quien tú quieras.
+    - *Arenga*: cura a los soldados y enardece a sus ejércitos durante un mes.
 - **Interfaz**:
   - *Crónica*: acontecimientos clicables para ir al lugar.
   - *Inspector*: de criaturas (con linaje, casa, generación, rasgos, genes
@@ -545,7 +569,11 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 53 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Guerras*: las que hay en curso, con sus ejércitos, ciudades tomadas y
+    caídos; las últimas 80 batallas; y los generales y estandartes perdidos.
+    Un clic lleva al lugar. En el mapa, dos espadas cruzadas marcan cada
+    batalla con los que quedan en cada bando.
+  - *Logros*: 57 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
@@ -619,6 +647,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--lore` | Abre el árbol de saberes del mayor reino |
 | `--books` | Abre los libros del mundo |
 | `--languages` | Abre el árbol de las lenguas |
+| `--wars`, `--battles`, `--honours` | Abre las guerras, las batallas o los generales y estandartes |
 | `--stats` | Abre la historia en gráficas (con las rutas comerciales) |
 | `--sound` | Abre el diálogo de sonido y rendimiento |
 | `--fps N` | Fotogramas por segundo como máximo en esta sesión (0 = sin límite) |
@@ -630,6 +659,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `--routes` | Muestra las rutas comerciales |
 | `--select-caravan` | Selecciona una caravana o un barco mercante |
 | `--select-mage` | Selecciona a quien más sabe de magia |
+| `--select-army` | Selecciona al general del mayor ejército |
 | `--select-wonder` | Selecciona la ciudad de una maravilla |
 | `--disaster NOMBRE` | Desata un desastre (`storm`, `meteors`, `quake`, `wildfire`, `eruption`, `locusts`, `golem`, `serpent`, `undead`, `embers`, `ogre`, `tornado`) |
 | `--apply PODER:X,Y[:R]` | Aplica un poder al arrancar (útil para pruebas) |
@@ -651,6 +681,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | `P` | Partidas guardadas |
 | `B` | Árbol de saberes |
 | `I` | Libros e idiomas |
+| `J` | Guerras, batallas y generales |
 | `G` | Linajes y genética |
 | `T` | Historia en gráficas |
 | `M` | Mostrar u ocultar el minimapa |
@@ -697,6 +728,8 @@ crates/
 - `traits` y `genetics`: catálogo de rasgos, herencia mendeliana, mutaciones,
   carácter aprendido y árbol de linajes con especiación.
 - `defense`: torres de vigía, murallas y armas de los guerreros.
+- `war`: ejércitos, generales, estandartes, máquinas de asedio y batallas. Las
+  batallas no se preparan: se anotan allí donde llueven bastantes golpes.
 - `society`: casas, dinastías, culturas y sus costumbres.
 - `religion`: profetas, religiones, dogmas, templos, conversiones y cismas.
 - `politics`: opinión entre reinos, alianzas, vasallaje, tributo y complots.
@@ -766,7 +799,7 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; NOARMIES=1, los ejércitos; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # EARTH=1 cuenta cada 5 años las vetas, lo que se ha sacado de ellas y lo que el mar se lleva y devuelve
@@ -777,6 +810,7 @@ cargo run --release -p orbis-sim --example headless -- 100 7
 # PEOPLES=1 cuenta cada 5 años las ciudades, rebaños, campos, algas y casas sobre pilotes de cada pueblo
 # LETTERS=1 muestra las lenguas, lo que habla y lee cada ciudad y todos los libros
 # MAGIC=1 muestra lo que piensa de la magia cada reino y quién tiene el don
+# WARS=1 muestra los ejércitos en pie y todas las batallas recordadas
 # WONDERS=1 dice dónde está cada maravilla, en pie o en obras
 # GREP='ogro|guardián' imprime las líneas de la crónica que contienen esas palabras
 CITIES=1 cargo run --release -p orbis-sim --example headless -- 40 7
@@ -787,6 +821,5 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 ## Hoja de ruta
 
-Lo previsto está hecho. Ideas para más adelante:
-
-- Control directo de una criatura.
+Lo hecho, lo pendiente y lo que se subió sin medir del todo está en
+[docs/ESTADO.md](docs/ESTADO.md).
