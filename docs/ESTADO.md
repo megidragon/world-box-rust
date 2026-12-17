@@ -48,15 +48,15 @@ subió sin terminar de comprobar.
 | 17-12 | Guerra | Ejércitos, generales, estandartes, máquinas de asedio y batallas con nombre | `21f574a` |
 | 17-12 | Reinos | Ruinas con oro y libros enterrados, y expediciones que las excavan | `9ce18a2` |
 | 17-12 | Reinos | Reliquias con historia: armas legendarias, coronas, reliquias de profetas y trofeos que pasan de mano en mano | `9ce18a2` |
-| 17-12 | Vida | Cansancio y sueño, y catorce estados pasajeros (aturdido, en llamas, envenenado, asustado, enfurecido, inspirado...) | sin subir |
-| 17-12 | Vida | Naturalezas de linaje: doce, heredadas y ganadas según la tierra donde nace cada rama | sin subir |
-| 17-12 | Vida | Bestias que despiertan como pueblos: aullantes, hirsutos, madrigueros y raposos | sin subir |
-| 17-12 | Vida | Males que transforman: el mal de luna (lobizones) y la brasa viva (ascuas) | sin subir |
-| 17-12 | Guerra | Armas y defensas forjadas, con material, calidad, desgaste y obras maestras que se vuelven leyenda | sin subir |
-| 17-12 | Criaturas | Tragatierras, avisperos, tronadores y bestias de leyenda con nombre | sin subir |
-| 17-12 | Reinos | Siete complots que maduran en secreto | sin subir |
-| 17-12 | Poderes | Poseer una criatura, despertar un linaje y editar culturas, fes, lenguas, casas, naturalezas y nombres | sin subir |
-| 17-12 | Interfaz | Capas del mapa por reino, cultura, fe, lengua, casa y pueblo, y ventana de crónicas | sin subir |
+| 17-12 | Vida | Cansancio y sueño, y catorce estados pasajeros (aturdido, en llamas, envenenado, asustado, enfurecido, inspirado...) | `caa5f26` |
+| 17-12 | Vida | Naturalezas de linaje: doce, heredadas y ganadas según la tierra donde nace cada rama | `caa5f26` |
+| 17-12 | Vida | Bestias que despiertan como pueblos: aullantes, hirsutos, madrigueros y raposos | `caa5f26` |
+| 17-12 | Vida | Males que transforman: el mal de luna (lobizones) y la brasa viva (ascuas) | `caa5f26` |
+| 17-12 | Guerra | Armas y defensas forjadas, con material, calidad, desgaste y obras maestras que se vuelven leyenda | `caa5f26` |
+| 17-12 | Criaturas | Tragatierras, avisperos, tronadores y bestias de leyenda con nombre | `caa5f26` |
+| 17-12 | Reinos | Siete complots que maduran en secreto | `caa5f26` |
+| 17-12 | Poderes | Poseer una criatura, despertar un linaje y editar culturas, fes, lenguas, casas, naturalezas y nombres | `caa5f26` |
+| 17-12 | Interfaz | Capas del mapa por reino, cultura, fe, lengua, casa y pueblo, y ventana de crónicas | `caa5f26` |
 
 ## Pendiente
 
