@@ -32,6 +32,10 @@ use crate::world::{TICKS_PER_DAY, World};
 /// Hunger beyond `eat_every * STARVING` starts to hurt.
 const STARVING: u16 = 4;
 const MELEE: f32 = 1.2;
+/// How much more fish breed in an empty sea than in a full one.
+const FRY: f32 = 2.0;
+/// Fish this close swim together.
+const SHOAL: f32 = 4.0;
 const CLAIM_TICKS: u32 = 500;
 /// Food a beast of the herd gives when milked, and how long until it can be
 /// milked again, in ticks.
@@ -317,9 +321,8 @@ fn flee_from(w: &mut World, u: &mut Unit, ox: f32, oy: f32, dur: u64) {
     let ty = ((u.y + dy / len * 7.0) as i32).clamp(0, w.grid.h - 1);
     u.task = Task::Flee { until: w.tick + dur };
     if species::swims(u.species) {
-        let from = u.tile();
         match nearest_water(&w.grid, tx, ty, 3) {
-            Some(to) if water_line(&w.grid, from, to) => {
+            Some(to) if water_line(&w.grid, (u.x, u.y), to) => {
                 u.path.clear();
                 u.path.push((to.0 as i16, to.1 as i16));
             }
@@ -415,7 +418,12 @@ fn decide_swimmer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
         roam_sea(w, u, 14, false);
         return;
     }
-    let fertile = def.breed * u.mods.fertility * season::breeding(season::of(w));
+    let mut fertile = def.breed * u.mods.fertility * season::breeding(season::of(w));
+    if u.species == species::FISH {
+        // the emptier the sea, the more of their fry live to grow
+        let full = w.census.species[species::FISH as usize] as f32 / animal_cap(w, def, species::FISH) as f32;
+        fertile *= 1.0 + FRY * (1.0 - full).max(0.0);
+    }
     if u.is_adult() && u.hunger < u.eat_every() && w.rng.chance(per_day(fertile)) && breed(w, u, def) {
         return;
     }
@@ -434,15 +442,28 @@ fn decide_swimmer(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     }
 }
 
-/// Is the straight line from a to b open water all the way?
-fn water_line(g: &Grid, a: (i32, i32), b: (i32, i32)) -> bool {
-    let (dx, dy) = ((b.0 - a.0) as f32, (b.1 - a.1) as f32);
-    let steps = (dx.abs().max(dy.abs()) * 2.0).ceil().max(1.0) as i32;
-    (0..=steps).all(|k| {
-        let t = k as f32 / steps as f32;
-        let (x, y) = ((a.0 as f32 + 0.5 + dx * t).floor() as i32, (a.1 as f32 + 0.5 + dy * t).floor() as i32);
-        g.in_bounds(x, y) && g.is_water_i(g.idx(x, y))
-    })
+/// Is the straight line from a to the middle of tile b open water all the
+/// way? It looks at every tile the line touches: a fish that cuts the corner
+/// of a beach dries out on it.
+fn water_line(g: &Grid, a: (f32, f32), b: (i32, i32)) -> bool {
+    let (dx, dy) = (b.0 as f32 + 0.5 - a.0, b.1 as f32 + 0.5 - a.1);
+    let (mut x, mut y) = (a.0.floor() as i32, a.1.floor() as i32);
+    // how far along the line, from 0 to 1, the next column and row begin
+    let next = |p: f32, d: f32| if d == 0.0 { f32::INFINITY } else { ((if d > 0.0 { p.floor() + 1.0 } else { p.floor() }) - p) / d };
+    let (mut tx, mut ty) = (next(a.0, dx), next(a.1, dy));
+    for _ in 0..=(b.0 - x).abs() + (b.1 - y).abs() {
+        if !g.in_bounds(x, y) || !g.is_water_i(g.idx(x, y)) {
+            return false;
+        }
+        if tx < ty {
+            x += dx.signum() as i32;
+            tx += 1.0 / dx.abs();
+        } else {
+            y += dy.signum() as i32;
+            ty += 1.0 / dy.abs();
+        }
+    }
+    true
 }
 
 /// Swims to a spot of open water nearby, in a straight line (no route
@@ -461,7 +482,7 @@ fn roam_sea(w: &mut World, u: &mut Unit, r: i32, deep_only: bool) {
         if here == 0 || g.sea[i] != here || (deep_only && g.terrain_i(i) != Terrain::Deep) {
             continue;
         }
-        if water_line(g, (x, y), (tx, ty)) {
+        if water_line(g, (u.x, u.y), (tx, ty)) {
             u.path.clear();
             u.path.push((tx as i16, ty as i16));
             u.task = Task::Move { x: tx, y: ty, tries: 3 };
@@ -1007,11 +1028,21 @@ fn spot_prey(w: &World, u: &Unit, def: &SpeciesDef) -> Option<UnitId> {
             return;
         }
         let d2 = u.dist2(o.x, o.y);
-        if d2 <= r * r && best.is_none_or(|b| d2 < b.1) {
+        if d2 <= r * r && best.is_none_or(|b| d2 < b.1) && !(o.species == species::FISH && hidden(w, o)) {
             best = Some((o.id, d2));
         }
     });
     best.map(|b| b.0)
+}
+
+/// Hunters see the glint of a shoal; a fish on its own goes unseen among the
+/// rocks, so when fish are few it is the sharks who go hungry.
+fn hidden(w: &World, fish: &Unit) -> bool {
+    let mut shoal = 0;
+    w.spatial.for_each_near(fish.x, fish.y, SHOAL, |idx| {
+        shoal += w.units.get_idx(idx).is_some_and(|o| o.species == species::FISH && !o.dead && fish.dist2(o.x, o.y) <= SHOAL * SHOAL) as u32;
+    });
+    shoal < 2
 }
 
 /// An eagle over shallow water may snatch a fish; otherwise it heads for
@@ -1089,16 +1120,16 @@ fn decide_predator(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
     }
 }
 
-fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
-    if !w.laws.get(Law::AnimalBreeding) {
-        return false;
-    }
-    // room for beasts goes by dry land, so islands do not teem with them;
-    // for the sea's creatures, by water
+/// How many of a species the world has room for: for beasts it goes by dry
+/// land, so islands do not teem with them; for the sea's creatures, by water.
+fn animal_cap(w: &World, def: &SpeciesDef, sp: SpeciesId) -> u32 {
     let land = if w.grid.land > 0 { w.grid.land as f32 } else { w.grid.len() as f32 * 0.4 };
-    let room = if species::swims(u.species) { w.grid.len() as f32 - land } else { land };
-    let cap = (def.base_cap as f32 * room / 20_000.0) as u32;
-    if w.census.species[u.species as usize] >= cap.max(4) {
+    let room = if species::swims(sp) { w.grid.len() as f32 - land } else { land };
+    ((def.base_cap as f32 * room / 20_000.0) as u32).max(4)
+}
+
+fn breed(w: &mut World, u: &mut Unit, def: &SpeciesDef) -> bool {
+    if !w.laws.get(Law::AnimalBreeding) || w.census.species[u.species as usize] >= animal_cap(w, def, u.species) {
         return false;
     }
     let mut near = 0;
@@ -2184,6 +2215,64 @@ mod hunting_tests {
         assert!(terrain_pace(species::GOAT, Terrain::Mountain, false) > 0.8);
         assert!(terrain_pace(species::STONEBORN, Terrain::Mountain, false) > terrain_pace(species::HUMAN, Terrain::Mountain, false));
         assert!(terrain_pace(species::HUMAN, Terrain::Hills, false) < terrain_pace(species::HUMAN, Terrain::Land, false));
+    }
+
+    #[test]
+    fn fish_never_cut_across_the_beach() {
+        let mut w = World::empty(24, 24, 3);
+        let mut rng = crate::rng::Rng::new(11);
+        for i in 0..w.grid.len() {
+            w.grid.height[i] = if rng.chance(0.12) { H_LAND + 20 } else { 40 };
+        }
+        let g = &w.grid;
+        let (mut clear, mut blocked) = (0, 0);
+        for _ in 0..4000 {
+            let a = (rng.range_f32(0.0, 24.0), rng.range_f32(0.0, 24.0));
+            let b = (rng.range(0, 24), rng.range(0, 24));
+            // a thousand steps along the line say the same as the quick look
+            let dry = (0..=1000).any(|k| {
+                let t = k as f32 / 1000.0;
+                let (x, y) = (a.0 + (b.0 as f32 + 0.5 - a.0) * t, a.1 + (b.1 as f32 + 0.5 - a.1) * t);
+                !g.is_water_i(g.idx(x as i32, y as i32))
+            });
+            if water_line(g, a, b) {
+                assert!(!dry, "from {a:?} to {b:?} there is land in the way");
+                clear += 1;
+            } else {
+                blocked += 1;
+            }
+        }
+        assert!(clear > 400 && blocked > 400, "{clear} clear, {blocked} blocked");
+        assert!(water_line(&World::empty(24, 24, 3).grid, (2.3, 20.9), (21, 1)), "open sea all the way");
+    }
+
+    #[test]
+    fn sharks_chase_shoals_and_miss_the_last_fish() {
+        let mut w = World::empty(48, 48, 5);
+        w.grid.compute_regions();
+        let shark = w.spawn_unit(species::SHARK, 20, 20, 5.0).unwrap();
+        w.spawn_unit(species::FISH, 24, 20, 2.0).unwrap();
+        let look = |w: &mut World| {
+            w.spatial.rebuild(&w.units);
+            spot_prey(w, w.units.get(shark).unwrap(), species::def(species::SHARK))
+        };
+        assert_eq!(look(&mut w), None, "a fish on its own hides");
+        w.spawn_unit(species::FISH, 25, 21, 2.0).unwrap();
+        assert!(look(&mut w).is_some(), "a shoal gives itself away");
+    }
+
+    #[test]
+    fn a_sea_fished_out_fills_again() {
+        let mut w = World::empty(64, 64, 9);
+        w.grid.compute_regions();
+        for k in 0..6 {
+            w.spawn_unit(species::FISH, 10 + 8 * k, 12 + 7 * k, 2.0).unwrap();
+            w.spawn_unit(species::SHARK, 12 + 8 * k, 14 + 7 * k, 5.0).unwrap();
+        }
+        w.step_days(12 * crate::DAYS_PER_YEAR);
+        let count = |sp| w.units.iter().filter(|u| u.species == sp).count();
+        assert!(count(species::FISH) >= 25, "{} fish", count(species::FISH));
+        assert!(count(species::SHARK) > 0);
     }
 
     #[test]

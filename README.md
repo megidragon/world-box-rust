@@ -74,10 +74,12 @@ fuente e interfaz son propios.
     las aguas someras.
   - *Vida marina*:
     - *Bancos de peces*: plateados, se ven bajo el agua por costas y mares.
+      Cuantos menos quedan, más crías salen adelante.
     - *Ballenas*: recorren despacio la alta mar y de vez en cuando salen a
       resoplar, con su canto si están a la vista.
     - *Tiburones*: asoman la aleta, cazan peces y muerden a quien se mete en
-      el agua.
+      el agua. Persiguen los bancos: un pez solo se esconde entre las rocas,
+      así que cuando el pescado escasea son ellos los que pasan hambre.
     - *Cangrejos*: corretean de lado por las playas.
     - *Movimiento*: peces y ballenas nadan en línea recta por agua abierta,
       sin cálculo de rutas, para no robar tiempo al resto del mundo.
