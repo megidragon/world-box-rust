@@ -38,6 +38,10 @@ pub struct Grid {
     /// Tiles in each body of water, indexed by its id.
     #[serde(skip)]
     pub sea_size: Vec<u32>,
+    /// Mineral of the lode on each tile, plus one; 0 = none. Kept in step with
+    /// `World::earth`.
+    #[serde(skip)]
+    pub lode: Vec<u8>,
     pub chunks_x: i32,
     pub chunks_y: i32,
     /// Render chunks to redraw; rebuilt after loading a save.
@@ -68,6 +72,7 @@ impl Grid {
             land: 0,
             sea: vec![0; n],
             sea_size: vec![0],
+            lode: vec![0; n],
             chunks_x,
             chunks_y,
             dirty: vec![true; (chunks_x * chunks_y) as usize],
@@ -153,7 +158,7 @@ impl Grid {
             Terrain::Land if self.biome[i] == crate::terrain::Biome::Marsh => 20,
             _ => 16,
         };
-        let way = if self.building[i] != 0 {
+        let way = if self.building[i] != 0 || self.lode[i] != 0 {
             30
         } else if self.surface[i] == Surface::Farmland {
             14
@@ -170,7 +175,7 @@ impl Grid {
     pub fn buildable_i(&self, i: usize, allow_hills: bool) -> bool {
         let t = self.terrain_i(i);
         let ground_ok = matches!(t, Terrain::Land | Terrain::Sand) || (allow_hills && t == Terrain::Hills);
-        ground_ok && self.surface[i] == Surface::Natural && self.building[i] == 0 && self.fire[i] == 0
+        ground_ok && self.surface[i] == Surface::Natural && self.building[i] == 0 && self.fire[i] == 0 && self.lode[i] == 0
     }
 
     /// Marks the render chunks around a tile as needing a redraw. Tiles are

@@ -49,9 +49,13 @@ pub enum Law {
     Tongues,
     /// Towns write, copy and read books.
     Books,
+    /// Waves and rain reshape coasts and slopes.
+    Erosion,
+    /// New lodes come to light over the years.
+    Minerals,
 }
 
-pub const LAW_COUNT: usize = 38;
+pub const LAW_COUNT: usize = 40;
 
 pub struct LawInfo {
     pub law: Law,
@@ -199,6 +203,20 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Civilización",
         "Libros",
         "Los pueblos que saben escribir componen libros, los copian y levantan bibliotecas. Desactivada, nadie los escribe ni los lee.",
+        true,
+    ),
+    law(
+        Law::Erosion,
+        "Naturaleza",
+        "Erosión",
+        "El mar gasta los cabos y rellena las calas, y las laderas sin árboles se desmoronan poco a poco.",
+        true,
+    ),
+    law(
+        Law::Minerals,
+        "Naturaleza",
+        "Vetas nuevas",
+        "Con los años afloran vetas de hierro, oro, sal y gemas. Desactivada, las que se agotan no vuelven.",
         true,
     ),
 ];

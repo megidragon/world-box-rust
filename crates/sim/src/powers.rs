@@ -6,6 +6,7 @@ use crate::disasters::{self, Disaster};
 use crate::ecology;
 use crate::events::Event;
 use crate::genetics;
+use crate::geology::{self, Mineral};
 use crate::health;
 use crate::heart;
 use crate::roads;
@@ -66,6 +67,10 @@ pub enum Power {
     Babel,
     /// Someone touched writes a masterpiece.
     Muse,
+    /// An age of wind and water, which rounds the land off.
+    Weather,
+    /// Lays a lode bare.
+    Lode(Mineral),
 }
 
 /// Radius of the crater a cataclysm opens.
@@ -79,7 +84,7 @@ impl Power {
     pub fn is_brush(self) -> bool {
         matches!(
             self,
-            Power::Raise | Power::Lower | Power::Paint(_) | Power::Biome(_) | Power::Road | Power::Lava | Power::Forest | Power::Fertilize | Power::Clear | Power::Fire
+            Power::Raise | Power::Lower | Power::Paint(_) | Power::Biome(_) | Power::Road | Power::Lava | Power::Forest | Power::Fertilize | Power::Clear | Power::Fire | Power::Weather
         )
     }
 }
@@ -145,6 +150,7 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
             if matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills)
                 && g.surface[i] == Surface::Natural
                 && g.building[i] == 0
+                && g.lode[i] == 0
                 && g.flora[i] != Flora::Tree
                 && w.rng.chance(0.55)
             {
@@ -186,7 +192,25 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
             ecology::ignite(&mut w.grid, &mut w.fires, i);
         }),
         Power::Lightning => lightning(w, cx, cy),
-        Power::Meteor => blast(w, cx, cy, radius.clamp(3, 8), 45),
+        Power::Meteor => {
+            blast(w, cx, cy, radius.clamp(3, 8), 45);
+            // some stones fall whole: iron from the sky
+            if w.grid.in_bounds(cx, cy) && w.rng.chance(0.4) {
+                let i = w.grid.idx(cx, cy);
+                geology::bury(w, i, Mineral::Iron);
+            }
+        }
+        Power::Lode(m) => {
+            if w.grid.in_bounds(cx, cy) {
+                let i = w.grid.idx(cx, cy);
+                geology::lose(w, i);
+                geology::bury(w, i, m);
+            }
+        }
+        Power::Weather => for_circle(w, cx, cy, radius, |w, x, y, _| {
+            let i = w.grid.idx(x, y);
+            geology::weather(w, i);
+        }),
         Power::Rain => rain(w, cx, cy, radius.max(4)),
         Power::Earthquake => quake(w, cx, cy, radius.max(5)),
         Power::Bless => touch(w, cx, cy, radius, 0xffe070, |_, u| {
@@ -399,7 +423,13 @@ pub fn set_height(w: &mut World, i: usize, h: u8) {
     if old == new {
         return;
     }
-    w.regions_dirty = true;
+    // what can be walked or sailed only changes at the shore and the peaks
+    if old.is_water() != new.is_water() || old == Terrain::Peak || new == Terrain::Peak {
+        w.regions_dirty = true;
+    }
+    if new.is_water() || new == Terrain::Peak {
+        geology::lose(w, i);
+    }
     {
         let g = &mut w.grid;
         if new.is_water() || matches!(new, Terrain::Mountain | Terrain::Peak) {
@@ -438,7 +468,7 @@ fn fertilize(w: &mut World, x: i32, y: i32) {
         g.surface[i] = Surface::Natural;
         g.surface_timer[i] = 0;
     }
-    if !matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills) || g.building[i] != 0 {
+    if !matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills) || g.building[i] != 0 || g.lode[i] != 0 {
         return;
     }
     match g.flora[i] {
@@ -536,6 +566,7 @@ fn rain(w: &mut World, cx: i32, cy: i32, r: i32) {
             w.grid.surface_timer[i] = 0;
             w.regions_dirty = true;
         }
+        geology::wash(w, i);
         if w.rng.chance(0.6) {
             fertilize(w, x, y);
         }

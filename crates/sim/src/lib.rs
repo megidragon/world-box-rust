@@ -12,6 +12,7 @@ pub mod ecology;
 pub mod era;
 pub mod events;
 pub mod genetics;
+pub mod geology;
 pub mod grid;
 pub mod health;
 pub mod heart;

@@ -13,6 +13,7 @@ use crate::ecology;
 use crate::era::{self, EraState};
 use crate::events::{Event, LogEntry, LogKind};
 use crate::genetics::{self, Heritage, Lineage};
+use crate::geology;
 use crate::grid::{CHUNK, Grid, nearest_walkable, nearest_water};
 use crate::health::{self, Disease};
 use crate::heart;
@@ -118,6 +119,8 @@ pub struct World {
     pub hearts: heart::Hearts,
     pub tongues: tongue::Tongues,
     pub books: books::Books,
+    /// Lodes, and what the sea has taken.
+    pub earth: geology::Earth,
 }
 
 impl World {
@@ -170,6 +173,7 @@ impl World {
             hearts: Default::default(),
             tongues: Default::default(),
             books: Default::default(),
+            earth: Default::default(),
         }
     }
 
@@ -186,6 +190,10 @@ impl World {
         self.regions_dirty = false;
         self.path_budget = PATH_BUDGET;
         self.laws.normalize();
+        geology::index(self);
+        if !self.earth.surveyed {
+            geology::survey(self);
+        }
         genetics::graft(&mut self.lineages);
         for u in self.units.iter_mut() {
             u.refresh_mods();
@@ -219,6 +227,7 @@ impl World {
         disasters::update(self);
         if self.new_day() {
             ecology::update_day(self);
+            geology::update_day(self);
             trade::update_day(self);
             civ::update(self);
             genetics::update(self);

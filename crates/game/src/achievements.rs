@@ -20,7 +20,7 @@ const fn a(id: &'static str, name: &'static str, desc: &'static str) -> Achievem
     Achievement { id, name, desc }
 }
 
-pub const ALL: [Achievement; 47] = [
+pub const ALL: [Achievement; 49] = [
     a("ciudad", "Primeros pasos", "Ve nacer la primera ciudad de un mundo."),
     a("cien", "Reino de cien almas", "Que un reino llegue a los cien habitantes."),
     a("imperio", "Imperio", "Que un reino gobierne ocho ciudades a la vez."),
@@ -68,6 +68,8 @@ pub const ALL: [Achievement; 47] = [
     a("babel", "Babel", "Que se hablen ocho lenguas a la vez."),
     a("biblioteca", "Ratón de biblioteca", "Que una ciudad reúna 20 libros."),
     a("descifrar", "Letra muerta", "Que unos sabios descifren una lengua que ya nadie habla."),
+    a("filon", "Fiebre del oro", "Que los mineros de un mundo saquen 400 cargas de oro de las vetas."),
+    a("mareas", "Obra de las mareas", "Que el mar se lleve 500 casillas de costa."),
 ];
 
 /// Chronicle phrases that unlock an achievement.
@@ -256,6 +258,12 @@ impl Achievements {
         }
         if w.living_cities().any(|c| orbis_sim::books::shelf(w, c.id).len() >= 20) {
             self.unlock("biblioteca");
+        }
+        if w.earth.mined[orbis_sim::geology::Mineral::Gold as usize] >= 400 {
+            self.unlock("filon");
+        }
+        if w.earth.lost >= 500 {
+            self.unlock("mareas");
         }
         if w.living_cities().any(|c| c.gold >= 250) {
             self.unlock("arcas");

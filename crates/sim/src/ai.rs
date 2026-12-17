@@ -12,8 +12,9 @@ use crate::ecology;
 use crate::era;
 use crate::events::Event;
 use crate::genetics::Heritage;
+use crate::geology;
 use crate::grid::{Grid, nearest_walkable, nearest_water, search_ring};
-use crate::heart;
+use crate::heart::{self, Cause};
 use crate::laws::Law;
 use crate::path::{Medium, PathResult, line_path_in};
 use crate::religion::{self, Tenet};
@@ -22,6 +23,7 @@ use crate::sea;
 use crate::season;
 use crate::society::{self, Custom};
 use crate::species::{self, Kind, SpeciesDef, SpeciesId};
+use crate::trade;
 use crate::traits::Trait;
 use crate::terrain::{Biome, Flora, Surface, Terrain};
 use crate::unit::*;
@@ -851,7 +853,7 @@ fn decide_sapient(w: &mut World, u: &mut Unit) {
         Job::Farmer => !food_full && (find_farm(w, u, cid) || find_forage(w, u, Some((hx, hy)))),
         Job::Gatherer => !food_full && (find_herd(w, u, hx, hy) || find_forage(w, u, Some((hx, hy))) || find_fish(w, u, hx, hy) || find_hunt(w, u, 12)),
         Job::Woodcutter => !wood_full && find_tree(w, u, cid, hx, hy),
-        Job::Miner => !stone_full && find_rock(w, u, hx, hy),
+        Job::Miner => dig(w, u, cid, hx, hy, stone_full),
         Job::Builder => find_build(w, u, cid) || find_road(w, u, cid) || (!wood_full && find_tree(w, u, cid, hx, hy)),
         Job::None => false,
     };
@@ -1162,6 +1164,20 @@ fn find_tree(w: &mut World, u: &mut Unit, cid: u32, hx: i32, hy: i32) -> bool {
             && within(x, y, hx, hy, 24)
     });
     found.is_some_and(|t| start_work(w, u, Work::Chop, t, t, 0))
+}
+
+/// Lodes first, unless the masons are out of stone.
+fn dig(w: &mut World, u: &mut Unit, cid: u32, hx: i32, hy: i32, stone_full: bool) -> bool {
+    let bare = w.city(cid).is_some_and(|c| c.stone < 40) && w.rng.chance(0.7);
+    if bare && find_rock(w, u, hx, hy) {
+        return true;
+    }
+    if let Some(t) = geology::nearest_lode(w, u, cid) {
+        if start_work(w, u, Work::Mine, t, t, 0) {
+            return true;
+        }
+    }
+    !stone_full && !bare && find_rock(w, u, hx, hy)
 }
 
 fn find_rock(w: &mut World, u: &mut Unit, hx: i32, hy: i32) -> bool {
@@ -1682,7 +1698,7 @@ fn work_valid(w: &World, work: Work, (tx, ty): (i32, i32), target: u32) -> bool 
     }
     match work {
         Work::Chop => g.flora[i] == Flora::Tree,
-        Work::Mine => matches!(g.terrain_i(i), Terrain::Hills | Terrain::Mountain),
+        Work::Mine => matches!(g.terrain_i(i), Terrain::Hills | Terrain::Mountain) || g.lode[i] != 0,
         Work::Forage => g.flora[i] == Flora::Bush && g.flora_stage[i] > 0,
         Work::Fish => g.terrain_i(i) == Terrain::Shallow,
         Work::Farm => g.surface[i] == Surface::Farmland && matches!(g.flora[i], Flora::None | Flora::Crop),
@@ -1725,7 +1741,9 @@ fn complete_work(w: &mut World, u: &mut Unit, def: &SpeciesDef, work: Work, (tx,
                     Terrain::Hills => 0.08,
                     _ => 0.0,
                 };
-            u.carry = if w.rng.chance(ore) {
+            u.carry = if w.grid.lode[i] != 0 {
+                geology::dig(w, i, u.city)
+            } else if w.rng.chance(ore) {
                 Some((Resource::Ore, 1 + w.rng.below(2) as u8))
             } else {
                 Some((Resource::Stone, 2 + w.rng.below(2) as u8))
@@ -1831,7 +1849,7 @@ fn replant(w: &mut World, x: i32, y: i32) {
         }
         let i = w.grid.idx(px, py);
         let g = &mut w.grid;
-        if g.flora[i] == Flora::Grass && g.building[i] == 0 && g.surface[i] == Surface::Natural && g.terrain_i(i) == Terrain::Land {
+        if g.flora[i] == Flora::Grass && g.building[i] == 0 && g.surface[i] == Surface::Natural && g.terrain_i(i) == Terrain::Land && g.lode[i] == 0 {
             g.flora[i] = Flora::Sapling;
             g.flora_stage[i] = 0;
             g.mark_dirty(px, py);
@@ -1853,6 +1871,18 @@ fn deliver(w: &mut World, u: &mut Unit, def: &SpeciesDef) {
                 Resource::Wood => c.wood += n as i32,
                 Resource::Stone => c.stone += n as i32,
                 Resource::Ore => c.ore += n as i32,
+                Resource::Gold => trade::earn(c, n as i32),
+                Resource::Salt => {
+                    // salted food keeps, and what is left over sells
+                    c.food += n as i32 * 2;
+                    trade::earn(c, n as i32 / 2);
+                }
+                Resource::Gems => trade::earn(c, n as i32 * trade::GEM),
+            }
+            if res == Resource::Gems {
+                // the finest is kept for someone dear
+                let dear = w.hearts.mate(u.id).unwrap_or(u.id);
+                heart::remember(w, dear, Cause::Jewel);
             }
         }
         u.task = Task::Idle;
@@ -2072,8 +2102,11 @@ mod hunting_tests {
         w
     }
 
+    /// How many rabbits a hunter takes: nothing else can change their number.
     fn hunt(hunter: SpeciesId) -> usize {
         let mut w = meadow();
+        w.laws.set(Law::AnimalBreeding, false);
+        w.laws.set(Law::Aging, false);
         let id = w.spawn_unit(hunter, 20, 20, 5.0).unwrap();
         w.units.get_mut(id).unwrap().hunger = 2000;
         for k in 0..8 {

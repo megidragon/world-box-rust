@@ -383,6 +383,24 @@ fuente e interfaz son propios.
     escudos y cotas de malla. El hierro necesita la forja de un taller y
     saber herrería.
   - *Mineral de hierro*: los mineros lo sacan sobre todo de las montañas.
+- **Vetas**: hierro, oro, sal y gemas que asoman donde el terreno las favorece
+  (la sal, en playas y desiertos; las gemas, en las cumbres y en los bosques
+  luminosos).
+  - *Explotación*: los mineros van primero a las vetas a su alcance, salvo que
+    falte piedra. El oro llena las arcas, la sal conserva la comida y la que
+    sobra se vende, y las gemas valen mucho: la mejor acaba de regalo para la
+    pareja de quien la encuentra.
+  - *Se agotan y vuelven*: cada veta tiene unas cuantas cargas (se ven al pasar
+    el ratón), y con los años afloran otras. Las laderas que se desmoronan dejan
+    vetas a la vista, algunos meteoritos dejan hierro y la lava, al enfriarse,
+    hierro o gemas.
+- **Erosión**: el relieve cambia poco a poco, siglo a siglo.
+  - *Costas*: el mar gasta los cabos y rellena las calas, y las corrientes, que
+    cambian con las décadas, comen unos tramos y dejan playas en otros. Solo
+    devuelve lo que se llevó, y nunca parte una tierra en dos ni une dos.
+  - *Laderas*: las más empinadas se desmoronan hasta asentarse. Los árboles las
+    sujetan, así que talar un monte lo gasta. La lluvia las arrastra más.
+  - *Lo construido* aguanta: ni las casas ni los puentes se quedan en el aire.
 - **Puertos y barcos**: las ciudades costeras levantan un puerto en la orilla
   de un mar abierto (los lagos no cuentan).
   - *Barcas de pesca*: salen a faenar mar adentro, mejor en aguas profundas,
@@ -437,10 +455,10 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 38 interruptores para permitir o prohibir
+- **Leyes del mundo**: 40 interruptores para permitir o prohibir
   asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, religiones, alianzas, complots, guerras, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
-  bosques, propagación del fuego, las estaciones, el día y la noche, cada tipo
+  bosques, propagación del fuego, la erosión, las vetas nuevas, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
   jugador.
 - **Partidas**: 6 ranuras de guardado con resumen (año, población, reinos,
@@ -456,10 +474,12 @@ fuente e interfaz son propios.
   - `--continue` retoma el último mundo al arrancar.
 - **Poderes divinos**:
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
-    montaña o cumbre, dibujar caminos, tender puentes y verter lava.
+    montaña o cumbre, dibujar caminos, tender puentes, verter lava y
+    erosionar (siglos de viento y lluvia de una vez).
   - *Biomas*: un pincel para cada uno de los ocho. Lo que crece en la tierra
     cambia con ella.
-  - *Naturaleza*: bosque, fertilizar, lluvia y arrasar.
+  - *Naturaleza*: bosque, fertilizar, lluvia, arrasar y vetas de hierro, oro,
+    sal y gemas.
   - *Pueblos* y *Criaturas*: generar cualquiera de las 25 especies, monstruos
     incluidos (los que envían los dioses llegan despiertos).
   - *Vida*: bendición, maldición, mutación (reescribe un gen, que heredarán
@@ -496,7 +516,7 @@ fuente e interfaz son propios.
     religiones), año a año.
   - *Minimapa*: muestra lo que ve la cámara; un clic o un arrastre lleva la
     vista a cualquier parte del mundo.
-  - *Logros*: 47 hitos (la primera ciudad, un siglo de historia, un linaje
+  - *Logros*: 49 hitos (la primera ciudad, un siglo de historia, un linaje
     nuevo, un profeta, un desembarco, un monstruo abatido, un complot que
     triunfa, un mundo diverso, diez rutas comerciales, unas arcas llenas, todas
     las especies de animales a la vez, los muertos alzados, una despensa a
@@ -633,6 +653,9 @@ crates/
   en pequeño.
 - `grid`: el mapa en estructura de arrays.
 - `ecology`: crecimiento por *random ticks*, fuego y lava.
+- `geology`: erosión y vetas, también por *random ticks*. Una casilla solo pasa
+  de tierra a agua, o al revés, si así no corta ni une tierras ni mares (basta
+  mirar sus ocho vecinas).
 - `ai`: percepción, decisiones y tareas de cada criatura.
 - `path`: A* con presupuesto de nodos por tick y atajo en línea recta.
 - `spatial`: rejilla de cubos para consultas de vecindad.
@@ -711,9 +734,10 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
+# EARTH=1 cuenta cada 5 años las vetas, lo que se ha sacado de ellas y lo que el mar se lleva y devuelve
 # ROADS=1 cuenta cada 5 años las casillas de senda y calzada, los puentes y las obras en curso
 # CRAFTS=1 cuenta graneros, talleres, comida guardada y espadas de hierro
 # LORE=1 muestra la edad y los saberes de cada reino
@@ -732,5 +756,4 @@ GENES=1 TRAIT=Albino cargo run --release -p orbis-sim --example headless -- 100 
 
 Lo previsto está hecho. Ideas para más adelante:
 
-- Erosión y minerales que reaparecen.
 - Control directo de una criatura.

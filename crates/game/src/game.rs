@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use macroquad::prelude::*;
+use orbis_sim::geology::Mineral;
 use orbis_sim::civ;
 use orbis_sim::events::LogKind;
 use orbis_sim::politics;
@@ -328,6 +329,11 @@ fn action_by_name(n: &str) -> Option<Action> {
         "road" => Power::Road,
         "bridge" => Power::Bridge,
         "lava" => Power::Lava,
+        "weather" => Power::Weather,
+        "iron" => Power::Lode(Mineral::Iron),
+        "gold" => Power::Lode(Mineral::Gold),
+        "salt" => Power::Lode(Mineral::Salt),
+        "gems" => Power::Lode(Mineral::Gems),
         "forest" => Power::Forest,
         "fertilize" => Power::Fertilize,
         "clear" => Power::Clear,

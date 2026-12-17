@@ -6,6 +6,7 @@ use macroquad::prelude::*;
 mod new_world;
 pub use new_world::Draft;
 
+use orbis_sim::geology::{self, MINERALS, Mineral};
 use orbis_sim::era::{self, ERAS};
 use orbis_sim::laws::{LAWS, Law, Laws};
 use orbis_sim::civ::{self, BuildingKind, TIER_NAMES};
@@ -24,7 +25,7 @@ use orbis_sim::{DAYS_PER_YEAR, TICKS_PER_DAY, TICKS_PER_YEAR};
 use orbis_sim::events::LogKind;
 use orbis_sim::species::{self, Kind};
 use orbis_sim::terrain::Terrain;
-use orbis_sim::unit::{Job, Resource, Task};
+use orbis_sim::unit::{Job, Task, Work};
 
 use crate::art::Art;
 use crate::game::{Game, SPEEDS, Selection, era_label};
@@ -344,6 +345,11 @@ fn draw_icon(game: &Game, icon: Icon, r: Rect, s: f32) {
             let (w, h) = art.size(spr);
             art.draw(spr, r.x + ((r.w - w * s) / 2.0).floor(), r.y + ((r.h - h * s) / 2.0).floor(), s, false, WHITE);
         }
+        Icon::Big(spr) => {
+            let (w, h) = art.size(spr);
+            let k = 2.0 * s;
+            art.draw(spr, r.x + ((r.w - w * k) / 2.0).floor(), r.y + ((r.h - h * k) / 2.0).floor(), k, false, WHITE);
+        }
         Icon::Terrain(t) => {
             let (a, b) = terrain_swatch(t);
             let (x, y, z) = (r.x + 5.0 * s, r.y + 5.0 * s, r.w - 10.0 * s);
@@ -422,6 +428,7 @@ impl Game {
         }
         let mut cx = Ctx { s, mouse: vec2(mx, my), pressed, over: false, clicked: std::cell::Cell::new(false) };
         self.city_labels(&cx);
+        self.lode_label(&cx);
         self.toasts_ui(&mut cx);
         self.top_bar(&mut cx);
         self.toolbar(&mut cx);
@@ -472,6 +479,25 @@ impl Game {
         if cx.clicked.get() {
             self.audio.play(crate::sounds::Sfx::Click);
         }
+    }
+
+    /// What lies under the mouse, when it is a lode.
+    fn lode_label(&self, cx: &Ctx) {
+        let (wx, wy) = self.cam.screen_to_world(cx.mouse.x, cx.mouse.y);
+        let (x, y) = (wx.floor() as i32, wy.floor() as i32);
+        if self.mouse_over_ui || !self.world.grid.in_bounds(x, y) {
+            return;
+        }
+        let Some(l) = geology::lode_at(&self.world, self.world.grid.idx(x, y)) else { return };
+        let left = if l.left == 1 { "queda 1 carga".to_string() } else { format!("quedan {} cargas", l.left) };
+        let label = format!("Veta de {}: {left}", l.mineral.name());
+        let s = cx.s;
+        let w = text::width(&self.art, &label, s) + 6.0 * s;
+        let (sx, sy) = self.cam.world_to_screen(x as f32 + 0.5, y as f32);
+        let r = Rect::new((sx - w / 2.0).round(), (sy - 16.0 * s).round(), w, 11.0 * s);
+        draw_rectangle(r.x, r.y, r.w, r.h, col_a(ui::BG, 0.9));
+        outline(r, s, col(ui::BORDER));
+        text::draw(&self.art, &label, r.x + 3.0 * s, r.y + 2.0 * s, s, col(ui::TEXT));
     }
 
     fn city_labels(&self, cx: &Ctx) {
@@ -919,6 +945,13 @@ impl Game {
                 let winter = orbis_sim::season::of(w) == Some(orbis_sim::season::Season::Winter);
                 let doing = match u.task {
                     Task::Idle | Task::Wait { .. } if u.species == species::BEAR && winter => "Hibernando",
+                    Task::Work { work: Work::Mine, tx, ty, .. } => match geology::lode_at(w, w.grid.idx(tx, ty)).map(|l| l.mineral) {
+                        Some(Mineral::Iron) => "Picando hierro",
+                        Some(Mineral::Gold) => "Buscando oro",
+                        Some(Mineral::Salt) => "Recogiendo sal",
+                        Some(Mineral::Gems) => "Tallando gemas",
+                        None => u.activity(),
+                    },
                     Task::Move { .. } | Task::Idle | Task::Wait { .. } if species::flies(u.species) => "Volando",
                     Task::Move { .. } if species::undead(u.species) => "Vagando",
                     Task::Rampage { .. } if u.species == species::GUARDIAN => "Persigue a los leñadores",
@@ -938,12 +971,7 @@ impl Game {
                     lines.push(Line::Pair("Enfermo de", d.name.clone(), col(0x9ad060)));
                 }
                 if let Some((res, n)) = u.carry {
-                    let what = match res {
-                        Resource::Food => "comida",
-                        Resource::Wood => "madera",
-                        Resource::Stone => "piedra",
-                        Resource::Ore => "mineral",
-                    };
+                    let what = trade::resource_name(res);
                     lines.push(Line::Pair("Lleva", format!("{n} de {what}"), col(ui::TEXT)));
                 }
                 if u.kills > 0 {
@@ -1083,15 +1111,22 @@ impl Game {
                 if c.workshop {
                     lines.push(Line::Pair("Taller", "con forja".to_string(), col(0xff9a40)));
                 }
+                // the finished great works share a line
+                let mut works: Vec<&str> = Vec::new();
                 for b in c.buildings.iter().filter_map(|&b| w.building(b)).filter(|b| b.kind == BuildingKind::Wonder) {
                     if let Some(wd) = orbis_sim::wonders::of_building(w, b.id) {
-                        let state = if b.done() {
-                            wd.info().name.to_string()
+                        if b.done() {
+                            works.push(wd.info().name);
                         } else {
-                            format!("{} ({} %)", wd.info().name, b.progress as u32 * 100 / b.needed.max(1) as u32)
-                        };
-                        lines.push(Line::Pair("Maravilla", state, col(WONDER)));
+                            let pct = b.progress as u32 * 100 / b.needed.max(1) as u32;
+                            lines.push(Line::Pair("En obras", format!("{} ({pct} %)", wd.info().name), col(WONDER)));
+                        }
                     }
+                }
+                match works[..] {
+                    [] => {}
+                    [one] => lines.push(Line::Pair("Maravilla", one.to_string(), col(WONDER))),
+                    _ => lines.push(Line::Text(format!("Maravillas: {}", works.join(", ")), col(WONDER))),
                 }
                 let fields = if def.orchards { "Huertos" } else { "Cultivos" };
                 let mut stock = vec![("Madera", c.wood), ("Piedra", c.stone), (fields, c.farms as i32)];
@@ -1100,6 +1135,12 @@ impl Game {
                 }
                 for two in stock.chunks(2) {
                     lines.push(Line::Duo(two.iter().map(|(k, n)| (*k, n.to_string(), col(ui::TEXT))).collect()));
+                }
+                let mut lodes = [0; MINERALS.len()];
+                geology::lodes_of(w, cid).for_each(|l| lodes[l.mineral as usize] += 1);
+                let lodes: Vec<String> = MINERALS.iter().zip(lodes).filter(|&(_, n)| n > 0).map(|(m, n)| format!("{n} de {}", m.name())).collect();
+                if !lodes.is_empty() {
+                    lines.push(Line::Pair("Vetas", lodes.join(", "), col(0xd0a872)));
                 }
                 lines.push(Line::Pair("Territorio", format!("{} casillas", c.tiles), col(ui::TEXT)));
                 if let Some(r) = w.roadworks.get(cid as usize).filter(|r| !r.tiles.is_empty()) {
@@ -1171,9 +1212,9 @@ impl Game {
                         let age = lore::AGES[lore::age(k.known)].trim_start_matches("Edad ");
                         lines.push(Line::Pair("Edad", age.to_string(), col(LORE_COLOR)));
                         lines.push(Line::Pair("Saberes", format!("{} de {}", k.known.count_ones(), lore::COUNT), col(LORE_COLOR)));
-                        let held: Vec<&str> = orbis_sim::wonders::of_realm(w, k.id).map(|wd| wd.info().name).collect();
+                        let held: Vec<&str> = orbis_sim::wonders::of_realm(w, k.id).map(|wd| wd.info().name).filter(|n| !works.contains(n)).collect();
                         if !held.is_empty() {
-                            lines.push(Line::Text(format!("Maravillas: {}", held.join(", ")), col(WONDER)));
+                            lines.push(Line::Text(format!("En el reino: {}", held.join(", ")), col(WONDER)));
                         }
                         if let Some(t) = k.studying.and_then(|t| lore::ALL.get(t as usize).copied()).filter(|l: &Lore| k.known & l.bit() == 0) {
                             let pct = (k.lore / lore::cost(w, k.id, t) * 100.0).min(99.0) as u32;
@@ -1284,8 +1325,9 @@ impl Game {
             let buttons = follow_button || matches!(self.selection, Selection::City(_));
             8.0 * s + rows.sum::<f32>() + if buttons { 16.0 * s } else { 0.0 }
         };
-        // a great city has a lot to tell: close up the lines to fit the screen
-        let room = screen_height() - 22.0 * s;
+        // a great city has a lot to tell: close up the lines to fit above
+        // the toolbar
+        let room = screen_height() - 62.0 * s;
         let spacing = [(10.0 * s, 4.0 * s), (9.0 * s, 3.0 * s), (8.0 * s, 2.0 * s)];
         let (line_h, gap) = spacing.into_iter().find(|&(l, g)| height(l, g) <= room).unwrap_or(spacing[2]);
         let h = height(line_h, gap);

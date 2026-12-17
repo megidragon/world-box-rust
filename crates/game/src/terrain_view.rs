@@ -88,6 +88,8 @@ const FLOWERS: [u32; 4] = [0xf6f2e4, 0xf4d24a, 0xea82aa, 0xa884e4];
 const TREE_TOP: PerBiome<u32> = [0x2f7430, 0x6a8a30, 0x2e6a4c, 0x2f8a3a, 0x4e6a34, 0x8a9a3a, 0xe89ab8, 0x58b8cc];
 const ROOF: u32 = 0xa0502e;
 const FIRE: u32 = 0xff7a28;
+/// Lodes from afar, in the order of orbis_sim::geology::MINERALS.
+const LODE: [u32; 4] = [0xb0502e, 0xffd030, 0xf4f6fc, 0xe850b8];
 // the seasons: autumn grass by biome, winter's sleeping grass, ice
 const AUTUMN_GRASS: PerBiome<u32> = [0xb89c44, 0xc0b25c, 0xa8a070, 0x8aa040, 0x8a8044, 0xc0a04a, 0xb8a04c, 0x4a8a84];
 const AUTUMN_AMOUNT: PerBiome<f32> = [0.55, 0.0, 0.35, 0.15, 0.3, 0.2, 0.4, 0.0];
@@ -505,6 +507,8 @@ fn overview_texel(g: &Grid, x: i32, y: i32, look: &Look, texels: &[[u8; 4]; 16])
         c = mix(c, hex(FIRE), 0.75);
     } else if g.building[i] != 0 {
         c = mix(c, hex(ROOF), 0.75);
+    } else if g.lode[i] != 0 {
+        c = mix(c, hex(LODE[(g.lode[i] as usize - 1) % LODE.len()]), 0.7);
     } else {
         let mut top = hex(TREE_TOP[b]);
         if b == Biome::Temperate as usize {

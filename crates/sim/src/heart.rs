@@ -57,6 +57,7 @@ pub enum Cause {
     Crowned,
     Wrote,
     Read,
+    Jewel,
 }
 
 pub struct CauseInfo {
@@ -88,6 +89,7 @@ impl Cause {
             Cause::Crowned => ("Recibió la corona", 25, 3.0),
             Cause::Wrote => ("Escribió un libro", 22, 3.0),
             Cause::Read => ("Leyó un libro que le llegó hondo", 8, 0.6),
+            Cause::Jewel => ("Le regalaron una joya", 15, 2.0),
         };
         CauseInfo { text, weight, years }
     }

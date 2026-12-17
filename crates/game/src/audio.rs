@@ -450,7 +450,7 @@ impl Audio {
     pub fn power(&mut self, p: Power) {
         let sfx = match p {
             Power::Paint(Terrain::Deep | Terrain::Shallow) | Power::Lower => Sfx::Splash,
-            Power::Raise | Power::Paint(_) | Power::Clear | Power::Road | Power::Bridge => Sfx::Dig,
+            Power::Raise | Power::Paint(_) | Power::Clear | Power::Road | Power::Bridge | Power::Weather | Power::Lode(_) => Sfx::Dig,
             Power::Forest | Power::Fertilize | Power::Biome(_) => Sfx::Grow,
             Power::Lava => Sfx::Sizzle,
             Power::Spawn(_) => Sfx::Pop,

@@ -86,11 +86,21 @@ impl Caravan {
     }
 }
 
+/// Coins a gem fetches.
+pub const GEM: i32 = 6;
+
+/// Coins into a treasury, as many as fit.
+pub fn earn(c: &mut civ::City, n: i32) {
+    c.gold = c.gold.max((c.gold + n).min(gold_cap(c.pop)));
+}
+
 pub fn price(r: Resource) -> i32 {
     match r {
         Resource::Food | Resource::Wood => 1,
-        Resource::Stone => 2,
+        Resource::Stone | Resource::Salt => 2,
         Resource::Ore => 3,
+        Resource::Gold => 1,
+        Resource::Gems => GEM,
     }
 }
 
@@ -100,6 +110,9 @@ pub fn resource_name(r: Resource) -> &'static str {
         Resource::Wood => "madera",
         Resource::Stone => "piedra",
         Resource::Ore => "mineral",
+        Resource::Gold => "oro",
+        Resource::Salt => "sal",
+        Resource::Gems => "gemas",
     }
 }
 
@@ -109,6 +122,8 @@ fn stock(c: &civ::City, r: Resource) -> i32 {
         Resource::Wood => c.wood,
         Resource::Stone => c.stone,
         Resource::Ore => c.ore,
+        // sold or minted as soon as they arrive
+        Resource::Gold | Resource::Salt | Resource::Gems => c.gold,
     }
 }
 
@@ -118,6 +133,7 @@ fn stock_mut(c: &mut civ::City, r: Resource) -> &mut i32 {
         Resource::Wood => &mut c.wood,
         Resource::Stone => &mut c.stone,
         Resource::Ore => &mut c.ore,
+        Resource::Gold | Resource::Salt | Resource::Gems => &mut c.gold,
     }
 }
 
@@ -128,6 +144,7 @@ fn keep(r: Resource, pop: i32) -> i32 {
         Resource::Wood => 30 + pop * 2,
         Resource::Stone => 20 + pop,
         Resource::Ore => 5 + pop / 2,
+        _ => 0,
     }
 }
 
@@ -137,6 +154,7 @@ fn want(r: Resource, pop: i32) -> i32 {
         Resource::Wood => 60 + pop * 3,
         Resource::Stone => 40 + pop * 3 / 2,
         Resource::Ore => 12 + pop,
+        _ => 0,
     }
 }
 

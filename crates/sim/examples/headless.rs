@@ -9,7 +9,9 @@ use orbis_sim::traits::{self, Trait};
 use orbis_sim::civ::BuildingKind;
 use orbis_sim::sea::BoatKind;
 use orbis_sim::religion;
+use orbis_sim::laws::Law;
 use orbis_sim::society;
+use orbis_sim::terrain::Terrain;
 use orbis_sim::{DAYS_PER_YEAR, GenParams, MapShape, TICKS_PER_YEAR, World};
 
 fn main() {
@@ -37,6 +39,14 @@ fn main() {
     }
     if std::env::var("NOFEEL").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Feelings, false);
+    }
+    if std::env::var("NOEROSION").is_ok() {
+        w.laws.set(Law::Erosion, false);
+    }
+    if std::env::var("NOMINERALS").is_ok() {
+        w.laws.set(Law::Minerals, false);
+        w.earth.lodes.clear();
+        w.grid.lode.fill(0);
     }
     if std::env::var("NOBRIDGES").is_ok() {
         w.laws.set(orbis_sim::laws::Law::Bridges, false);
@@ -77,6 +87,38 @@ fn main() {
             }
             if std::env::var("PEOPLES").is_ok() {
                 peoples(&w);
+            }
+            if std::env::var("EARTH").is_ok() {
+                use orbis_sim::geology::MINERALS;
+                let (g, e) = (&w.grid, &w.earth);
+                let of = |t| (0..g.len()).filter(|&i| g.terrain_i(i) == t).count();
+                let lodes: Vec<String> = MINERALS.iter().map(|&m| format!("{} {}", m.name(), e.lodes.iter().filter(|l| l.mineral == m).count())).collect();
+                let steep = (0..g.len()).filter(|&i| !g.is_water_i(i)).map(|i| {
+                    let (x, y) = g.xy(i);
+                    let mut drop = 0;
+                    g.count_around(x, y, 1, |j| {
+                        drop = drop.max(if g.is_water_i(j) { 0 } else { g.height[i] as i32 - g.height[j] as i32 });
+                        false
+                    });
+                    drop
+                });
+                let mut steep: Vec<i32> = steep.collect();
+                steep.sort();
+                let at = |p: usize| steep.get(steep.len() * p / 100).copied().unwrap_or(0);
+                println!(
+                    "earth: year {year}: lodes {} {} | mined {:?} | sea took {} gave {} | terrain {:?} land {} | drops {} {} {} {}",
+                    e.lodes.len(),
+                    lodes.join(" "),
+                    e.mined,
+                    e.lost,
+                    e.won,
+                    Terrain::ALL.map(of),
+                    g.land,
+                    at(50),
+                    at(80),
+                    at(95),
+                    at(99)
+                );
             }
             if std::env::var("ROADS").is_ok() {
                 use orbis_sim::terrain::Surface;

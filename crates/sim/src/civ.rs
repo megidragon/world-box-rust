@@ -6,6 +6,7 @@ use crate::books;
 use crate::defense;
 use crate::era;
 use crate::events::{Event, LogKind};
+use crate::geology;
 use crate::grid::{Grid, ring_point};
 use crate::heart;
 use crate::laws::Law;
@@ -509,7 +510,8 @@ fn assign_jobs(w: &mut World, cid: u32) {
         share(0.06).max(if c.tier >= 2 { 1 } else { 0 })
     } else {
         0
-    } + if mining && c.tier >= 1 { 1 } else { 0 };
+    } + if mining && c.tier >= 1 { 1 } else { 0 }
+        + if c.tier >= 1 && c.adults >= 8 && geology::worth_digging(w, cid) { 1 } else { 0 };
     let members = w.census.city_members.get(cid as usize).cloned().unwrap_or_default();
 
     let mut have = [0u32; JOB_COUNT];
@@ -786,6 +788,7 @@ fn plan_farms(w: &mut World, cid: u32) {
             if g.owner[i] != me
                 || g.surface[i] != Surface::Natural
                 || g.building[i] != 0
+                || g.lode[i] != 0
                 || g.fire[i] != 0
                 || !(g.terrain_i(i) == Terrain::Land || (terraces && g.terrain_i(i) == Terrain::Hills) || (seaweed && g.terrain_i(i) == Terrain::Shallow))
                 || g.flora[i] == Flora::Tree
@@ -833,6 +836,7 @@ fn plan_orchards(w: &mut World, cid: u32) {
             if g.owner[i] == me
                 && g.surface[i] == Surface::Natural
                 && g.building[i] == 0
+                && g.lode[i] == 0
                 && matches!(g.flora[i], Flora::None | Flora::Grass)
                 && matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills)
                 && d2 >= 9

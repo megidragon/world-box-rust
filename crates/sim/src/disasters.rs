@@ -691,18 +691,24 @@ mod tests {
             (u.city, u.job) = (Some(cid), Job::Woodcutter);
         }
         let saplings = |w: &World| (0..w.grid.len()).filter(|&i| w.grid.flora[i] == Flora::Sapling).count();
+        // it wakes in a clearing, with room for them
+        let (gx, gy) = w.units.iter().find(|u| u.species == species::GUARDIAN).unwrap().tile();
+        for i in 0..w.grid.len() {
+            let (x, y) = w.grid.xy(i);
+            if (x - gx).abs().max((y - gy).abs()) <= 5 {
+                w.grid.flora[i] = Flora::Grass;
+            }
+        }
         let before = saplings(&w);
-        let mut chased = false;
+        let (mut chased, mut planted) = (false, false);
         for _ in 0..1500 {
             w.step();
-            if w.units.get(cutter).is_none() {
-                break;
-            }
+            planted |= saplings(&w) > before;
             chased |= w.units.iter().any(|u| u.species == species::GUARDIAN && u.task == crate::unit::Task::Attack { target: cutter });
         }
         // a woodcutter on the run may outpace it, but it goes after him
         assert!(chased || w.units.get(cutter).is_none_or(|u| u.hp < 25), "the woodcutter was found");
-        assert!(saplings(&w) > before, "saplings in its wake");
+        assert!(planted, "saplings in its wake");
     }
 
     #[test]

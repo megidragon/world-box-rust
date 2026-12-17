@@ -57,6 +57,11 @@ pub enum Resource {
     Stone,
     /// Iron ore, dug out of mountains.
     Ore,
+    /// What only lodes give: gold for the treasury, salt that keeps food and
+    /// sells, and gems, worth a lot and a joy to whoever is given one.
+    Gold,
+    Salt,
+    Gems,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]

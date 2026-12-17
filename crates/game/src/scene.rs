@@ -2,6 +2,7 @@
 //! flames, row by row so that nearer things overlap farther ones.
 
 use macroquad::prelude::*;
+use orbis_sim::geology::{self, Mineral};
 use orbis_sim::World;
 use orbis_sim::civ::{Building, BuildingKind};
 use orbis_sim::disasters::Disaster;
@@ -134,6 +135,9 @@ impl Scene {
                     Flora::Tree | Flora::Sapling | Flora::Bush => draw_plant(ctx, x, y, s),
                     _ => {}
                 }
+                if g.lode[i] != 0 {
+                    draw_lode(ctx, x, y, s);
+                }
                 if g.fire[i] > 0 {
                     draw_flame(ctx, x, y, s, g.flora[i] == Flora::Tree || g.building[i] != 0);
                 }
@@ -257,6 +261,23 @@ fn draw_plant(ctx: &SceneCtx, x: i32, y: i32, s: f32) {
     let sx = bx - (w / 2.0).floor() * s + jitter * s;
     let tint = if g.fire[i] > 0 { col(0x6a4a3a) } else { WHITE };
     art.draw(spr, sx, by - h * s, s, hsh & 8 == 0, tint);
+}
+
+/// A lode cropping out, with a glint now and then.
+fn draw_lode(ctx: &SceneCtx, x: i32, y: i32, s: f32) {
+    let Some(l) = geology::lode_at(ctx.world, ctx.world.grid.idx(x, y)) else { return };
+    let spr = ctx.art.lodes[l.mineral as usize][(l.left > 8) as usize];
+    let (w, h) = ctx.art.size(spr);
+    let hsh = hash2(x, y, 0x10DE);
+    let (bx, by) = ctx.cam.world_to_screen(x as f32 + 0.5, y as f32 + 1.0);
+    let (sx, sy) = (bx - (w / 2.0).floor() * s, by - h * s + s);
+    ctx.art.draw(spr, sx, sy, s, hsh & 8 == 0, WHITE);
+    let beat = (ctx.time * 5.0) as u32 + hsh % 40;
+    if l.mineral != Mineral::Iron && beat % 24 < 2 {
+        let spot = hash2(x, y, beat / 24);
+        let (gx, gy) = (1 + spot % (w as u32 - 2), 1 + (spot >> 8) % (h as u32 - 2));
+        draw_rectangle(sx + gx as f32 * s, sy + gy as f32 * s, s, s, WHITE);
+    }
 }
 
 /// A tile of bridge again, over whatever sails under it.
@@ -574,6 +595,9 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
             Resource::Wood => 1,
             Resource::Stone => 2,
             Resource::Ore => 3,
+            Resource::Gold => 4,
+            Resource::Salt => 5,
+            Resource::Gems => 6,
         }];
         let cx = if flip { sx - 2.0 * s } else { sx + w * s };
         art.draw(c, cx, sy + 2.0 * s, s, false, WHITE);

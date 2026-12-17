@@ -1,6 +1,7 @@
 //! The god-power catalogue shown in the toolbar.
 
 use orbis_sim::disasters::Disaster;
+use orbis_sim::geology::Mineral;
 use orbis_sim::powers::Power;
 use orbis_sim::species::{self, SpeciesId};
 use orbis_sim::terrain::{Biome, Terrain};
@@ -23,6 +24,8 @@ pub enum Action {
 #[derive(Clone, Copy)]
 pub enum Icon {
     Sprite(Spr),
+    /// A sprite from the map, at twice its size.
+    Big(Spr),
     Terrain(Terrain),
     Species(SpeciesId),
     Biome(Biome),
@@ -72,6 +75,7 @@ fn creature(s: SpeciesId) -> Tool {
 pub fn catalog(art: &Art) -> Vec<Category> {
     let i = &art.icons;
     let unleash = |d: Disaster, name, desc, icon| tool(name, desc, Action::Power(Power::Unleash(d)), Icon::Sprite(icon));
+    let lode = |m: Mineral, name, desc| tool(name, desc, Action::Power(Power::Lode(m)), Icon::Big(art.lodes[m as usize][1]));
     let paint = |t: Terrain, name, desc| tool(name, desc, Action::Power(Power::Paint(t)), Icon::Terrain(t));
     vec![
         Category {
@@ -103,6 +107,12 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                     Action::Power(Power::Bridge),
                     Icon::Sprite(i.bridge),
                 ),
+                tool(
+                    "Erosión",
+                    "Siglos de viento y lluvia de una vez: redondea cumbres, laderas y costas.",
+                    Action::Power(Power::Weather),
+                    Icon::Sprite(i.weather),
+                ),
                 tool("Lava", "Roca fundida que fluye ladera abajo y lo quema todo.", Action::Power(Power::Lava), Icon::Sprite(i.lava)),
             ],
         },
@@ -130,8 +140,12 @@ pub fn catalog(art: &Art) -> Vec<Category> {
             tools: vec![
                 tool("Bosque", "Planta árboles adultos.", Action::Power(Power::Forest), Icon::Sprite(i.forest)),
                 tool("Fertilizar", "Hace brotar hierba, bayas y cosechas.", Action::Power(Power::Fertilize), Icon::Sprite(i.fertilize)),
-                tool("Lluvia", "Apaga incendios, enfría la lava y riega la tierra.", Action::Power(Power::Rain), Icon::Sprite(i.rain)),
+                tool("Lluvia", "Apaga incendios, enfría la lava y riega la tierra. Arrastra el suelo de las laderas peladas.", Action::Power(Power::Rain), Icon::Sprite(i.rain)),
                 tool("Arrasar", "Elimina plantas y edificios de la zona.", Action::Power(Power::Clear), Icon::Sprite(i.clear)),
+                lode(Mineral::Iron, "Veta de hierro", "Mineral para espadas y cotas. Los mineros de las ciudades cercanas la explotan hasta agotarla."),
+                lode(Mineral::Gold, "Veta de oro", "Va derecho a las arcas de la ciudad que la explote."),
+                lode(Mineral::Salt, "Veta de sal", "Conserva la comida, y la que sobra se vende."),
+                lode(Mineral::Gems, "Veta de gemas", "Pocas y muy valiosas. La mejor acaba de regalo para alguien querido."),
             ],
         },
         Category {

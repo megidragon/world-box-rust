@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::geology;
 use crate::grid::Grid;
 use crate::noise::{Noise, smoothstep};
 use crate::rng::{Rng, hash2};
@@ -206,6 +207,7 @@ pub fn generate(p: &GenParams) -> World {
     let mut world = World::empty(p.width, p.height, p.seed);
     landscape(&mut world.grid, p, &mut world.rng);
     world.regions_dirty = false;
+    geology::survey(&mut world);
     seed_animals(&mut world, p);
     seed_sea_life(&mut world, p);
     seed_civilizations(&mut world, p);

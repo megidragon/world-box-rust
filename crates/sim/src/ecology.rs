@@ -2,6 +2,7 @@
 
 use crate::civ;
 use crate::era;
+use crate::geology::{self, Mineral};
 use crate::laws::Law;
 use crate::grid::Grid;
 use crate::noise::smoothstep;
@@ -80,7 +81,7 @@ fn tick_tile(w: &mut World, i: usize) {
     }
 
     let t = g.terrain_i(i);
-    if !plants || !matches!(t, Terrain::Land | Terrain::Hills) || g.building[i] != 0 || g.fire[i] > 0 {
+    if !plants || !matches!(t, Terrain::Land | Terrain::Hills) || g.building[i] != 0 || g.lode[i] != 0 || g.fire[i] > 0 {
         return;
     }
     let (x, y) = g.xy(i);
@@ -221,6 +222,11 @@ fn update_lava(w: &mut World) {
             g.mark_dirty_i(i);
             w.regions_dirty = true;
             w.lava.swap_remove(k);
+            // now and then the fire leaves riches behind
+            if w.rng.chance(0.012) {
+                let m = if w.rng.chance(0.5) { Mineral::Gems } else { Mineral::Iron };
+                geology::bury(w, i, m);
+            }
             continue;
         }
         k += 1;

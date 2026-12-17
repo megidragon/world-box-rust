@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use macroquad::prelude::*;
+use orbis_sim::geology::{MINERALS, Mineral};
 use orbis_sim::species::{self, SpeciesId};
 use orbis_sim::terrain::Biome;
 
@@ -71,6 +72,7 @@ pub struct Icons {
     pub traits: Spr,
     pub road: Spr,
     pub bridge: Spr,
+    pub weather: Spr,
 }
 
 /// One season's plants, by biome and age like `Art::trees`.
@@ -103,7 +105,9 @@ pub struct Art {
     /// By `events::Emote`.
     pub emotes: [Spr; 4],
     pub crown: Spr,
-    pub carry: [Spr; 4],
+    pub carry: [Spr; 7],
+    /// [mineral][nearly spent, plenty left]
+    pub lodes: [[Spr; 2]; MINERALS.len()],
     pub tower: Spr,
     pub tower_mask: Option<Spr>,
     /// Wall segments: [palisade, stone].
@@ -432,9 +436,19 @@ const GHOST: Rows = &[".w.", "wWw", ".w.", "w.."];
 const GHOST_PAL: Pal = &[('w', 0xd8e0f0), ('W', 0xffffff)];
 const CROWN: Rows = &["y.y", "yyy"];
 const CROWN_PAL: Pal = &[('y', 0xffd040)];
-const CARRY: [Rows; 4] = [&["rr", "rR"], &["ab", "ab"], &["ss", "sS"], &["oO", "Oo"]];
+const CARRY: [Rows; 7] = [&["rr", "rR"], &["ab", "ab"], &["ss", "sS"], &["oO", "Oo"], &["yY", "Yy"], &["wW", "ww"], &[".m", "mM"]];
 const CARRY_PAL: Pal =
-    &[('r', 0xe8584c), ('R', 0xa83028), ('a', 0xa0703a), ('b', 0x6a4420), ('s', 0xb0b0b8), ('S', 0x707078), ('o', 0xa86a48), ('O', 0x5a3428)];
+    &[('r', 0xe8584c), ('R', 0xa83028), ('a', 0xa0703a), ('b', 0x6a4420), ('s', 0xb0b0b8), ('S', 0x707078), ('o', 0xa86a48), ('O', 0x5a3428),
+    ('y', 0xd89a20), ('Y', 0xffd84a), ('w', 0xe4e8f0), ('W', 0xffffff), ('m', 0xc03a9a), ('M', 0xff9ae0),
+];
+
+/// Lodes cropping out: rock with a vein in it, pans of salt, clusters of
+/// crystals. The small ones are nearly spent.
+const LODE_ROCK: [Rows; 2] = [&[".SM.", "SmsS"], &["..SS..", ".SMsS.", "SsmMsS", "smssMm"]];
+const LODE_SALT: [Rows; 2] = [&[".M..", "MmMm"], &["..M...", ".MMm.M", "MMmMMm", "mMMmMm"]];
+const LODE_GEMS: [Rows; 2] = [&[".M..", "mMSs"], &["..M...", ".mM.M.", ".mMmMm", "SmmsmS"]];
+/// By mineral: the vein and its shine.
+const LODE_TONES: [(u32, u32); MINERALS.len()] = [(0xa04a2c, 0xd8784a), (0xd89a20, 0xffe066), (0xc8ccda, 0xffffff), (0xb8328e, 0xff9ae0)];
 
 // ------------------------------------------------------------ defences
 
@@ -817,6 +831,20 @@ const I_BRIDGE: Rows = &[
     "wuwuwbbwuwuw",
     "buwubwwbuwub",
     "wwbbwwbbwwbb",
+    "............",
+];
+const I_WEATHER: Rows = &[
+    "............",
+    "wwww....ww..",
+    "...ww..w..w.",
+    "wwwwwww..w..",
+    "........ww..",
+    "wwwwwwww....",
+    "....WWW.....",
+    "...rrrrW....",
+    "..rrRrrrW.d.",
+    ".rrrrrRrr..d",
+    "rrRrrrrrrrd.",
     "............",
 ];
 const I_TRAITS: Rows = &[
@@ -1331,7 +1359,17 @@ impl Art {
         let ghost = b.ascii(GHOST, GHOST_PAL);
         let emotes = EMOTES.map(|e| b.outlined(e, ICON_PAL));
         let crown = b.outlined(CROWN, CROWN_PAL);
-        let carry = [b.ascii(CARRY[0], CARRY_PAL), b.ascii(CARRY[1], CARRY_PAL), b.ascii(CARRY[2], CARRY_PAL), b.ascii(CARRY[3], CARRY_PAL)];
+        let carry = CARRY.map(|c| b.ascii(c, CARRY_PAL));
+        let lodes = MINERALS.map(|m| {
+            let (vein, shine) = LODE_TONES[m as usize];
+            let pal = [('S', 0x9a9aa4), ('s', 0x74747e), ('m', vein), ('M', shine)];
+            let rows = match m {
+                Mineral::Iron | Mineral::Gold => LODE_ROCK,
+                Mineral::Salt => LODE_SALT,
+                Mineral::Gems => LODE_GEMS,
+            };
+            rows.map(|r| b.outlined(r, &pal))
+        });
         let tower = b.outlined(TOWER, TOWER_PAL);
         let tower_mask = b.mask_ex(TOWER, true);
         let walls = [b.ascii(PALISADE, WALL_PAL), b.ascii(STONE_WALL, WALL_PAL)];
@@ -1401,6 +1439,7 @@ impl Art {
             traits: b.ascii(I_TRAITS, ICON_PAL),
             road: b.ascii(I_ROAD, &[('u', 0x7a5a36), ('h', 0xd0a872)]),
             bridge: b.ascii(I_BRIDGE, &[('u', 0x7a5230), ('h', 0xc49660), ('l', 0xa67846), ('w', 0x5cb2cc), ('b', 0x3478b0)]),
+            weather: b.ascii(I_WEATHER, &[('w', 0xe4eef6), ('W', 0x9ab4cc), ('r', 0xa89c90), ('R', 0x786c64), ('d', 0xd8b070)]),
         };
 
         let mut glyphs = HashMap::new();
@@ -1439,6 +1478,7 @@ impl Art {
             emotes,
             crown,
             carry,
+            lodes,
             tower,
             tower_mask,
             walls,
