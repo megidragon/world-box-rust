@@ -42,6 +42,10 @@ pub struct Grid {
     /// `World::earth`.
     #[serde(skip)]
     pub lode: Vec<u8>,
+    /// Thickness of the ice over the water, 0 = open water. Kept in step with
+    /// `World::frost`, and empty until the frost is laid out.
+    #[serde(skip)]
+    pub ice: Vec<u8>,
     pub chunks_x: i32,
     pub chunks_y: i32,
     /// Render chunks to redraw; rebuilt after loading a save.
@@ -73,6 +77,7 @@ impl Grid {
             sea: vec![0; n],
             sea_size: vec![0],
             lode: vec![0; n],
+            ice: Vec::new(),
             chunks_x,
             chunks_y,
             dirty: vec![true; (chunks_x * chunks_y) as usize],
@@ -118,7 +123,25 @@ impl Grid {
     pub fn walkable_i(&self, i: usize) -> bool {
         let t = self.terrain_i(i);
         let s = self.surface[i];
-        (!t.is_water() || s.is_bridge()) && t != Terrain::Peak && s != Surface::Lava
+        (!t.is_water() || s.is_bridge() || self.iced(i)) && t != Terrain::Peak && s != Surface::Lava && !s.blocks()
+    }
+
+    /// Water frozen hard enough to walk on.
+    #[inline]
+    pub fn iced(&self, i: usize) -> bool {
+        self.ice.get(i).is_some_and(|&t| t > 0)
+    }
+
+    /// Water a boat can sail: not frozen over.
+    #[inline]
+    pub fn sailable_i(&self, i: usize) -> bool {
+        self.is_water_i(i) && !self.iced(i)
+    }
+
+    /// Water that soaks whoever stands on it (not under a bridge or the ice).
+    #[inline]
+    pub fn wet_i(&self, i: usize) -> bool {
+        self.is_water_i(i) && !self.surface[i].is_bridge() && !self.iced(i)
     }
 
     #[inline]
@@ -136,6 +159,7 @@ impl Grid {
             _ => {}
         }
         let base = match self.terrain_i(i) {
+            _ if self.iced(i) => 13,
             Terrain::Sand => 11,
             Terrain::Hills => 16,
             Terrain::Mountain => 40,

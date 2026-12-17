@@ -66,7 +66,7 @@ impl Medium {
     fn passable(self, grid: &Grid, i: usize) -> bool {
         match self {
             Medium::Land | Medium::Road | Medium::Bridge { .. } => grid.walkable_i(i),
-            Medium::Water => grid.is_water_i(i),
+            Medium::Water => grid.sailable_i(i),
             Medium::Shore => grid.walkable_i(i) || grid.terrain_i(i) == Terrain::Shallow,
         }
     }

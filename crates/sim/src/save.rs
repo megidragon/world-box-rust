@@ -12,10 +12,10 @@ use crate::worldgen::{Dial, GenParams, MapShape};
 
 const MAGIC: &[u8; 4] = b"ORBS";
 /// Bump whenever the serialized world layout changes.
-pub const FORMAT: u32 = 28;
+pub const FORMAT: u32 = 29;
 /// Formats still understood, the oldest first, with what each lacked: the
 /// encoded defaults of the fields added at the end of `World` right after it.
-const MISSING: [(u32, &[u8]); 11] = [
+const MISSING: [(u32, &[u8]); 12] = [
     // 18 added `roadworks`, an empty list
     (17, &[0]),
     // 19 added `hearts`: no minds and no feasts
@@ -40,6 +40,9 @@ const MISSING: [(u32, &[u8]); 11] = [
     // `plots`, all empty; the peoples woken from beasts and the new beasts
     // get their lineages grafted on loading
     (27, &[0; 32]),
+    // 29 added `climate`, `frost` and `shaping`, all empty: the warmth is
+    // worked out from the biomes on loading
+    (28, &[0; 10]),
 ];
 pub const HEADER_LEN: usize = 12;
 
@@ -188,6 +191,24 @@ mod tests {
         let (_, back) = decode(&encode(&w, &meta).unwrap()).unwrap();
         assert_eq!(back.possession.who, None);
         assert!(!body::has(&back, id, State::Possessed));
+    }
+
+    #[test]
+    fn ice_walls_and_warmth_survive_a_save() {
+        use crate::terrain::Surface;
+        let params = GenParams::bare(96, 64, 11);
+        let mut w = World::new(&params);
+        let sea = (0..w.grid.len()).find(|&i| w.grid.is_water_i(i)).unwrap();
+        let land = (0..w.grid.len()).find(|&i| w.grid.terrain_i(i) == crate::terrain::Terrain::Land && w.grid.building[i] == 0).unwrap();
+        let ((sx, sy), (lx, ly)) = (w.grid.xy(sea), w.grid.xy(land));
+        crate::frost::freeze(&mut w, sx, sy, 0);
+        crate::shaping::wall(&mut w, lx, ly, 0, Surface::Wall);
+        let meta = SaveMeta::describe(&w, &params, (0.0, 0.0, 1), 0);
+        let (_, back) = decode(&encode(&w, &meta).unwrap()).unwrap();
+        assert!(back.grid.iced(sea) && back.grid.walkable_i(sea), "the ice is still there");
+        assert_eq!(back.grid.surface[land], Surface::Wall);
+        assert!(!back.grid.walkable_i(land));
+        assert_eq!(back.climate.warmth, w.climate.warmth);
     }
 
     #[test]

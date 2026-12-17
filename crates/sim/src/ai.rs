@@ -282,7 +282,7 @@ fn hazards(w: &mut World, u: &mut Unit) {
         }
     }
     let t = w.grid.terrain_i(i);
-    let wet = t.is_water() && !w.grid.surface[i].is_bridge();
+    let wet = w.grid.wet_i(i);
     if wet && (w.tick + u.id.idx as u64).is_multiple_of(10) {
         body::wet(w, u);
     }
@@ -303,8 +303,18 @@ fn hazards(w: &mut World, u: &mut Unit) {
         }
         return;
     }
-    if t.is_water() && !w.grid.surface[i].is_bridge() || t == Terrain::Peak {
-        // Stranded by a terrain change: head for dry land or drown.
+    if w.grid.surface[i].blocks() {
+        // walled in where it stood: it climbs out to the nearest open ground
+        if u.path.is_empty()
+            && let Some((x, y)) = nearest_walkable(&w.grid, tx, ty, 4)
+        {
+            u.path.push((x as i16, y as i16));
+            u.task = Task::Move { x, y, tries: 4 };
+        }
+        return;
+    }
+    if wet || t == Terrain::Peak {
+        // Stranded by a terrain change (or the thaw): head for dry land or drown.
         if u.path.is_empty() {
             if let Some((x, y)) = nearest_walkable(&w.grid, tx, ty, 3) {
                 u.path.push((x as i16, y as i16));

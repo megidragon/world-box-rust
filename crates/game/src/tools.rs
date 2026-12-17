@@ -3,6 +3,7 @@
 use orbis_sim::disasters::Disaster;
 use orbis_sim::geology::Mineral;
 use orbis_sim::powers::Power;
+use orbis_sim::shaping::Eraser;
 use orbis_sim::species::{self, SpeciesId};
 use orbis_sim::terrain::{Biome, Terrain};
 
@@ -21,6 +22,8 @@ pub enum Action {
     Traits,
     /// Opens the editor of peoples on a town or a lineage.
     Edit,
+    /// Copies a square of land, and lays it down wherever it is clicked next.
+    Stamp,
 }
 
 #[derive(Clone, Copy)]
@@ -119,6 +122,58 @@ pub fn catalog(art: &Art) -> Vec<Category> {
             ],
         },
         Category {
+            name: "Mapa",
+            tools: vec![
+                tool(
+                    "Muro de piedra",
+                    "Levanta un muro que nadie puede cruzar, ni gente ni bestias. Aguanta el fuego y para la lava; un terremoto puede tirarlo.",
+                    Action::Power(Power::Wall),
+                    Icon::Sprite(i.wall),
+                ),
+                tool(
+                    "Empalizada",
+                    "Un muro de estacas igual de alto que el de piedra, pero de madera: arde.",
+                    Action::Power(Power::Palisade),
+                    Icon::Sprite(i.palisade),
+                ),
+                tool(
+                    "Foso",
+                    "Cava una zanja que nadie cruza. Si llega al mar o a un lago, el agua la llena día a día y se vuelve un canal.",
+                    Action::Power(Power::Ditch),
+                    Icon::Sprite(i.ditch),
+                ),
+                tool(
+                    "Copiar terreno",
+                    "Un clic copia el trozo de tierra bajo el pincel (alturas, biomas, plantas, muros y fosos); los siguientes lo ponen donde hagas clic. Mayúsculas y clic copia otro trozo.",
+                    Action::Stamp,
+                    Icon::Sprite(i.stamp),
+                ),
+                tool("Hoz", "Quita solo la hierba, las bayas y las cosechas.", Action::Power(Power::Erase(Eraser::Sickle)), Icon::Sprite(i.sickle)),
+                tool("Hacha", "Quita solo los árboles, los brotes y las empalizadas.", Action::Power(Power::Erase(Eraser::Axe)), Icon::Sprite(i.axe)),
+                tool("Pico", "Quita solo las vetas y los muros de piedra.", Action::Power(Power::Erase(Eraser::Pick)), Icon::Sprite(i.pick)),
+                tool("Esponja", "Apaga el fuego y se lleva la ceniza, la lava, el hielo y los fosos secos.", Action::Power(Power::Erase(Eraser::Sponge)), Icon::Sprite(i.sponge)),
+                tool(
+                    "Pala",
+                    "Devuelve la tierra al bioma que le toca por su clima, y no toca nada más.",
+                    Action::Power(Power::Erase(Eraser::Spade)),
+                    Icon::Sprite(i.spade),
+                ),
+                tool(
+                    "Derribo",
+                    "Quita solo lo construido: edificios, caminos, puentes, campos, muros y fosos.",
+                    Action::Power(Power::Erase(Eraser::Demolish)),
+                    Icon::Sprite(i.demolish),
+                ),
+                tool(
+                    "Mover fronteras",
+                    "Empieza a pintar dentro de una ciudad y arrastra: su frontera se extiende por donde pasa el pincel, aunque sea tierra de otra. Las casas ajenas siguen siendo de su dueño.",
+                    Action::Power(Power::Border),
+                    Icon::Sprite(i.border),
+                ),
+                tool("Quitar tierras", "Deja la tierra bajo el pincel sin dueño, salvo la de los edificios.", Action::Power(Power::Cede), Icon::Sprite(i.cede)),
+            ],
+        },
+        Category {
             name: "Biomas",
             tools: Biome::ALL
                 .iter()
@@ -144,6 +199,13 @@ pub fn catalog(art: &Art) -> Vec<Category> {
                 tool("Fertilizar", "Hace brotar hierba, bayas y cosechas.", Action::Power(Power::Fertilize), Icon::Sprite(i.fertilize)),
                 tool("Lluvia", "Apaga incendios, enfría la lava y riega la tierra. Arrastra el suelo de las laderas peladas.", Action::Power(Power::Rain), Icon::Sprite(i.rain)),
                 tool("Arrasar", "Elimina plantas y edificios de la zona.", Action::Power(Power::Clear), Icon::Sprite(i.clear)),
+                tool(
+                    "Helar",
+                    "Hiela el agua bajo el pincel con un hielo grueso por el que se puede andar, y deja ateridos a quienes estén allí. Con el calor se acaba derritiendo.",
+                    Action::Power(Power::Freeze),
+                    Icon::Sprite(i.freeze),
+                ),
+                tool("Deshelar", "Derrite el hielo bajo el pincel. Quien esté encima tendrá que nadar.", Action::Power(Power::Thaw), Icon::Sprite(i.thaw)),
                 lode(Mineral::Iron, "Veta de hierro", "Mineral para espadas y cotas. Los mineros de las ciudades cercanas la explotan hasta agotarla."),
                 lode(Mineral::Gold, "Veta de oro", "Va derecho a las arcas de la ciudad que la explote."),
                 lode(Mineral::Salt, "Veta de sal", "Conserva la comida, y la que sobra se vende."),

@@ -194,6 +194,12 @@ pub enum Surface {
     Bridge,
     /// The same on stone arches.
     StoneBridge,
+    /// A stone wall drawn by the gods: nobody gets past it.
+    Wall,
+    /// A wall of stakes, as tall as the stone one but it burns.
+    Palisade,
+    /// A dry trench, which fills with water once it reaches the sea or a lake.
+    Ditch,
 }
 
 impl Surface {
@@ -211,6 +217,12 @@ impl Surface {
     #[inline]
     pub fn is_paved(self) -> bool {
         matches!(self, Surface::Paved | Surface::StoneBridge)
+    }
+
+    /// Walls and trenches: nobody walks over them.
+    #[inline]
+    pub fn blocks(self) -> bool {
+        matches!(self, Surface::Wall | Surface::Palisade | Surface::Ditch)
     }
 }
 

@@ -61,6 +61,8 @@ fn main() {
         ("NOSMITHING", Law::Smithing),
         ("NOBLIGHTS", Law::Blights),
         ("NOLEGENDS", Law::Legends),
+        ("NOFROST", Law::Frost),
+        ("NOSPREAD", Law::Spread),
         ("NOPLOTS", Law::Plots),
     ] {
         if std::env::var(flag).is_ok() {
@@ -72,6 +74,11 @@ fn main() {
         for law in [Law::Needs, Law::States, Law::Natures, Law::Awakening, Law::Smithing, Law::Blights, Law::Legends] {
             w.laws.set(law, false);
         }
+    }
+    if std::env::var("NOECO").is_ok() {
+        // the ice and the biome fronts, off at once
+        w.laws.set(Law::Frost, false);
+        w.laws.set(Law::Spread, false);
     }
     if std::env::var("NOEROSION").is_ok() {
         w.laws.set(Law::Erosion, false);
@@ -507,6 +514,10 @@ fn trade_report(w: &World) {
 
 /// Plots, great beasts, forges, blights and awakenings: one line each.
 fn tales(w: &World) {
+    let shares = orbis_sim::climate::shares(w);
+    let biomes: Vec<String> = orbis_sim::terrain::Biome::ALL.iter().map(|b| format!("{} {:.1}%", b.name(), shares[*b as usize] * 100.0)).collect();
+    println!("climate: {} tiles turned | {}", w.climate.turned, biomes.join(", "));
+    println!("frost: {} frozen now, {} at most", w.frost.frozen, w.frost.most);
     let p = &w.plots;
     println!("plots: {} hatched, {} done, {} uncovered, {} active", p.hatched, p.done, p.uncovered, p.list.iter().filter(|p| p.active()).count());
     let b = &w.bestiary;

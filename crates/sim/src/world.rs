@@ -150,6 +150,12 @@ pub struct World {
     /// The creature a god is driving, if any: not saved.
     #[serde(skip)]
     pub possession: crate::possess::Possession,
+    /// How warm each place is, and the biomes that win ground.
+    pub climate: crate::climate::Climate,
+    /// Water frozen over.
+    pub frost: crate::frost::Frost,
+    /// Walls, trenches and borders drawn by hand.
+    pub shaping: crate::shaping::Shaping,
 }
 
 impl World {
@@ -214,6 +220,9 @@ impl World {
             bestiary: Default::default(),
             plots: Default::default(),
             possession: Default::default(),
+            climate: Default::default(),
+            frost: Default::default(),
+            shaping: Default::default(),
         }
     }
 
@@ -236,6 +245,8 @@ impl World {
         }
         genetics::graft(&mut self.lineages);
         crate::nature::fill(self);
+        crate::climate::fill(self);
+        crate::frost::lay(self);
         if self.possession.who.is_none() {
             crate::body::unhand_all(self);
         }
@@ -293,6 +304,9 @@ impl World {
             crate::blight::update_day(self);
             crate::bestiary::update_day(self);
             crate::plots::update(self);
+            crate::climate::update_day(self);
+            crate::frost::update_day(self);
+            crate::shaping::update_day(self);
             if self.day() % DAYS_PER_YEAR == 200 {
                 crate::awakening::yearly(self);
             }

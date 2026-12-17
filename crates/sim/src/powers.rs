@@ -97,6 +97,22 @@ pub enum Power {
     Legend,
     /// The creature touched does what the player says.
     Possess,
+    /// A stone wall nobody gets past.
+    Wall,
+    /// A wall of stakes, which burns.
+    Palisade,
+    /// A trench that fills with water once it reaches the sea or a lake.
+    Ditch,
+    /// Takes away one kind of thing only.
+    Erase(crate::shaping::Eraser),
+    /// Paints the border of the town under the brush over the land around.
+    Border,
+    /// Cuts land away from the towns.
+    Cede,
+    /// Freezes the water and chills whoever is there.
+    Freeze,
+    /// Melts the ice.
+    Thaw,
 }
 
 /// Radius of the crater a cataclysm opens.
@@ -110,7 +126,25 @@ impl Power {
     pub fn is_brush(self) -> bool {
         matches!(
             self,
-            Power::Raise | Power::Lower | Power::Paint(_) | Power::Biome(_) | Power::Road | Power::Lava | Power::Forest | Power::Fertilize | Power::Clear | Power::Fire | Power::Weather
+            Power::Raise
+                | Power::Lower
+                | Power::Paint(_)
+                | Power::Biome(_)
+                | Power::Road
+                | Power::Lava
+                | Power::Forest
+                | Power::Fertilize
+                | Power::Clear
+                | Power::Fire
+                | Power::Weather
+                | Power::Wall
+                | Power::Palisade
+                | Power::Ditch
+                | Power::Erase(_)
+                | Power::Border
+                | Power::Cede
+                | Power::Freeze
+                | Power::Thaw
         )
     }
 }
@@ -303,6 +337,16 @@ pub fn apply(w: &mut World, power: Power, cx: i32, cy: i32, radius: i32) {
                 crate::possess::seize(w, id);
             }
         }
+        Power::Wall => crate::shaping::wall(w, cx, cy, radius, Surface::Wall),
+        Power::Palisade => crate::shaping::wall(w, cx, cy, radius, Surface::Palisade),
+        Power::Ditch => crate::shaping::dig(w, cx, cy, radius),
+        Power::Erase(e) => crate::shaping::erase(w, e, cx, cy, radius),
+        Power::Border => {
+            crate::shaping::claim(w, cx, cy, radius);
+        }
+        Power::Cede => crate::shaping::cede(w, cx, cy, radius),
+        Power::Freeze => crate::frost::freeze(w, cx, cy, radius),
+        Power::Thaw => crate::frost::thaw(w, cx, cy, radius),
         Power::Unleash(kind) => disasters::unleash(w, kind, cx, cy),
         Power::Powder => disasters::place_powder(w, cx, cy),
         Power::Cataclysm => cataclysm(w, cx, cy),
@@ -611,6 +655,8 @@ pub fn blast(w: &mut World, cx: i32, cy: i32, r: i32, depth: i32) {
             if b != 0 {
                 civ::destroy_building(w, b - 1);
             }
+            // walls and trenches go with the blast
+            w.regions_dirty |= w.grid.surface[i].blocks();
             let dig = ((1.0 - d / rf) * depth as f32) as i32 + depth / 6 + 1;
             let h = (w.grid.height[i] as i32 - dig).clamp(5, 255) as u8;
             set_height(w, i, h);
@@ -674,6 +720,15 @@ pub(crate) fn quake(w: &mut World, cx: i32, cy: i32, r: i32) {
         let b = w.grid.building[i];
         if b != 0 && w.rng.chance(0.3) {
             civ::damage_building(w, b - 1, 25);
+        }
+        let falls = match w.grid.surface[i] {
+            Surface::Wall => 0.12,
+            Surface::Palisade => 0.2,
+            _ => 0.0,
+        };
+        if falls > 0.0 && w.rng.chance(falls) {
+            crate::shaping::knock(w, i);
+            return;
         }
         let sways = match w.grid.surface[i] {
             Surface::Bridge => 0.2,

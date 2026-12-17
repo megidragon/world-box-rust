@@ -57,6 +57,8 @@ subió sin terminar de comprobar.
 | 17-12 | Reinos | Siete complots que maduran en secreto | `caa5f26` |
 | 17-12 | Poderes | Poseer una criatura, despertar un linaje y editar culturas, fes, lenguas, casas, naturalezas y nombres | `caa5f26` |
 | 17-12 | Interfaz | Capas del mapa por reino, cultura, fe, lengua, casa y pueblo, y ventana de crónicas | `caa5f26` |
+| 17-12 | Mapa | Muros, empalizadas y fosos a mano, copiar terreno, seis borradores selectivos y mover fronteras | sin subir |
+| 17-12 | Ecología | Agua que se hiela y se pisa, y biomas que se ganan terreno según el clima | sin subir |
 
 ## Pendiente
 
@@ -65,9 +67,6 @@ subió sin terminar de comprobar.
 Sale de comparar con el [catálogo de referencia](../reports/Funcionalidades%20y%20criaturas%20de%20WorldBox.md).
 Solo se reutilizan mecánicas, nunca nombres, criaturas ni arte.
 
-- **Dibujo del mapa:** muros y fosos que se pintan a mano, copiar trozos de
-  terreno, borrado selectivo y mover fronteras.
-- **Ecología:** agua que se congela y biomas que compiten por el terreno.
 - **Observación:** comparar reinos lado a lado.
 - **Necesidades:** sed, higiene u ocio, más allá del hambre y el sueño.
 - **Equipo:** objetos que no son armas (herramientas, joyas, ropa).
@@ -93,3 +92,5 @@ que las diferencias pequeñas no se distinguen del azar.
 | Ruinas y expediciones | No cuestan gente: +59 ± 50 habitantes en 12 continentes y −31 ± 55 en 6 archipiélagos a 80 años. Pero de 296 expediciones no se perdió ninguna y los muertos casi nunca se alzan: el peligro existe, pero apenas se ve |
 | Reliquias | No cuestan gente: +3 ± 49 habitantes en 12 continentes y −6 ± 63 en 6 archipiélagos a 80 años, con 7 a 25 reliquias por mundo. No se midió si las coronas cambian de verdad las revueltas y los complots, ni si las reliquias de profetas extienden su fe |
 | Sueño, estados, naturalezas, despertares, forjas, males y bestias de leyenda | A 80 años hay algo menos de gente: −49 ± 62 habitantes en 12 continentes y −87 ± 62 en 6 archipiélagos, con las mismas ciudades (+1,4 ± 2,1 y −1,8 ± 1,4). Puede ser azar o el precio de los peligros nuevos. La primera versión costaba la mitad de la población: una prueba con cada ley apagada por separado señaló al mal de luna (+72 ± 13 habitantes sin él, a 40 años) y a las bestias de leyenda (+53 ± 9), y un linaje entero de conejos despertaba de golpe con 500 miembros. Se rebajaron, pero tras el ajuste no se repitió la prueba ley a ley. Los complots nuevos iban en las dos versiones, así que de ellos esta prueba no dice nada |
+| Hielos y biomas que compiten | No cuestan gente: +65 ± 63 habitantes en 12 continentes y +6 ± 47 en 12 archipiélagos a 80 años, con las mismas ciudades (−1,3 ± 1,9 y +1,0 ± 1,5). La primera versión helaba también las costas templadas, unas 4.000 a 5.000 casillas en lo más frío, y en los archipiélagos parecía restar gente (−141 ± 82 frente a solo apagar el hielo, en 6 mundos). Se endureció y ahora se hiela un tercio de aquello. Lo de apagar cada ley por separado no se repitió tras el ajuste, y no se midió si el hielo trae más guerras entre islas ni cuánto tardan en volver los biomas tras una era |
+| Muros, fosos, borradores, fronteras y copiar terreno | Solo se probaron con pruebas automáticas y capturas: no se ha jugado una partida dibujando muros para ver cómo los rodean ejércitos, colonos y caravanas, ni si una ciudad encerrada se queda sin sitio para crecer |

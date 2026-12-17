@@ -98,6 +98,14 @@ const AUTUMN_TREES: u32 = 0xd0782c;
 const ICE: u32 = 0xd4ecf4;
 const ICE_SHADE: u32 = 0xa4c8dc;
 const ICE_CRACK: u32 = 0x86b4cc;
+/// Ice about to give way: grey and wet.
+const ICE_THIN: u32 = 0x8fb4c4;
+/// Walls drawn by the gods: stones, mortar and the shaded face.
+const WALL: [u32; 4] = [0xb8b4ac, 0xa29e96, 0x86827a, 0x5e5a54];
+/// Stakes of a palisade: lit side, shaded side, the gaps, the sharpened tips.
+const STAKES: [u32; 4] = [0xa87a48, 0x845a32, 0x4a3420, 0xc8a06a];
+/// A trench: the lips of dug earth, its sides and its dark bottom.
+const DITCH: [u32; 3] = [0x7a5a3c, 0x54402c, 0x30241a];
 
 /// Hills get a little mound per tile, lit from the top-left.
 const MOUND: [f32; 16] = [1.05, 1.08, 1.05, 1.0, 1.05, 1.06, 1.02, 0.97, 1.0, 1.0, 0.97, 0.94, 0.95, 0.94, 0.93, 0.92];
@@ -225,6 +233,71 @@ fn bridge_over(g: &Grid, x: i32, y: i32, out: &mut [[u8; 4]; 16]) {
     }
 }
 
+/// Walls, palisades and trenches, which join up with their neighbours of
+/// the same kind.
+fn works(g: &Grid, x: i32, y: i32, snow: f32, noise: impl Fn(i32, i32) -> u32, out: &mut [[u8; 4]; 16]) {
+    let s = g.surface[g.idx(x, y)];
+    let same = |dx: i32, dy: i32| g.in_bounds(x + dx, y + dy) && g.surface[g.idx(x + dx, y + dy)] == s;
+    // a wall seen from the south shows its face where nothing of it stands in front
+    let face = !same(0, 1);
+    for k in 0..16i32 {
+        let (tx, ty) = (k % 4, k / 4);
+        let n = noise(tx, ty);
+        let c = match s {
+            Surface::Wall => {
+                if face && ty >= 2 {
+                    // the face seen from the south: two courses, joints staggered
+                    let joint = tx == if ty == 2 { 1 } else { 3 };
+                    mul(hex(if joint { WALL[3] } else { WALL[2] }), if ty == 3 { 0.82 } else { 1.0 })
+                } else if face && ty == 0 && tx % 2 == 1 {
+                    // the battlements along the top
+                    hex(WALL[1])
+                } else if n.is_multiple_of(5) {
+                    hex(WALL[1])
+                } else {
+                    hex(WALL[0])
+                }
+            }
+            Surface::Palisade => {
+                if ty == 0 && face {
+                    // sharpened tips against the sky
+                    if tx % 2 == 0 { hex(STAKES[3]) } else { hex(STAKES[2]) }
+                } else {
+                    let c = if tx % 2 == 0 { hex(STAKES[0]) } else { hex(STAKES[1]) };
+                    mul(c, if face && ty == 3 { 0.72 } else { 1.0 })
+                }
+            }
+            _ => {
+                // the bottom is darker the further it is from either lip
+                let edge_x = (tx == 0 && !same(-1, 0)) || (tx == 3 && !same(1, 0));
+                let edge_y = (ty == 0 && !same(0, -1)) || (ty == 3 && !same(0, 1));
+                if edge_x || edge_y {
+                    hex(DITCH[0])
+                } else if ty == 1 && !same(0, -1) {
+                    hex(DITCH[1])
+                } else {
+                    mul(hex(DITCH[2]), if n.is_multiple_of(6) { 1.2 } else { 1.0 })
+                }
+            }
+        };
+        out[k as usize] = px(c);
+    }
+    // snow settles on the tops, and at the bottom of the trenches
+    if snow > 0.0 {
+        for k in 0..16i32 {
+            let n = noise(k % 4, k / 4);
+            let top = match s {
+                Surface::Wall => k / 4 < 3 && k / 4 != 1,
+                Surface::Palisade => k / 4 == 0,
+                _ => true,
+            };
+            if top && ((n >> 4) % 64) as f32 / 64.0 < snow * 0.7 {
+                out[k as usize] = px(hex(if n.is_multiple_of(5) { SNOW_SHADE } else { SNOW }));
+            }
+        }
+    }
+}
+
 /// The 4x4 texels of one tile, as it looks at this point of the year.
 pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [[u8; 4]; 16]) {
     let i = g.idx(x, y);
@@ -234,18 +307,16 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
     let noise = |tx: i32, ty: i32| hash2(x * TILE_TEX + tx, y * TILE_TEX + ty, seed);
     let snow = look.snow[b];
 
-    // lakes freeze in a hard winter, and so do the shallows of cold seas
-    let lake = t.is_water() && g.sea_size_at(i) < orbis_sim::sea::MIN_SEA;
-    let ice = match t {
-        Terrain::Shallow => snow > 0.5 && (lake || g.biome[i] == Biome::Cold),
-        Terrain::Deep => lake && snow > 0.8,
-        _ => false,
-    };
-    if ice {
+    // the ice the world has laid over the water (see orbis_sim::frost)
+    if t.is_water() && g.iced(i) {
+        // thin ice, at the end of the winter, is grey and cracked
+        let thin = g.ice[i] < 6;
         for k in 0..16 {
             let n = noise(k % 4, k / 4);
-            let c = if n % 13 == 0 {
+            let c = if n % if thin { 4 } else { 13 } == 0 {
                 ICE_CRACK
+            } else if thin && n % 3 == 0 {
+                ICE_THIN
             } else if n % 4 == 0 {
                 ICE_SHADE
             } else {
@@ -359,6 +430,15 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
                 out[k as usize] = px(mul(c, shade));
             }
             snow_over(out, snow, shade, noise);
+            return;
+        }
+        Surface::Wall | Surface::Palisade | Surface::Ditch => {
+            works(g, x, y, snow, noise, out);
+            if g.fire[i] > 0 {
+                for p in out.iter_mut() {
+                    *p = px(mix(mul(rgb(*p), 0.55), hex(0x502010), 0.3));
+                }
+            }
             return;
         }
         _ => {}
@@ -484,6 +564,18 @@ pub fn tile_texels(g: &Grid, x: i32, y: i32, seed: u32, look: &Look, out: &mut [
             for k in 12..16 {
                 out[k] = px(mul(rgb(out[k]), 0.8));
             }
+        }
+    }
+    // the shade a wall or a palisade casts on the ground below it and to its right
+    let tall = |dx: i32, dy: i32| g.in_bounds(x + dx, y + dy) && matches!(g.surface[g.idx(x + dx, y + dy)], Surface::Wall | Surface::Palisade);
+    if tall(0, -1) {
+        for p in out.iter_mut().take(4) {
+            *p = px(mul(rgb(*p), 0.62));
+        }
+    }
+    if tall(-1, 0) {
+        for k in (0..16).step_by(4) {
+            out[k] = px(mul(rgb(out[k]), 0.78));
         }
     }
     if g.fire[i] > 0 {

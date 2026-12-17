@@ -75,9 +75,13 @@ pub enum Law {
     Blights,
     /// Great beasts with a name: worms, hives, storm spirits and lords.
     Legends,
+    /// Lakes and cold shallows freeze over in winter, and can be walked on.
+    Frost,
+    /// Biomes win ground from each other where the weather suits them better.
+    Spread,
 }
 
-pub const LAW_COUNT: usize = 51;
+pub const LAW_COUNT: usize = 53;
 
 pub struct LawInfo {
     pub law: Law,
@@ -316,6 +320,20 @@ pub const LAWS: [LawInfo; LAW_COUNT] = [
         "Desastres",
         "Bestias legendarias",
         "Los terremotos despiertan tragatierras que abren simas, en los bosques cuelgan avisperos gigantes, las tormentas engendran tronadores y algunos monstruos nacen con nombre propio y fama.",
+        true,
+    ),
+    law(
+        Law::Frost,
+        "Naturaleza",
+        "Hielos",
+        "En invierno los lagos y las aguas someras de los mares fríos se hielan desde la orilla, y sobre el hielo se puede andar. Los barcos esperan al deshielo, y quien siga sobre el hielo al llegar la primavera tendrá que nadar.",
+        true,
+    ),
+    law(
+        Law::Spread,
+        "Naturaleza",
+        "Biomas que compiten",
+        "Cada bioma gana terreno donde el clima le va mejor que al de al lado: los desiertos avanzan con la sequía, los pinares con una era de hielo y los pantanos con las tormentas. Un bioma pintado donde no le toca se va perdiendo.",
         true,
     ),
 ];

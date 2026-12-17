@@ -678,8 +678,8 @@ pub fn sink_near(w: &mut World, x: f32, y: f32, r: f32) {
 fn sail(w: &World, b: &mut Boat) {
     let Some(&(nx, ny)) = b.path.last() else { return };
     let (nx, ny) = (nx as i32, ny as i32);
-    if !w.grid.in_bounds(nx, ny) || !w.grid.is_water_i(w.grid.idx(nx, ny)) {
-        // the sea changed under the route: it will be planned again
+    if !w.grid.in_bounds(nx, ny) || !w.grid.sailable_i(w.grid.idx(nx, ny)) {
+        // the sea changed under the route (or froze over): it will be planned again
         b.path.clear();
         return;
     }

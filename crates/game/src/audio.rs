@@ -476,6 +476,9 @@ impl Audio {
             Power::Heal | Power::Love => Sfx::Heal,
             Power::Powder => Sfx::Pop,
             Power::Clone => Sfx::Mutate,
+            Power::Wall | Power::Palisade | Power::Ditch | Power::Erase(_) => Sfx::Dig,
+            Power::Border | Power::Cede => Sfx::Accord,
+            Power::Freeze | Power::Thaw => Sfx::Spell,
             // these are heard where they strike
             Power::Lightning | Power::Meteor | Power::Rain | Power::Earthquake | Power::Unleash(_) | Power::Cataclysm => return,
         };

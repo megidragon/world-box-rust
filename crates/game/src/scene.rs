@@ -198,7 +198,13 @@ impl Scene {
             row_units.clear();
             row_units.extend(self.unit_rows[row].iter().filter_map(|&idx| ctx.world.units.get_idx(idx)));
             row_units.sort_by(|a, b| unit_pos(a, ctx.alpha).1.total_cmp(&unit_pos(b, ctx.alpha).1));
-            for u in row_units.iter().filter(|u| species::swims(u.species)) {
+            // what swims under the ice is not seen
+            let under_ice = |u: &Unit| {
+                let (tx, ty) = u.tile();
+                let g = &ctx.world.grid;
+                g.in_bounds(tx, ty) && g.iced(g.idx(tx, ty))
+            };
+            for u in row_units.iter().filter(|u| species::swims(u.species) && !under_ice(u)) {
                 draw_unit(ctx, u, s);
             }
             // ships and fish go under the bridges, the rest over them
@@ -631,7 +637,7 @@ fn draw_unit(ctx: &SceneCtx, u: &Unit, s: f32) {
     }
     let g = &ctx.world.grid;
     let (tx, ty) = u.tile();
-    let swims = species::wades(u.species) && g.in_bounds(tx, ty) && g.terrain(tx, ty) == Terrain::Shallow && !g.surface[g.idx(tx, ty)].is_bridge();
+    let swims = species::wades(u.species) && g.in_bounds(tx, ty) && g.terrain(tx, ty) == Terrain::Shallow && g.wet_i(g.idx(tx, ty));
     if u.species == species::WORM && u.moving {
         // under the ground: only its mouth breaks the earth, in a spray of dirt
         let out = 3.0;

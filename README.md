@@ -31,7 +31,8 @@ fuente e interfaz son propios.
   - *Luminoso*: un bosque raro que brilla de noche, no conoce el invierno y
     sana a quien lo pisa.
 - **El terreno pesa**:
-  - *Barreras*: el agua y las cumbres nevadas no se pueden pisar.
+  - *Barreras*: el agua y las cumbres nevadas no se pueden pisar, ni los muros
+    y fosos que dibujan los dioses. El hielo, en cambio, sí.
   - *Ritmo*: por las montañas se avanza a un tercio del paso, por las colinas
     al 70 % y por la arena al 85 %.
   - *Escaladores*: las cabras y los gólems van por los riscos casi como por
@@ -44,6 +45,34 @@ fuente e interfaz son propios.
   envejecen, los arbustos dan bayas. El fuego se propaga según la vegetación y el
   clima (los bosques arden, las praderas húmedas lo frenan). La lava fluye ladera
   abajo y se enfría en roca que vuelve a ser suelo con el tiempo.
+- **Hielos**: cuando el invierno aprieta lo bastante para el sitio, el agua se
+  hiela desde la orilla, un anillo al día.
+  - *Dónde*: los lagos se hielan antes que el mar, y del mar solo las aguas
+    someras de las tierras frías, más al sur en una era de Escarcha. El mar
+    profundo no se hiela nunca.
+  - *Sobre el hielo*: se puede andar, aunque a la mitad de paso. Los rebaños
+    cruzan a las islas, los ejércitos pasan los estrechos y los peces quedan
+    debajo, sin verse.
+  - *Barcos*: no zarpan por el hielo; esperan al deshielo o buscan otra ruta.
+  - *Deshielo*: en primavera el hielo adelgaza, se agrieta y cede, y quien siga
+    encima tiene que nadar.
+- **Biomas que compiten**: cada casilla guarda lo cálida que es, y su humedad
+  es la del suelo. Donde el bioma que crece no se aviene con ese clima y el de
+  al lado sí, el vecino le gana la casilla, una a una.
+  - *Eras*: los desiertos avanzan con la Sequía y retroceden después, los
+    pinares bajan con la Escarcha y los pantanos crecen con las Tormentas.
+  - *Lo pintado*: un bioma pintado donde no le toca se va perdiendo poco a
+    poco, comido por los de alrededor. Los floridos y luminosos aguantan en
+    cualquier sitio húmedo que no se hiele.
+- **Obras de los dioses**: muros, empalizadas y fosos que se dibujan a mano
+  (ver los poderes de *Mapa*).
+  - *Muro de piedra*: nadie lo cruza. No arde, para la lava, y un terremoto o
+    una explosión pueden tirar tramos.
+  - *Empalizada*: tan alta como el muro, pero de estacas: arde.
+  - *Foso*: una zanja que nadie cruza. Si toca el mar o un lago, el agua entra
+    tramo a tramo y queda un canal por el que pueden pasar los barcos.
+  - Las ciudades no construyen sobre ellos ni los atraviesan con caminos, y
+    quien esté donde se levanta un muro sale al hueco libre más cercano.
 - **Seis pueblos**, cada uno con su forma de vivir:
   - *Humanos*: versátiles; cultivan y construyen con madera.
   - *Silvanos*: longevos y pacíficos; cuidan huertos de bayas y replantan lo que talan.
@@ -605,7 +634,7 @@ fuente e interfaz son propios.
     crías y aprieta el hambre.
   - *Aspecto*: la nieve cae a ratos y se asienta por biomas, antes y más
     espesa en las tierras frías y en las alturas. Los desiertos apenas la ven.
-    Se hielan los lagos y los mares fríos, los bosques se tiñen de oro y rojo
+    Los lagos y los mares fríos se hielan de verdad (ver *Hielos*), los bosques se tiñen de oro y rojo
     en otoño y se cargan de nieve en invierno, y la primavera se llena de
     flores.
   - *Era de Escarcha*: alarga y endurece el invierno.
@@ -626,11 +655,11 @@ fuente e interfaz son propios.
   de langosta que devoran cosechas y pastos, gólems que despiertan, sierpes
   marinas que aparecen, muertos que se alzan, aves de brasa, ogros y tornados.
   Son más o menos frecuentes según la era (con 10 años de gracia al principio).
-- **Leyes del mundo**: 51 interruptores para permitir o prohibir
+- **Leyes del mundo**: 53 interruptores para permitir o prohibir
   asentamientos, colonias, caminos, puentes, navegación, comercio, saberes, idiomas, libros, magia, religiones, alianzas, complots, guerras, ejércitos, ruinas y expediciones, reliquias, rebeliones, natalidad, envejecimiento, vida emocional, riñas y venganzas,
   cansancio y sueño, estados, naturalezas de linaje, despertares, armas forjadas, males que transforman, bestias de leyenda,
   hambre, enfermedades, cría animal, depredadores, crecimiento vegetal, avance de los
-  bosques, propagación del fuego, la erosión, las vetas nuevas, las estaciones, el día y la noche, cada tipo
+  bosques, propagación del fuego, la erosión, las vetas nuevas, los hielos, los biomas que compiten, las estaciones, el día y la noche, cada tipo
   de desastre, el ciclo de eras, las mutaciones y la aparición de linajes. Restringen al mundo, nunca al
   jugador.
 - **Partidas**: 6 ranuras de guardado con resumen (año, población, reinos,
@@ -648,10 +677,28 @@ fuente e interfaz son propios.
   - *Terreno*: elevar, hundir, pintar océano, aguas, arena, tierra, colinas,
     montaña o cumbre, dibujar caminos, tender puentes, verter lava y
     erosionar (siglos de viento y lluvia de una vez).
+  - *Mapa*: muro de piedra, empalizada y foso, que se pintan con el pincel.
+    - *Copiar terreno*: un clic copia el trozo de tierra bajo el pincel, con
+      sus alturas, biomas, plantas, muros y fosos, y los siguientes lo ponen
+      donde quieras. Mayúsculas y clic copia otro. Las casas que haya debajo
+      se respetan.
+    - *Borradores*: cada uno quita una sola cosa y deja el resto. La hoz quita
+      la hierba, las bayas y las cosechas; el hacha, los árboles y las
+      empalizadas; el pico, las vetas y los muros; la esponja, el fuego, la
+      ceniza, la lava, el hielo y los fosos secos; la pala devuelve la tierra
+      al bioma que le toca por clima; y el derribo quita solo lo construido.
+    - *Mover fronteras*: se empieza a pintar dentro de una ciudad y su
+      frontera se extiende por donde pasa el pincel, aunque sea tierra de
+      otra. Las casas ajenas siguen siendo de su dueño.
+    - *Quitar tierras*: deja sin dueño la tierra bajo el pincel, salvo la de
+      los edificios.
   - *Biomas*: un pincel para cada uno de los ocho. Lo que crece en la tierra
     cambia con ella.
   - *Naturaleza*: bosque, fertilizar, lluvia, arrasar y vetas de hierro, oro,
     sal y gemas.
+    - *Helar*: un hielo grueso sobre el agua, por el que se puede andar, y
+      deja ateridos a quienes estén allí. Con el calor acaba derritiéndose.
+    - *Deshelar*: derrite el hielo; quien esté encima tendrá que nadar.
   - *Pueblos* y *Criaturas*: generar cualquiera de las 34 especies, monstruos
     y pueblos despiertos incluidos (los monstruos que envían los dioses
     llegan despiertos).
@@ -834,6 +881,7 @@ Opciones útiles (`cargo run --release -- --help` las muestra todas):
 | Entrada | Acción |
 | --- | --- |
 | Clic izquierdo | Usar el poder elegido (mantener pulsado para pintar) |
+| `Mayús` + clic (con *Copiar terreno*) | Copiar otro trozo de terreno |
 | Clic derecho o rueda pulsada + arrastrar | Mover la cámara |
 | Rueda, `Q` / `E` | Zoom |
 | `WASD` / flechas | Desplazarse |
@@ -879,6 +927,12 @@ crates/
   en pequeño.
 - `grid`: el mapa en estructura de arrays.
 - `ecology`: crecimiento por *random ticks*, fuego y lava.
+- `climate`: lo cálida que es cada casilla y los biomas que se ganan terreno.
+  Las partidas de antes lo deducen de la latitud, la altura y los biomas.
+- `frost`: el hielo sobre el agua. Su grosor va en `World` y se copia en la
+  rejilla al cargar, como las vetas.
+- `shaping`: muros, empalizadas, fosos, borradores, fronteras y trozos de
+  terreno copiados.
 - `geology`: erosión y vetas, también por *random ticks*. Una casilla solo pasa
   de tierra a agua, o al revés, si así no corta ni une tierras ni mares (basta
   mirar sus ocho vecinas).
@@ -981,7 +1035,7 @@ cargo test --workspace
 # Simula sin ventana e imprime un resumen cada 5 años: años y semilla
 cargo run --release -p orbis-sim --example headless -- 100 7
 # CITIES=1 detalla cada ciudad; NOCIV=1 genera un mundo sin pueblos; NODISASTERS=1 los desactiva;
-# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; NOARMIES=1, los ejércitos; NORUINS=1, las ruinas; NORELICS=1, las reliquias; NONEEDS=1, NOSTATES=1, NONATURES=1, NOAWAKENING=1, NOSMITHING=1, NOBLIGHTS=1, NOLEGENDS=1 y NOPLOTS=1, el cansancio, los estados, las naturalezas, los despertares, las forjas, los males, las bestias de leyenda y los complots (NONEW=1 apaga todo eso salvo los complots); SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
+# NOFEEL=1 y NOFEUDS=1 apagan la vida emocional y las riñas; NOBRIDGES=1, los puentes; NOTONGUES=1 y NOBOOKS=1, los idiomas y los libros; NOSEA=1 prohíbe la navegación; NOEROSION=1 y NOMINERALS=1, la erosión y las vetas; NOMAGIC=1, la magia; NOARMIES=1, los ejércitos; NORUINS=1, las ruinas; NORELICS=1, las reliquias; NONEEDS=1, NOSTATES=1, NONATURES=1, NOAWAKENING=1, NOSMITHING=1, NOBLIGHTS=1, NOLEGENDS=1 y NOPLOTS=1, el cansancio, los estados, las naturalezas, los despertares, las forjas, los males, las bestias de leyenda y los complots (NONEW=1 apaga todo eso salvo los complots); NOFROST=1 y NOSPREAD=1, los hielos y los biomas que compiten (NOECO=1, los dos); SHAPE=archipelago|pangea|twins|innersea|lakes|blank cambia la forma del mapa; SIZE=512x352, su tamaño; MAP=land=3,warmth=0, sus ajustes;
 # SOCIETY=1 imprime dinastías, casas, culturas y religiones al final
 # TRADE=1 resume mercados, rutas, convoyes, oro y saqueos al final
 # EARTH=1 cuenta cada 5 años las vetas, lo que se ha sacado de ellas y lo que el mar se lleva y devuelve

@@ -800,21 +800,7 @@ impl Game {
         draw_rectangle(bar.x, bar.y, bar.w, bar.h, col(ui::BG));
         draw_rectangle(0.0, bar.y, sw, s, col(ui::BORDER));
 
-        // category tabs
-        let mut x = 4.0 * s;
         let ty = bar.y + 3.0 * s;
-        let mut tab_click = None;
-        for (i, c) in self.cats.iter().enumerate() {
-            let (r, clicked) = text_button(cx, &self.art, c.name, x, ty, 11.0 * s, i == self.cat);
-            if clicked {
-                tab_click = Some(i);
-            }
-            x += r.w + 2.0 * s;
-        }
-        if let Some(i) = tab_click {
-            self.cat = i;
-        }
-
         // time controls, right-aligned on the tab row
         let mut rx = sw - 4.0 * s;
         let mut speed_click = None;
@@ -836,6 +822,29 @@ impl Game {
         }
         if pause_click {
             self.paused = !self.paused;
+        }
+
+        // category tabs, squeezed when they would run into the clock
+        let room = rx - 8.0 * s;
+        let n = self.cats.len() as f32;
+        let labels: f32 = self.cats.iter().map(|c| text::width(&self.art, c.name, s)).sum();
+        let (mut pad, mut gap) = (4.0, 2.0);
+        if labels + n * (2.0 * pad + gap) * s > room {
+            gap = 1.0;
+            pad = ((room - labels) / (n * s) - gap).max(2.0) / 2.0;
+            pad = pad.clamp(1.0, 4.0);
+        }
+        let mut x = 4.0 * s;
+        let mut tab_click = None;
+        for (i, c) in self.cats.iter().enumerate() {
+            let (r, clicked) = padded_button(cx, &self.art, c.name, x, ty, 11.0 * s, i == self.cat, pad);
+            if clicked {
+                tab_click = Some(i);
+            }
+            x += r.w + gap * s;
+        }
+        if let Some(i) = tab_click {
+            self.cat = i;
         }
 
         // tools

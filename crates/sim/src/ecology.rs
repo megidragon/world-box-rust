@@ -77,6 +77,8 @@ fn tick_tile(w: &mut World, i: usize) {
             }
             return;
         }
+        // nothing grows on walls or in trenches
+        Surface::Wall | Surface::Palisade | Surface::Ditch => return,
         Surface::Natural => {}
     }
 
@@ -203,7 +205,8 @@ fn update_lava(w: &mut World) {
                 near_water = true;
                 continue;
             }
-            if w.grid.surface[n] == Surface::Lava {
+            // stone walls and lava itself hold the flow
+            if matches!(w.grid.surface[n], Surface::Lava | Surface::Wall) {
                 continue;
             }
             if w.rng.chance(0.3) {
@@ -237,8 +240,11 @@ fn update_lava(w: &mut World) {
 }
 
 pub fn burn_time(g: &Grid, i: usize) -> u8 {
-    if g.surface[i] == Surface::Bridge {
-        return 45;
+    match g.surface[i] {
+        Surface::Bridge => return 45,
+        Surface::Palisade => return 50,
+        Surface::Wall | Surface::Ditch => return 0,
+        _ => {}
     }
     if g.surface[i] == Surface::Lava || g.terrain_i(i).is_water() {
         return 0;
@@ -264,6 +270,10 @@ fn spread_chance(g: &Grid, i: usize) -> f32 {
         if g.surface[i] == Surface::Ash { 0.0 } else { 0.035 }
     } else if g.surface[i] == Surface::Bridge {
         0.035
+    } else if g.surface[i] == Surface::Palisade {
+        0.04
+    } else if matches!(g.surface[i], Surface::Wall | Surface::Ditch) {
+        0.0
     } else {
         match g.flora[i] {
             Flora::Tree => 0.045,
@@ -296,7 +306,7 @@ fn burn_out(g: &mut Grid, i: usize) {
     g.fire[i] = 0;
     g.flora[i] = Flora::None;
     g.flora_stage[i] = 0;
-    if matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills | Terrain::Sand) {
+    if matches!(g.terrain_i(i), Terrain::Land | Terrain::Hills | Terrain::Sand) || g.surface[i] == Surface::Palisade {
         g.surface[i] = Surface::Ash;
         g.surface_timer[i] = 0;
     } else if g.surface[i] == Surface::Bridge {
@@ -328,7 +338,7 @@ fn update_fire(w: &mut World) {
             civ::damage_building(w, b - 1, 1);
         }
         if f == 0 {
-            let bridge = w.grid.surface[i].is_bridge();
+            let bridge = w.grid.surface[i].is_bridge() || w.grid.surface[i].blocks();
             burn_out(&mut w.grid, i);
             w.regions_dirty |= bridge;
             w.fires.swap_remove(k);

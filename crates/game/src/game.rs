@@ -9,6 +9,7 @@ use orbis_sim::events::LogKind;
 use orbis_sim::politics;
 use orbis_sim::powers::{self, Power};
 use orbis_sim::roads;
+use orbis_sim::shaping::{self, Eraser, Patch};
 use orbis_sim::species;
 use orbis_sim::terrain::{Biome, Terrain};
 use orbis_sim::unit::{Job, Unit, UnitId};
@@ -449,6 +450,20 @@ fn action_by_name(n: &str) -> Option<Action> {
         "ember" => Power::Ember,
         "legend" => Power::Legend,
         "possess" => Power::Possess,
+        "wall" => Power::Wall,
+        "palisade" => Power::Palisade,
+        "ditch" => Power::Ditch,
+        "sickle" => Power::Erase(Eraser::Sickle),
+        "axe" => Power::Erase(Eraser::Axe),
+        "pick" => Power::Erase(Eraser::Pick),
+        "sponge" => Power::Erase(Eraser::Sponge),
+        "spade" => Power::Erase(Eraser::Spade),
+        "demolish" => Power::Erase(Eraser::Demolish),
+        "border" => Power::Border,
+        "cede" => Power::Cede,
+        "freeze" => Power::Freeze,
+        "thaw" => Power::Thaw,
+        "stamp" => return Some(Action::Stamp),
         "edit" => return Some(Action::Edit),
         _ => return None,
     };
@@ -550,6 +565,10 @@ pub struct Game {
     /// Creatures in the hand: where each hangs from the mouse, and its health
     /// (nothing harms them up there).
     held: Vec<(UnitId, f32, f32, i32)>,
+    /// Land copied with the stamp, waiting to be laid down.
+    stamp: Option<Patch>,
+    /// The town a stroke of the border brush began on.
+    border_from: Option<u32>,
     /// Trade routes drawn over the map.
     pub show_routes: bool,
     /// Volume slider being dragged in the sound dialog.
@@ -662,6 +681,8 @@ impl Game {
             walking: false,
             letters_tongue: None,
             held: Vec::new(),
+            stamp: None,
+            border_from: None,
             show_routes: opts.routes,
             sound_drag: None,
             slots: Vec::new(),
@@ -1602,6 +1623,7 @@ impl Game {
             }
         } else {
             self.last_tile = None;
+            self.border_from = None;
         }
     }
 
@@ -1751,6 +1773,19 @@ impl Game {
                 };
                 let (books, sent, made) = (self.world.books.list.len(), self.world.ruins.sent, self.world.relics.made);
                 let woken = self.world.natures.awakened;
+                if p == Power::Border {
+                    // the stroke keeps working for the town it began on
+                    match self.border_from.or_else(|| self.world.city_at(x, y)) {
+                        Some(c) => {
+                            self.border_from = Some(c);
+                            shaping::claim_for(&mut self.world, c, x, y, r);
+                            self.audio.power(p);
+                        }
+                        None if is_mouse_button_pressed(MouseButton::Left) => self.toast("Empieza a pintar dentro del territorio de una ciudad".into()),
+                        None => {}
+                    }
+                    return;
+                }
                 if p == Power::Possess {
                     // the creature nearest the click, wherever the brush reaches
                     let reach = brush.max(2) as f32 + 0.5;
@@ -1796,6 +1831,20 @@ impl Game {
                     self.open_editor(None);
                 } else {
                     self.toast("Haz clic sobre una ciudad o una criatura".into());
+                }
+            }
+            Action::Stamp => {
+                let again = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+                match &self.stamp {
+                    Some(p) if !again => {
+                        shaping::paste(&mut self.world, p, x, y);
+                        self.audio.power(Power::Raise);
+                    }
+                    _ => {
+                        let r = (brush - 1).clamp(1, shaping::MAX_PATCH);
+                        self.stamp = Some(shaping::copy(&self.world, x, y, r));
+                        self.toast("Terreno copiado: haz clic donde quieras ponerlo".into());
+                    }
                 }
             }
             // the hand works while the button is held (see mouse_world)
@@ -1951,6 +2000,15 @@ impl Game {
             } * self.cam.tile_px;
             if r > 0.0 {
                 draw_circle_lines(sx, sy, r, 1.5, Color::new(1.0, 0.8, 0.5, 0.5));
+            }
+            if tool.action == Action::Stamp {
+                // the square that will be copied, or the one about to be laid down
+                let side = self.stamp.as_ref().map_or(2 * (self.brush - 1).clamp(1, shaping::MAX_PATCH) + 1, |p| p.side);
+                let half = (side / 2) as f32;
+                let (left, top) = self.cam.world_to_screen(wx.floor() - half, wy.floor() - half);
+                let px = side as f32 * self.cam.tile_px;
+                let tone = if self.stamp.is_some() { Color::new(0.6, 0.9, 1.0, 0.7) } else { Color::new(1.0, 0.8, 0.5, 0.6) };
+                draw_rectangle_lines(left, top, px, px, 1.5, tone);
             }
             if tool.action == Action::Power(Power::Bridge) {
                 // where the bridge would stand

@@ -205,7 +205,7 @@ impl GenParams {
 
 pub fn generate(p: &GenParams) -> World {
     let mut world = World::empty(p.width, p.height, p.seed);
-    landscape(&mut world.grid, p, &mut world.rng);
+    world.climate.warmth = landscape(&mut world.grid, p, &mut world.rng);
     world.regions_dirty = false;
     geology::survey(&mut world);
     seed_animals(&mut world, p);
@@ -215,12 +215,14 @@ pub fn generate(p: &GenParams) -> World {
     world
 }
 
-/// Land, climate and plants, with nobody on them yet.
-fn landscape(g: &mut Grid, p: &GenParams, rng: &mut Rng) {
+/// Land, climate and plants, with nobody on them yet; gives back how warm
+/// each tile is.
+fn landscape(g: &mut Grid, p: &GenParams, rng: &mut Rng) -> Vec<u8> {
     shape_land(g, p);
-    climate(g, p);
+    let warmth = climate(g, p);
     vegetation(g, p, rng);
     g.compute_regions();
+    warmth
 }
 
 /// The map these settings give, drawn at most `width` tiles wide: the same
@@ -337,7 +339,8 @@ fn land_height(p: f32) -> u8 {
     250
 }
 
-fn climate(g: &mut Grid, p: &GenParams) {
+fn climate(g: &mut Grid, p: &GenParams) -> Vec<u8> {
+    let mut heat = vec![0u8; g.len()];
     let seed = p.seed;
     let warmth = [-0.38, -0.18, 0.0, 0.16, 0.32][p.dial(Dial::Warmth)];
     let wetness = [-0.3, -0.14, 0.0, 0.13, 0.27][p.dial(Dial::Wetness)];
@@ -356,6 +359,7 @@ fn climate(g: &mut Grid, p: &GenParams) {
             let temp = (0.85 - lat * 0.6 + tn.fbm(nx * 3.0, ny * 3.0, 3) * 0.55 - elev * 0.5 + warmth).clamp(0.0, 1.0);
             let moist = (0.5 + mn.fbm(nx * 3.5 + 11.0, ny * 3.5 - 4.0, 4) * 0.9 + wetness).clamp(0.0, 1.0);
             g.moisture[i] = (moist * 255.0) as u8;
+            heat[i] = (temp * 255.0).round() as u8;
             let patch = pn.fbm(nx * 5.0 - 7.0, ny * 5.0 + 3.0, 2);
             let low = g.height[i] < H_LAND + 22;
             g.biome[i] = if temp < 0.3 {
@@ -377,6 +381,7 @@ fn climate(g: &mut Grid, p: &GenParams) {
             };
         }
     }
+    heat
 }
 
 fn vegetation(g: &mut Grid, p: &GenParams, rng: &mut Rng) {
