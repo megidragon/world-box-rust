@@ -57,8 +57,8 @@ subió sin terminar de comprobar.
 | 17-12 | Reinos | Siete complots que maduran en secreto | `caa5f26` |
 | 17-12 | Poderes | Poseer una criatura, despertar un linaje y editar culturas, fes, lenguas, casas, naturalezas y nombres | `caa5f26` |
 | 17-12 | Interfaz | Capas del mapa por reino, cultura, fe, lengua, casa y pueblo, y ventana de crónicas | `caa5f26` |
-| 17-12 | Mapa | Muros, empalizadas y fosos a mano, copiar terreno, seis borradores selectivos y mover fronteras | sin subir |
-| 17-12 | Ecología | Agua que se hiela y se pisa, y biomas que se ganan terreno según el clima | sin subir |
+| 17-12 | Mapa | Muros, empalizadas y fosos a mano, copiar terreno, seis borradores selectivos y mover fronteras | `ba90c8c` |
+| 17-12 | Ecología | Agua que se hiela y se pisa, y biomas que se ganan terreno según el clima | `ba90c8c` |
 
 ## Pendiente
 
