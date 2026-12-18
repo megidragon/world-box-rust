@@ -616,7 +616,7 @@ fuente e interfaz son propios.
   crecimiento, el fuego, la natalidad, el hambre, la guerra y los desastres:
   Calma, Bonanza, Sequía, Tormentas, Escarcha, Ígnea y Discordia.
 - **El tiempo**: a velocidad x1 un día pasa en un segundo y un año, de 365
-  días, en seis minutos; la barra superior lleva el año, la estación y el día.
+  días, en seis minutos; el panel de la esquina lleva el año, la estación y el día.
   - *Dos relojes*: en cada día las criaturas dan veinte pasos: andan,
     trabajan, cazan y luchan a su ritmo, de modo que en un día hacen muchas
     cosas. Las ciudades, los reinos, los nacimientos, la edad, el hambre, las
@@ -805,7 +805,7 @@ fuente e interfaz son propios.
     combates a la vista, pesar en eras duras y tras los desastres. Entre pieza
     y pieza deja silencios.
   - *Mezcla*: volumen general, de música, de efectos y de ambiente desde el
-    altavoz de la barra superior. `V` lo silencia todo. Se guarda en
+    menú (*Menú → Sonido*). `V` lo silencia todo. Se guarda en
     `~/.local/share/orbis/sonido.txt`.
 - **Ligero con el ordenador**:
   - *Fotogramas*: el diálogo del altavoz (Sonido y rendimiento) limita la

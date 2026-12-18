@@ -40,16 +40,29 @@ pub fn kingdom(i: u8) -> Color {
 }
 
 pub mod ui {
-    pub const BG: u32 = 0x1c1826;
-    pub const BG2: u32 = 0x2a2438;
-    pub const BG3: u32 = 0x3a3250;
-    pub const BORDER: u32 = 0x625684;
-    pub const HILITE: u32 = 0x9a8cc8;
-    pub const TEXT: u32 = 0xf2ead6;
-    pub const DIM: u32 = 0xa39a88;
+    pub const BG: u32 = 0x262a33;
+    pub const BG2: u32 = 0x343945;
+    pub const BG3: u32 = 0x454b5a;
+    pub const BORDER: u32 = 0x4b5160;
+    pub const HILITE: u32 = 0x8a93a8;
+    pub const TEXT: u32 = 0xf1ecdc;
+    pub const DIM: u32 = 0xb0aa9a;
     pub const ACCENT: u32 = 0xf2c25a;
     pub const RED: u32 = 0xe8584c;
     pub const GREEN: u32 = 0x78c860;
     pub const BLUE: u32 = 0x60a8e8;
     pub const SHADOW: u32 = 0x0c0a12;
+    /// The dark line around every panel and button.
+    pub const EDGE: u32 = 0x0d0e12;
+    /// The lit top and the shaded foot of a panel.
+    pub const LIT: u32 = 0x4b5160;
+    pub const SHADE: u32 = 0x181a20;
+    /// The same two for a button, and the gold of the one in use.
+    pub const BTN_LIT: u32 = 0x5a6172;
+    pub const BTN_SHADE: u32 = 0x22252d;
+    pub const GOLD_BG: u32 = 0x5a4a1e;
+    pub const GOLD_LIT: u32 = 0x8a742e;
+    /// The powers dock and the wells sunk into it.
+    pub const DOCK: u32 = 0x1d2027;
+    pub const WELL: u32 = 0x14161b;
 }

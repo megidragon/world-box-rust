@@ -545,6 +545,8 @@ pub struct Game {
     /// its button is.
     pub map_layer: MapLayer,
     pub show_layers: bool,
+    /// The menu that hangs from the top bar.
+    pub show_menu: bool,
     pub layers_anchor: f32,
     /// Plots, beasts, forges and blights: the dialog and its tab.
     pub show_tales: bool,
@@ -671,6 +673,7 @@ impl Game {
             wars_page: 0,
             map_layer: opts.layer.unwrap_or_default(),
             show_layers: false,
+            show_menu: false,
             layers_anchor: 0.0,
             show_tales: opts.tales_tab.is_some(),
             tales_tab: opts.tales_tab.unwrap_or(0),
@@ -909,6 +912,7 @@ impl Game {
         self.show_letters = false;
         self.show_wars = false;
         self.show_layers = false;
+        self.show_menu = false;
         self.show_tales = false;
         self.show_edit = false;
         self.naming = None;
@@ -1493,6 +1497,7 @@ impl Game {
                 || self.show_letters
                 || self.show_wars
                 || self.show_layers
+                || self.show_menu
                 || self.show_tales
                 || self.show_edit
             {

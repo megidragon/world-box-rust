@@ -43,7 +43,26 @@ use crate::saves::{self, Slot};
 use crate::palette::{col, col_a, ui};
 use crate::scene::{draw_standard, team_color};
 use crate::text;
-use crate::tools::Icon;
+use crate::tools::{Category, Icon};
+
+/// Height of a category tab, side of a power button and the pitch of their
+/// grid, in art pixels.
+const TAB_H: f32 = 16.0;
+const TOOL: f32 = 24.0;
+const STEP: f32 = TOOL + 2.0;
+/// Where the panels that hang under the top row begin, on each side.
+const TOP_LEFT: f32 = 30.0;
+const TOP_RIGHT: f32 = 22.0;
+
+/// The powers dock, measured in screen pixels.
+struct Dock {
+    cols: usize,
+    h: f32,
+    grid_x: f32,
+    /// Width of the description, or nothing when there is no room for it.
+    desc_w: f32,
+    map: Option<(f32, f32)>,
+}
 
 struct Ctx {
     s: f32,
@@ -80,31 +99,27 @@ fn outline(r: Rect, t: f32, c: Color) {
 }
 
 fn panel(r: Rect, s: f32) {
-    draw_rectangle(r.x + s, r.y + s, r.w, r.h, col_a(ui::SHADOW, 0.6));
+    draw_rectangle(r.x, r.y + r.h, r.w, s, col_a(ui::SHADOW, 0.45));
     draw_rectangle(r.x, r.y, r.w, r.h, col(ui::BG));
-    outline(r, s, col(ui::BORDER));
-    draw_rectangle(r.x + s, r.y + s, r.w - 2.0 * s, s, col(ui::BG3));
+    outline(r, s, col(ui::EDGE));
+    draw_rectangle(r.x + s, r.y + s, r.w - 2.0 * s, s, col(ui::LIT));
+    draw_rectangle(r.x + s, r.y + r.h - 2.0 * s, r.w - 2.0 * s, s, col(ui::SHADE));
 }
 
 /// Button frame; returns (hovered, clicked).
 fn button(cx: &Ctx, r: Rect, active: bool) -> (bool, bool) {
     let hovered = cx.hit(r);
-    let bg = if active {
-        ui::BG3
+    let (bg, lit) = if active {
+        (ui::GOLD_BG, ui::GOLD_LIT)
     } else if hovered {
-        ui::BG2
+        (ui::BG3, ui::HILITE)
     } else {
-        ui::BG
+        (ui::BG2, ui::BTN_LIT)
     };
     draw_rectangle(r.x, r.y, r.w, r.h, col(bg));
-    let border = if active {
-        ui::ACCENT
-    } else if hovered {
-        ui::HILITE
-    } else {
-        ui::BORDER
-    };
-    outline(r, cx.s, col(border));
+    draw_rectangle(r.x + cx.s, r.y + cx.s, r.w - 2.0 * cx.s, cx.s, col(lit));
+    draw_rectangle(r.x + cx.s, r.y + r.h - 2.0 * cx.s, r.w - 2.0 * cx.s, cx.s, col(if active { ui::SHADE } else { ui::BTN_SHADE }));
+    outline(r, cx.s, col(if active { ui::ACCENT } else { ui::EDGE }));
     let clicked = hovered && cx.pressed;
     if clicked {
         cx.clicked.set(true);
@@ -389,11 +404,16 @@ fn terrain_swatch(t: Terrain) -> (u32, u32) {
 }
 
 fn draw_icon(game: &Game, icon: Icon, r: Rect, s: f32) {
+    draw_icon_k(game, icon, r, s, s)
+}
+
+/// The same, with plain icons drawn `k` screen pixels to the art pixel.
+fn draw_icon_k(game: &Game, icon: Icon, r: Rect, s: f32, k: f32) {
     let art = &game.art;
     match icon {
         Icon::Sprite(spr) => {
             let (w, h) = art.size(spr);
-            art.draw(spr, r.x + ((r.w - w * s) / 2.0).floor(), r.y + ((r.h - h * s) / 2.0).floor(), s, false, WHITE);
+            art.draw(spr, r.x + ((r.w - w * k) / 2.0).floor(), r.y + ((r.h - h * k) / 2.0).floor(), k, false, WHITE);
         }
         Icon::Big(spr) => {
             let (w, h) = art.size(spr);
@@ -485,10 +505,6 @@ impl Game {
         self.toolbar(&mut cx);
         self.layer_legend(&mut cx);
         self.possession_hud(&mut cx);
-        // under the inspector, which may reach down that far
-        if self.show_minimap {
-            self.minimap(&mut cx);
-        }
         if self.show_kingdoms {
             self.kingdom_list(&mut cx);
         }
@@ -539,6 +555,9 @@ impl Game {
         }
         if self.show_layers {
             self.layers_menu(&mut cx);
+        }
+        if self.show_menu {
+            self.main_menu(&mut cx);
         }
         if self.naming.is_some() {
             self.naming_box(&mut cx);
@@ -647,175 +666,239 @@ impl Game {
         }
     }
 
+    /// How the powers dock fits the window and the open category.
+    fn dock(&self, s: f32) -> Dock {
+        let w = screen_width() / s;
+        let grid_x = 73.0;
+        let map = self
+            .show_minimap
+            .then(|| {
+                let (gw, gh) = (self.world.grid.w as f32, self.world.grid.h as f32);
+                let k = (70.0 / gw).min(50.0 / gh);
+                ((gw * k).round(), (gh * k).round())
+            })
+            .filter(|m| w >= grid_x + 5.0 * STEP + m.0 + 9.0);
+        let avail = w - grid_x - 4.0 - map.map_or(0.0, |m| m.0 + 5.0);
+        let fit = |room: f32| ((room + 2.0) / STEP).floor().max(1.0) as usize;
+        // two rows hold the longest category in twelve columns: when those
+        // and the description fit side by side, both go in
+        let with_desc = fit(avail - 105.0);
+        let cols = if with_desc >= 12 { with_desc.min(13) } else { fit(avail).min(13) };
+        let rows = self.cats[self.cat].tools.len().div_ceil(cols).max(2);
+        let left = avail - cols as f32 * STEP - 3.0;
+        Dock {
+            cols,
+            h: (6.0 + rows as f32 * STEP - 2.0 + 5.0) * s,
+            grid_x: grid_x * s,
+            desc_w: if left >= 80.0 { left * s } else { 0.0 },
+            map: map.map(|m| (m.0 * s, m.1 * s)),
+        }
+    }
+
+    /// How much of the foot of the window the dock and its tabs take.
+    pub(super) fn bottom_h(&self, s: f32) -> f32 {
+        self.dock(s).h + TAB_H * s
+    }
+
     fn top_bar(&mut self, cx: &mut Ctx) {
         let s = cx.s;
-        let bar = Rect::new(0.0, 0.0, screen_width(), 16.0 * s);
-        cx.claim(bar);
-        draw_rectangle(bar.x, bar.y, bar.w, bar.h, col(ui::BG));
-        draw_rectangle(0.0, bar.h - s, bar.w, s, col(ui::BORDER));
-        let ty = 5.0 * s;
+        let sw = screen_width();
+        let (m, h) = (4.0 * s, 14.0 * s);
         let art = &self.art;
 
-        // right-aligned controls first; the status text gets whatever room is left
-        let h = 12.0 * s;
-        let by = 2.0 * s;
-        let labels: Vec<(String, bool)> = vec![
-            ("?".into(), self.show_help),
-            ("Nuevo".into(), self.show_new_world),
-            ("Partidas".into(), self.show_saves),
-            ("Leyes".into(), self.show_laws),
-            ("Mapa".into(), self.show_layers),
-            ("Reinos".into(), self.show_kingdoms),
-            ("Linajes".into(), self.show_lineages),
-            ("Crónicas".into(), self.show_tales),
-            ("Historia".into(), self.show_stats),
-            ("Logros".into(), self.show_achievements),
-        ];
-        let mut rx = screen_width() - 4.0 * s;
-        let mut clicked: Option<usize> = None;
-        // the speaker opens the sound dialog
-        rx -= 13.0 * s;
-        let speaker = Rect::new(rx, by, 13.0 * s, h);
-        let (_, c) = button(cx, speaker, self.show_sound);
-        speaker_icon(speaker.x + 3.0 * s, speaker.y + 2.5 * s, s, self.audio.settings.muted || self.audio.settings.master == 0.0);
-        if c {
-            clicked = Some(labels.len());
-        }
-        rx -= s;
-        let mut anchor = 0.0;
-        for (i, (label, active)) in labels.iter().enumerate() {
-            let w = text::width(art, label, s) + 6.0 * s;
-            rx -= w;
-            let (_, c) = padded_button(cx, art, label, rx, by, h, *active, 3.0);
+        // the menus hang from the right corner
+        let labels = [("Menú", self.show_menu), ("Leyes", self.show_laws), ("Reinos", self.show_kingdoms), ("Crónicas", self.show_tales)];
+        let mut rx = sw - m;
+        let mut clicked = None;
+        for (i, (label, active)) in labels.into_iter().enumerate() {
+            rx -= text::width(art, label, s) + 12.0 * s;
+            let (r, c) = padded_button(cx, art, label, rx, m, h, active, 6.0);
+            cx.claim(r);
             if c {
                 clicked = Some(i);
             }
-            if i == 4 {
-                anchor = rx;
+            if i == 0 {
+                self.layers_anchor = r.x + r.w;
             }
-            rx -= s;
+            rx -= 2.0 * s;
         }
-        let limit = rx - 8.0 * s;
-        let mut x = 6.0 * s;
-        let put = |x: &mut f32, t: &str, c: Color, gap: f32| {
-            if *x + text::width(art, t, s) <= limit {
-                *x += text::draw(art, t, *x, ty, s, c) + gap;
-                true
-            } else {
-                *x = limit;
-                false
-            }
-        };
-        put(&mut x, &format!("Año {}", self.world.year()), col(ui::ACCENT), 5.0 * s);
-        if x + 8.0 * s <= limit {
-            clock_icon(x, ty, s, self.sky.hour, self.sky.darkness());
-            x += 12.0 * s;
-        }
-        // the date: the season and its day, or the day of the year
+        let limit = rx - 2.0 * s;
+
+        // the date: the year writ large, the season and its day, and the age
+        let year = format!("Año {}", self.world.year());
+        let yw = text::width(art, &year, 2.0 * s);
         let into_year = self.world.tick % TICKS_PER_YEAR;
-        match orbis_sim::season::of(&self.world) {
-            Some(season) => {
-                put(&mut x, season.name(), col(season.color()), 4.0 * s);
-                let day = into_year % orbis_sim::season::LENGTH / TICKS_PER_DAY + 1;
-                put(&mut x, &format!("día {day}"), col(ui::DIM), 8.0 * s);
-            }
-            None => {
-                put(&mut x, &format!("día {}", into_year / TICKS_PER_DAY + 1), col(ui::DIM), 8.0 * s);
-            }
-        }
+        let season = orbis_sim::season::of(&self.world);
+        let day = match season {
+            Some(_) => into_year % orbis_sim::season::LENGTH / TICKS_PER_DAY + 1,
+            None => into_year / TICKS_PER_DAY + 1,
+        };
+        let day = format!("día {day}");
         let age = era::def(self.world.era.era);
-        put(&mut x, age.name, col(age.color), 12.0 * s);
+        let first = 10.0 * s + season.map_or(0.0, |n| text::width(art, n.name(), s) + 4.0 * s) + text::width(art, &day, s);
+        let dr = Rect::new(m, m, 5.0 * s + yw + 6.0 * s + first.max(text::width(art, age.name, s)) + 6.0 * s, 22.0 * s);
+        cx.claim(dr);
+        panel(dr, s);
+        text::draw(art, &year, dr.x + 5.0 * s, dr.y + 4.0 * s, 2.0 * s, col(ui::ACCENT));
+        let tx = dr.x + 5.0 * s + yw + 6.0 * s;
+        clock_icon(tx, dr.y + 3.0 * s, s, self.sky.hour, self.sky.darkness());
+        let mut x = tx + 10.0 * s;
+        if let Some(n) = season {
+            x += text::draw(art, n.name(), x, dr.y + 3.0 * s, s, col(n.color())) + 4.0 * s;
+        }
+        text::draw(art, &day, x, dr.y + 3.0 * s, s, col(ui::DIM));
+        text::draw(art, age.name, tx, dr.y + 12.0 * s, s, col(age.color));
+
+        // the world at a glance: as many chips as fit, without their names
+        // when the window is narrow
         let stats = [
-            ("Población", self.world.sapient_population()),
-            ("Reinos", self.world.living_kingdoms().count() as u32),
-            ("Guerras", self.world.wars.len() as u32),
-            ("Ciudades", self.world.living_cities().count() as u32),
+            (Icon::Species(species::HUMAN), "Población", self.world.sapient_population()),
+            (Icon::Sprite(art.icons.border), "Ciudades", self.world.living_cities().count() as u32),
+            (Icon::Sprite(art.icons.promote), "Reinos", self.world.living_kingdoms().count() as u32),
+            (Icon::Sprite(art.icons.war), "Guerras", self.world.wars.len() as u32),
         ];
-        for (label, v) in stats {
-            let value = v.to_string();
-            if x + text::width(art, label, s) + text::width(art, &value, s) + 4.0 * s > limit {
+        let x0 = dr.x + dr.w + 6.0 * s;
+        let chip_w = |label: &str, v: u32, named: bool| {
+            17.0 * s + text::width(art, &v.to_string(), s) + if named { 3.0 * s + text::width(art, label, s) } else { 0.0 } + 5.0 * s
+        };
+        let named = x0 + stats.iter().map(|&(_, l, v)| chip_w(l, v, true) + 2.0 * s).sum::<f32>() <= limit;
+        let mut x = x0;
+        for (icon, label, v) in stats {
+            let w = chip_w(label, v, named);
+            if x + w > limit {
                 break;
             }
-            put(&mut x, label, col(ui::DIM), 4.0 * s);
-            let c = if label == "Guerras" && v > 0 { col(ui::RED) } else { col(ui::TEXT) };
-            put(&mut x, &value, c, 10.0 * s);
+            let r = Rect::new(x, m, w, h);
+            cx.claim(r);
+            panel(r, s);
+            draw_icon(self, icon, Rect::new(x + 3.0 * s, m + s, 12.0 * s, 12.0 * s), s);
+            let c = if label == "Guerras" && v > 0 { col(0xff9a8c) } else { col(ui::TEXT) };
+            let nx = x + 17.0 * s;
+            let nw = text::draw(art, &v.to_string(), nx, m + 4.0 * s, s, c);
+            if named {
+                text::draw(art, label, nx + nw + 3.0 * s, m + 4.0 * s, s, col(ui::DIM));
+            }
+            x += w + 2.0 * s;
         }
         // when the world cannot keep up with the chosen speed, say how fast
         // it really goes
         let (perf, perf_c) = match self.lagging {
             Some(days) => (format!("real x{:.0}", days.max(1.0)), col(ui::RED)),
-            None => (format!("{:.1} ms", self.sim_ms), col_a(ui::DIM, 0.6)),
+            None => (format!("{:.1} ms", self.sim_ms), col_a(ui::TEXT, 0.7)),
         };
-        if x + text::width(art, &perf, s) <= limit {
-            text::draw(art, &perf, limit - text::width(art, &perf, s), ty, s, perf_c);
+        let pw = text::width(art, &perf, s) + 6.0 * s;
+        if x + 2.0 * s + pw <= limit {
+            draw_rectangle(x + 2.0 * s, m + 2.0 * s, pw, 10.0 * s, col_a(ui::EDGE, 0.6));
+            text::draw(art, &perf, x + 5.0 * s, m + 4.0 * s, s, perf_c);
         }
-        // one dialog at a time: opening one from the bar closes the rest
-        let open = [
-            self.show_help,
-            self.show_new_world,
-            self.show_saves,
-            self.show_laws,
-            false,
-            false,
-            self.show_lineages,
-            self.show_tales,
-            self.show_stats,
-            self.show_achievements,
-            self.show_sound,
-        ];
-        self.layers_anchor = anchor;
-        if let Some(i) = clicked.filter(|&i| i != 4 && i != 5) {
-            let was_open = open[i];
-            self.close_dialogs();
-            if !was_open {
-                match i {
-                    0 => self.show_help = true,
-                    1 => self.open_new_world(),
-                    2 => self.open_saves(),
-                    3 => self.show_laws = true,
-                    6 => self.toggle_lineages(),
-                    7 => {
-                        self.plot_realm = None;
-                        self.show_tales = true;
-                    }
-                    8 => self.show_stats = true,
-                    9 => self.show_achievements = true,
-                    _ => self.show_sound = true,
+
+        match clicked {
+            Some(0) => {
+                self.show_layers = false;
+                self.show_menu = !self.show_menu;
+            }
+            // one dialog at a time: opening one from the bar closes the rest
+            Some(1) => {
+                let was = self.show_laws;
+                self.close_dialogs();
+                self.show_laws = !was;
+            }
+            Some(2) => self.show_kingdoms = !self.show_kingdoms,
+            Some(3) => {
+                let was = self.show_tales;
+                self.close_dialogs();
+                if !was {
+                    self.plot_realm = None;
+                    self.show_tales = true;
                 }
             }
-        }
-        match clicked {
-            Some(4) => self.show_layers = !self.show_layers,
-            Some(5) => self.show_kingdoms = !self.show_kingdoms,
             _ => {}
+        }
+    }
+
+    /// Everything that is not worth a button of its own on the top row.
+    fn main_menu(&mut self, cx: &mut Ctx) {
+        let s = cx.s;
+        let items = [
+            ("Capas del mapa", self.show_layers),
+            ("Historia", self.show_stats),
+            ("Linajes", self.show_lineages),
+            ("Logros", self.show_achievements),
+            ("Partidas", self.show_saves),
+            ("Nuevo mundo", self.show_new_world),
+            ("Sonido", self.show_sound),
+            ("Ayuda", self.show_help),
+        ];
+        let w = 96.0 * s;
+        let r = Rect::new((self.layers_anchor - w).max(4.0 * s), TOP_RIGHT * s, w, 5.0 * s + items.len() as f32 * 13.0 * s);
+        cx.claim(r);
+        panel(r, s);
+        let mut pick = None;
+        for (k, (label, on)) in items.into_iter().enumerate() {
+            let b = Rect::new(r.x + 3.0 * s, r.y + 3.0 * s + k as f32 * 13.0 * s, w - 6.0 * s, 12.0 * s);
+            let (_, c) = button(cx, b, on);
+            text::draw(&self.art, label, b.x + 5.0 * s, b.y + 2.0 * s, s, col(if on { ui::ACCENT } else { ui::TEXT }));
+            if k == 6 {
+                let a = &self.audio.settings;
+                speaker_icon(b.x + b.w - 11.0 * s, b.y + 2.5 * s, s, a.muted || a.master == 0.0);
+            }
+            if c {
+                pick = Some((k, on));
+            }
+        }
+        if let Some((k, was_open)) = pick {
+            self.close_dialogs();
+            if !was_open {
+                match k {
+                    0 => self.show_layers = true,
+                    1 => self.show_stats = true,
+                    2 => self.toggle_lineages(),
+                    3 => self.show_achievements = true,
+                    4 => self.open_saves(),
+                    5 => self.open_new_world(),
+                    6 => self.show_sound = true,
+                    _ => self.show_help = true,
+                }
+            }
+        } else if cx.outside(r) {
+            self.show_menu = false;
         }
     }
 
     fn toolbar(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let (sw, sh) = (screen_width(), screen_height());
-        let bar_h = 40.0 * s;
-        let bar = Rect::new(0.0, sh - bar_h, sw, bar_h);
+        let d = self.dock(s);
+        let bar = Rect::new(0.0, sh - d.h, sw, d.h);
         cx.claim(bar);
-        draw_rectangle(bar.x, bar.y, bar.w, bar.h, col(ui::BG));
-        draw_rectangle(0.0, bar.y, sw, s, col(ui::BORDER));
+        let tab_y = bar.y - TAB_H * s + s;
+        let tab_w = |c: &Category, on: bool| if on { 22.0 * s + text::width(&self.art, c.name, s) } else { 18.0 * s };
+        let tabs_w: f32 = self.cats.iter().enumerate().map(|(i, c)| tab_w(c, i == self.cat) + s).sum();
 
-        let ty = bar.y + 3.0 * s;
-        // time controls, right-aligned on the tab row
-        let mut rx = sw - 4.0 * s;
+        // the clock sits on the dock, to the right of the tabs; above them
+        // when the window is too narrow for both
+        let speed_w = |i: usize| text::width(&self.art, SPEEDS[i].0, s) + 8.0 * s;
+        let pause_w = text::width(&self.art, "Reanudar", s) + 10.0 * s;
+        let clock_w = 4.0 * s + pause_w + (0..SPEEDS.len()).map(|i| speed_w(i) + s).sum::<f32>();
+        let raised = 4.0 * s + tabs_w + 6.0 * s + clock_w + 4.0 * s > sw;
+        let clock = Rect::new(sw - 4.0 * s - clock_w, bar.y - 20.0 * s - if raised { TAB_H * s + s } else { 0.0 }, clock_w, 18.0 * s);
+        cx.claim(clock);
+        panel(clock, s);
+        let (mut x, y) = (clock.x + 2.0 * s, clock.y + 2.0 * s);
+        let pr = Rect::new(x, y, pause_w, 14.0 * s);
+        let (_, pause_click) = button(cx, pr, self.paused);
+        let pause_label = if self.paused { "Reanudar" } else { "Pausa" };
+        let px = pr.x + ((pause_w - text::width(&self.art, pause_label, s)) / 2.0).floor();
+        text::draw(&self.art, pause_label, px, y + 3.0 * s, s, col(if self.paused { ui::ACCENT } else { ui::TEXT }));
+        x += pause_w + s;
         let mut speed_click = None;
-        for i in (0..SPEEDS.len()).rev() {
-            let w = text::width(&self.art, SPEEDS[i].0, s) + 8.0 * s;
-            rx -= w;
-            let (_, c) = text_button(cx, &self.art, SPEEDS[i].0, rx, ty, 11.0 * s, !self.paused && self.speed == i);
+        for (i, speed) in SPEEDS.iter().enumerate() {
+            let (r, c) = text_button(cx, &self.art, speed.0, x, y, 14.0 * s, !self.paused && self.speed == i);
             if c {
                 speed_click = Some(i);
             }
-            rx -= s;
+            x += r.w + s;
         }
-        let pause_label = if self.paused { "Reanudar" } else { "Pausa" };
-        rx -= text::width(&self.art, pause_label, s) + 8.0 * s + s;
-        let (_, pause_click) = text_button(cx, &self.art, pause_label, rx, ty, 11.0 * s, self.paused);
         if let Some(i) = speed_click {
             self.speed = i;
             self.paused = false;
@@ -824,107 +907,141 @@ impl Game {
             self.paused = !self.paused;
         }
 
-        // category tabs, squeezed when they would run into the clock
-        let room = rx - 8.0 * s;
-        let n = self.cats.len() as f32;
-        let labels: f32 = self.cats.iter().map(|c| text::width(&self.art, c.name, s)).sum();
-        let (mut pad, mut gap) = (4.0, 2.0);
-        if labels + n * (2.0 * pad + gap) * s > room {
-            gap = 1.0;
-            pad = ((room - labels) / (n * s) - gap).max(2.0) / 2.0;
-            pad = pad.clamp(1.0, 4.0);
-        }
+        // the dock, and the tabs that stand on it: the open one is part of it
+        draw_rectangle(bar.x, bar.y, bar.w, bar.h, col(ui::DOCK));
+        draw_rectangle(0.0, bar.y, sw, s, col(ui::EDGE));
+        draw_rectangle(0.0, bar.y + s, sw, s, col(ui::LIT));
         let mut x = 4.0 * s;
         let mut tab_click = None;
+        let mut tab_tip: Option<(&'static str, Rect)> = None;
         for (i, c) in self.cats.iter().enumerate() {
-            let (r, clicked) = padded_button(cx, &self.art, c.name, x, ty, 11.0 * s, i == self.cat, pad);
-            if clicked {
-                tab_click = Some(i);
+            let on = i == self.cat;
+            let w = tab_w(c, on);
+            let r = if on { Rect::new(x, tab_y, w, TAB_H * s + s) } else { Rect::new(x, tab_y + 2.0 * s, w, TAB_H * s - 3.0 * s) };
+            let hov = cx.hit(r);
+            cx.claim(r);
+            let fill = if on {
+                ui::DOCK
+            } else if hov {
+                ui::BG3
+            } else {
+                ui::BG
+            };
+            draw_rectangle(r.x, r.y, r.w, r.h, col(fill));
+            let side = if on { TAB_H * s } else { r.h };
+            draw_rectangle(r.x, r.y, r.w, s, col(ui::EDGE));
+            draw_rectangle(r.x, r.y, s, side, col(ui::EDGE));
+            draw_rectangle(r.x + r.w - s, r.y, s, side, col(ui::EDGE));
+            draw_rectangle(r.x + s, r.y + s, r.w - 2.0 * s, s, col(if on { ui::LIT } else { ui::BORDER }));
+            draw_icon(self, c.icon, Rect::new(r.x + 3.0 * s, r.y + if on { 3.0 * s } else { 2.0 * s }, 12.0 * s, 12.0 * s), s);
+            if on {
+                text::draw(&self.art, c.name, r.x + 18.0 * s, r.y + 5.0 * s, s, col(ui::ACCENT));
+            } else if hov {
+                tab_tip = Some((c.name, r));
+                if cx.pressed {
+                    cx.clicked.set(true);
+                    tab_click = Some(i);
+                }
             }
-            x += r.w + gap * s;
+            x += w + s;
         }
         if let Some(i) = tab_click {
             self.cat = i;
         }
 
-        // tools
-        let by = bar.y + 16.0 * s;
-        let bs = 22.0 * s;
-        let mut x = 4.0 * s;
-        let inspect = Rect::new(x, by, bs, bs);
+        // the looking glass and the brush
+        let y0 = bar.y + 6.0 * s;
+        let bs = TOOL * s;
+        let ks = (1.5 * s).floor().max(1.0);
+        let inspect = Rect::new(4.0 * s, y0, bs, bs);
         let (hov, clicked) = button(cx, inspect, self.tool.is_none());
-        draw_icon(self, Icon::Sprite(self.art.icons.inspect), inspect, s);
-        let mut tooltip: Option<(&'static str, &'static str, Rect)> = None;
+        draw_icon_k(self, Icon::Sprite(self.art.icons.inspect), inspect, s, ks);
+        const LOOK: (&str, &str) = ("Inspeccionar", "Haz clic en una criatura o una ciudad para ver sus detalles. Atajo: Esc.");
+        let mut tip: Option<(&'static str, &'static str, Rect)> = None;
         if hov {
-            tooltip = Some(("Inspeccionar", "Haz clic en una criatura o una ciudad para ver sus detalles. Atajo: Esc.", inspect));
+            tip = Some((LOOK.0, LOOK.1, inspect));
         }
         if clicked {
             self.tool = None;
         }
-        x += bs + 6.0 * s;
-        draw_rectangle(x - 4.0 * s, by + 2.0 * s, s, bs - 4.0 * s, col(ui::BORDER));
-        let mut tool_click = None;
-        for (i, t) in self.cats[self.cat].tools.iter().enumerate() {
-            let r = Rect::new(x, by, bs, bs);
-            let (hov, clicked) = button(cx, r, self.tool == Some((self.cat, i)));
-            draw_icon(self, t.icon, r, s);
-            if hov {
-                tooltip = Some((t.name, t.desc, r));
-            }
-            if clicked {
-                tool_click = Some(i);
-            }
-            x += bs + 2.0 * s;
-        }
-        if let Some(i) = tool_click {
-            self.tool = Some((self.cat, i));
-        }
-
-        // brush size and current tool
-        let art = &self.art;
-        let mut rx = sw - 4.0 * s;
-        let (plus, minus) = {
-            let w = 12.0 * s;
-            rx -= w;
-            let plus = Rect::new(rx, by + 5.0 * s, w, w);
-            let num = self.brush.to_string();
-            let nw = text::width(art, &num, s).max(10.0 * s);
-            rx -= nw + 4.0 * s;
-            text::draw(art, &num, rx + 2.0 * s, by + 8.0 * s, s, col(ui::TEXT));
-            rx -= w;
-            let minus = Rect::new(rx, by + 5.0 * s, w, w);
-            (plus, minus)
-        };
-        let (_, p) = button(cx, plus, false);
-        text::draw(art, "+", plus.x + 3.0 * s, plus.y + 3.0 * s, s, col(ui::TEXT));
+        text::draw(&self.art, "Pincel", 33.0 * s, y0 + 3.0 * s, s, col(ui::DIM));
+        text::draw(&self.art, &self.brush.to_string(), 33.0 * s, y0 + 13.0 * s, s, col(ui::TEXT));
+        let minus = Rect::new(4.0 * s, y0 + STEP * s, 31.0 * s, bs);
+        let plus = Rect::new(37.0 * s, y0 + STEP * s, 31.0 * s, bs);
         let (_, m) = button(cx, minus, false);
-        text::draw(art, "-", minus.x + 4.0 * s, minus.y + 3.0 * s, s, col(ui::TEXT));
-        let label = "Pincel";
-        rx -= text::width(art, label, s) + 6.0 * s;
-        text::draw(art, label, rx, by + 8.0 * s, s, col(ui::DIM));
-        if let Some(t) = self.current_tool() {
-            let name = t.name;
-            let nw = text::width(art, name, s);
-            if rx - nw - 12.0 * s > x {
-                text::draw(art, name, rx - nw - 12.0 * s, by + 8.0 * s, s, col(ui::ACCENT));
-            }
-        }
+        text::draw(&self.art, "-", minus.x + 14.0 * s, minus.y + 9.0 * s, s, col(ui::TEXT));
+        let (_, p) = button(cx, plus, false);
+        text::draw(&self.art, "+", plus.x + 13.0 * s, plus.y + 9.0 * s, s, col(ui::TEXT));
         if p {
             self.brush = (self.brush + 1).min(12);
         }
         if m {
             self.brush = (self.brush - 1).max(1);
         }
+        draw_rectangle(70.0 * s, y0, s, d.h - 11.0 * s, col(ui::EDGE));
 
-        if let Some((name, desc, r)) = tooltip {
-            let max_w = 170.0 * s;
-            let lines = text::wrap(&self.art, desc, s, max_w);
+        // the powers of the open category
+        let mut tool_click = None;
+        for (i, t) in self.cats[self.cat].tools.iter().enumerate() {
+            let r = Rect::new(d.grid_x + (i % d.cols) as f32 * STEP * s, y0 + (i / d.cols) as f32 * STEP * s, bs, bs);
+            let (hov, clicked) = button(cx, r, self.tool == Some((self.cat, i)));
+            draw_icon_k(self, t.icon, r, s, ks);
+            if hov {
+                tip = Some((t.name, t.desc, r));
+            }
+            if clicked {
+                tool_click = Some(i);
+            }
+        }
+        if let Some(i) = tool_click {
+            self.tool = Some((self.cat, i));
+        }
+
+        // what the power under the mouse does, or else the one in hand
+        let mut told = false;
+        if d.desc_w > 0.0 {
+            let r = Rect::new(d.grid_x + d.cols as f32 * STEP * s + 3.0 * s, y0, d.desc_w, d.h - 11.0 * s);
+            draw_rectangle(r.x, r.y, r.w, r.h, col(ui::WELL));
+            outline(r, s, col(ui::EDGE));
+            let (name, desc, mine) = match (tip, self.current_tool()) {
+                (Some((n, t, _)), _) => (n, t, n != LOOK.0),
+                (None, Some(t)) => (t.name, t.desc, true),
+                (None, None) => (LOOK.0, LOOK.1, false),
+            };
+            let art = &self.art;
+            let nw = text::draw(art, name, r.x + 5.0 * s, r.y + 4.0 * s, s, col(ui::ACCENT));
+            let cat = self.cats[self.cat].name;
+            let cw = text::width(art, cat, s);
+            if mine && nw + cw + 16.0 * s <= r.w {
+                text::draw(art, cat, r.x + r.w - cw - 5.0 * s, r.y + 4.0 * s, s, col(ui::DIM));
+            }
+            let lines = text::wrap(art, desc, s, r.w - 10.0 * s);
+            let room = (((r.h - 17.0 * s) / (9.0 * s)).floor() as usize).max(1);
+            told = lines.len() <= room;
+            for (k, l) in lines.iter().take(room).enumerate() {
+                let cut = k + 1 == room && lines.len() > room;
+                let l = if cut { format!("{}…", l.trim_end_matches(['.', ',', ' '])) } else { l.clone() };
+                text::draw(art, &l, r.x + 5.0 * s, r.y + 15.0 * s + k as f32 * 9.0 * s, s, col(ui::TEXT));
+            }
+        }
+        if let Some((mw, mh)) = d.map {
+            let r = Rect::new(sw - 4.0 * s - mw, y0 + ((d.h - 11.0 * s - mh) / 2.0).floor(), mw, mh);
+            self.minimap(cx, r);
+        }
+
+        // a floating note for what the dock has no room to tell
+        let note = match (tip, tab_tip) {
+            (Some((name, desc, r)), _) if !told => Some((name, desc, r)),
+            (_, Some((name, r))) => Some((name, "", r)),
+            _ => None,
+        };
+        if let Some((name, desc, r)) = note {
+            let lines = text::wrap(&self.art, desc, s, 170.0 * s);
             let w = lines.iter().map(|l| text::width(&self.art, l, s)).fold(text::width(&self.art, name, s), f32::max) + 10.0 * s;
-            let h = (lines.len() as f32 + 1.0) * 9.0 * s + 9.0 * s;
+            let h = lines.len() as f32 * 9.0 * s + if lines.is_empty() { 17.0 * s } else { 18.0 * s };
             let x = r.x.min(sw - w - 4.0 * s).max(4.0 * s);
-            let y = bar.y - h - 4.0 * s;
-            let tr = Rect::new(x, y, w, h);
-            panel(tr, s);
+            let y = r.y.min(bar.y) - h - 3.0 * s;
+            panel(Rect::new(x, y, w, h), s);
             text::draw(&self.art, name, x + 5.0 * s, y + 5.0 * s, s, col(ui::ACCENT));
             for (k, l) in lines.iter().enumerate() {
                 text::draw(&self.art, l, x + 5.0 * s, y + 5.0 * s + (k as f32 + 1.0) * 9.0 * s + 2.0 * s, s, col(ui::TEXT));
@@ -935,7 +1052,7 @@ impl Game {
     fn toasts_ui(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let art = &self.art;
-        let base = screen_height() - 44.0 * s;
+        let base = screen_height() - self.bottom_h(s) - 4.0 * s;
         let mut goto = None;
         let max_w = (screen_width() * 0.5).max(160.0 * s);
         for (k, t) in self.toasts.iter().rev().enumerate() {
@@ -967,10 +1084,10 @@ impl Game {
         let mut realms: Vec<_> = self.world.living_kingdoms().collect();
         realms.sort_by(|a, b| b.pop.cmp(&a.pop));
         let row_h = 11.0 * s;
-        let shown = realms.len().min(((screen_height() - 110.0 * s) / row_h).max(1.0) as usize);
+        let shown = realms.len().min(((screen_height() - self.bottom_h(s) - (TOP_LEFT + 50.0) * s) / row_h).max(1.0) as usize);
         let w = 160.0 * s;
         let h = 18.0 * s + shown as f32 * row_h + 4.0 * s;
-        let r = Rect::new(4.0 * s, 20.0 * s, w, h);
+        let r = Rect::new(4.0 * s, TOP_LEFT * s, w, h);
         cx.claim(r);
         panel(r, s);
         text::draw(art, &format!("Reinos ({})", realms.len()), r.x + 5.0 * s, r.y + 5.0 * s, s, col(ui::ACCENT));
@@ -1620,11 +1737,11 @@ impl Game {
         };
         // a great city has a lot to tell: close up the lines to fit above
         // the toolbar
-        let room = screen_height() - 62.0 * s;
+        let room = screen_height() - self.bottom_h(s) - (TOP_RIGHT + 6.0) * s;
         let spacing = [(10.0 * s, 4.0 * s), (9.0 * s, 3.0 * s), (8.0 * s, 2.0 * s)];
         let (line_h, gap) = spacing.into_iter().find(|&(l, g)| height(l, g) <= room).unwrap_or(spacing[2]);
         let h = height(line_h, gap);
-        let r = Rect::new(screen_width() - pw - 4.0 * s, 20.0 * s, pw, h);
+        let r = Rect::new(screen_width() - pw - 4.0 * s, TOP_RIGHT * s, pw, h);
         cx.claim(r);
         panel(r, s);
         let close = Rect::new(r.x + r.w - 12.0 * s, r.y + 3.0 * s, 9.0 * s, 9.0 * s);
@@ -1693,7 +1810,7 @@ impl Game {
             let head_w = text::width(art, chip.label, s) + 6.0 * s + text::width(art, chip.kind, s);
             let tw = desc.iter().map(|l| text::width(art, l, s)).fold(head_w, f32::max) + 10.0 * s;
             let th = (desc.len() as f32 + 1.0) * 9.0 * s + 10.0 * s;
-            let tr = Rect::new(r.x - tw - 4.0 * s, cr.y.min(screen_height() - th - 46.0 * s).max(20.0 * s), tw, th);
+            let tr = Rect::new(r.x - tw - 4.0 * s, cr.y.min(screen_height() - th - self.bottom_h(s) - 6.0 * s).max(TOP_RIGHT * s), tw, th);
             panel(tr, s);
             let nx = text::draw(art, chip.label, tr.x + 5.0 * s, tr.y + 5.0 * s, s, col(chip.color));
             text::draw(art, chip.kind, tr.x + 11.0 * s + nx, tr.y + 5.0 * s, s, col(ui::DIM));
@@ -2815,17 +2932,15 @@ impl Game {
     }
 
     /// The whole world in a corner: click (or drag) to fly there.
-    fn minimap(&mut self, cx: &mut Ctx) {
+    /// The whole world in the corner of the dock.
+    fn minimap(&mut self, cx: &mut Ctx, r: Rect) {
         let s = cx.s;
         let (gw, gh) = (self.world.grid.w as f32, self.world.grid.h as f32);
-        let k = (110.0 * s / gw).min(80.0 * s / gh);
-        let (mw, mh) = ((gw * k).round(), (gh * k).round());
-        let r = Rect::new(screen_width() - mw - 6.0 * s, screen_height() - 40.0 * s - mh - 6.0 * s, mw, mh);
+        let k = r.w / gw;
         let frame = Rect::new(r.x - s, r.y - s, r.w + 2.0 * s, r.h + 2.0 * s);
         cx.claim(frame);
-        draw_rectangle(frame.x + s, frame.y + s, frame.w, frame.h, col_a(ui::SHADOW, 0.6));
         self.terrain.draw_mini(r, self.show_territory);
-        outline(frame, s, col(ui::BORDER));
+        outline(frame, s, col(ui::EDGE));
         // what the camera sees
         let (x0, y0, x1, y1) = self.cam.view_tiles(0);
         let to = |x: i32, y: i32| (r.x + (x.clamp(0, gw as i32) as f32) * k, r.y + (y.clamp(0, gh as i32) as f32) * k);

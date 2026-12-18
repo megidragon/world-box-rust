@@ -54,8 +54,8 @@ impl Game {
         options.extend(MapLayer::ALL.map(|l| (Some(l), l.name())));
         let w = 66.0 * s;
         let h = 5.0 * s + options.len() as f32 * 13.0 * s;
-        let x = self.layers_anchor.min(screen_width() - w - 4.0 * s).max(4.0 * s);
-        let r = Rect::new(x, 17.0 * s, w, h);
+        let x = (self.layers_anchor - w).max(4.0 * s);
+        let r = Rect::new(x, 22.0 * s, w, h);
         cx.claim(r);
         panel(r, s);
         let mut pick = None;
@@ -115,7 +115,7 @@ impl Game {
         let rows = groups.len().clamp(1, LEGEND) + 1 + (more > 0) as usize;
         let lw = 160.0 * s;
         let lh = 6.0 * s + rows as f32 * 9.0 * s;
-        let r = Rect::new(4.0 * s, screen_height() - 40.0 * s - lh - 6.0 * s, lw, lh);
+        let r = Rect::new(4.0 * s, screen_height() - self.bottom_h(s) - lh - 6.0 * s, lw, lh);
         cx.claim(r);
         panel(r, s);
         let x = r.x + 5.0 * s;
@@ -758,7 +758,7 @@ impl Game {
         let keys = "WASD mover · clic: ir o atacar · X: atacar al más cercano · Esc: soltar";
         let dw = text::width(art, keys, s).max(text::width(art, &top, s)) + 16.0 * s;
         let dh = 34.0 * s;
-        let r = Rect::new(((screen_width() - dw) / 2.0).round(), screen_height() - 40.0 * s - dh - 6.0 * s, dw, dh);
+        let r = Rect::new(((screen_width() - dw) / 2.0).round(), screen_height() - self.bottom_h(s) - dh - 6.0 * s, dw, dh);
         cx.claim(r);
         panel(r, s);
         text::draw(art, &top, r.x + 8.0 * s, r.y + 5.0 * s, s, col(0xd070ff));

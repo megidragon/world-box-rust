@@ -39,7 +39,8 @@ subió sin terminar de comprobar.
 | 17-12 | Saberes | El doble de descubrimientos y árbol de saberes | `962e205` |
 | 17-12 | Vida | Ánimo, familias, amistades y rencores | `1f2d6f5` |
 | 17-12 | Economía | Puentes | `f449c54` |
-| 17-12 | Sociedad | Idiomas y libros | `a2ba619` |
+| 17-12 | Sociedad | HUD nuevo | La ficha de ciudad, la de criatura y los diálogos (rasgos, linajes, edición) conservan su diseño antiguo con los colores nuevos; la ficha de una ciudad grande tapa parte de la barra de poderes. Sin probar en ventanas estrechas ni jugando |
+| Idiomas y libros | `a2ba619` |
 | 17-12 | Pueblos | Nívalos y mareños | `f853be0` |
 | 17-12 | Mundo | Formas, tamaños y ajustes de mapa con vista previa | `f52cce0` |
 | 17-12 | Mundo | Erosión y vetas que se agotan y vuelven | `25777e7` |
@@ -59,6 +60,7 @@ subió sin terminar de comprobar.
 | 17-12 | Interfaz | Capas del mapa por reino, cultura, fe, lengua, casa y pueblo, y ventana de crónicas | `caa5f26` |
 | 17-12 | Mapa | Muros, empalizadas y fosos a mano, copiar terreno, seis borradores selectivos y mover fronteras | `ba90c8c` |
 | 17-12 | Ecología | Agua que se hiela y se pisa, y biomas que se ganan terreno según el clima | `ba90c8c` |
+| 18-12 | Interfaz | HUD nuevo (propuesta A de `docs/hud`): fecha y fichas flotantes, menú, pestañas con icono y barra de poderes con descripción y minimapa | sin subir |
 
 ## Pendiente
 

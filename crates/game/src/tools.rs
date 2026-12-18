@@ -65,6 +65,8 @@ impl Tool {
 
 pub struct Category {
     pub name: &'static str,
+    /// What stands for it on its tab.
+    pub icon: Icon,
     pub tools: Vec<Tool>,
 }
 
@@ -85,6 +87,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
     vec![
         Category {
             name: "Terreno",
+            icon: Icon::Sprite(i.raise),
             tools: vec![
                 tool(
                     "Elevar",
@@ -123,6 +126,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
         },
         Category {
             name: "Mapa",
+            icon: Icon::Sprite(i.wall),
             tools: vec![
                 tool(
                     "Muro de piedra",
@@ -175,6 +179,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
         },
         Category {
             name: "Biomas",
+            icon: Icon::Sprite(i.fertilize),
             tools: Biome::ALL
                 .iter()
                 .map(|&b| {
@@ -194,6 +199,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
         },
         Category {
             name: "Naturaleza",
+            icon: Icon::Sprite(i.forest),
             tools: vec![
                 tool("Bosque", "Planta árboles adultos.", Action::Power(Power::Forest), Icon::Sprite(i.forest)),
                 tool("Fertilizar", "Hace brotar hierba, bayas y cosechas.", Action::Power(Power::Fertilize), Icon::Sprite(i.fertilize)),
@@ -214,14 +220,17 @@ pub fn catalog(art: &Art) -> Vec<Category> {
         },
         Category {
             name: "Pueblos",
+            icon: Icon::Species(species::HUMAN),
             tools: species::all_peoples().map(creature).collect(),
         },
         Category {
             name: "Criaturas",
+            icon: Icon::Species(species::DEER),
             tools: species::ANIMALS.iter().chain(species::MONSTERS.iter()).map(|&s| creature(s)).collect(),
         },
         Category {
             name: "Vida",
+            icon: Icon::Sprite(i.love),
             tools: vec![
                 tool(
                     "Bendición",
@@ -319,6 +328,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
         },
         Category {
             name: "Catástrofes",
+            icon: Icon::Sprite(i.meteor),
             tools: vec![
                 tool("Fuego", "Prende fuego a la vegetación y a los edificios.", Action::Power(Power::Fire), Icon::Sprite(i.fire)),
                 tool("Rayo", "Un relámpago que fulmina y provoca incendios.", Action::Power(Power::Lightning), Icon::Sprite(i.lightning)),
@@ -358,6 +368,7 @@ pub fn catalog(art: &Art) -> Vec<Category> {
         },
         Category {
             name: "Reinos",
+            icon: Icon::Sprite(i.promote),
             tools: vec![
                 tool(
                     "Discordia",
