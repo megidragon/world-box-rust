@@ -61,7 +61,7 @@ subió sin terminar de comprobar.
 | 17-12 | Mapa | Muros, empalizadas y fosos a mano, copiar terreno, seis borradores selectivos y mover fronteras | `ba90c8c` |
 | 17-12 | Ecología | Agua que se hiela y se pisa, y biomas que se ganan terreno según el clima | `ba90c8c` |
 | 18-12 | Interfaz | HUD nuevo (propuesta A de `docs/hud`): fecha y fichas flotantes, menú, pestañas con icono y barra de poderes con descripción y minimapa | `023788f` |
-| 18-12 | Interfaz | Fichas con retrato, pestañas y pie fijo; ventana de genes que edita cada copia (A y B) y muta al azar | sin subir |
+| 18-12 | Interfaz | Fichas con retrato, pestañas y pie fijo; ventana de genes que edita cada copia (A y B) y muta al azar | `4141c96` |
 
 ## Pendiente
 
