@@ -39,7 +39,7 @@ subió sin terminar de comprobar.
 | 17-12 | Saberes | El doble de descubrimientos y árbol de saberes | `962e205` |
 | 17-12 | Vida | Ánimo, familias, amistades y rencores | `1f2d6f5` |
 | 17-12 | Economía | Puentes | `f449c54` |
-| 17-12 | Sociedad | HUD nuevo | La ficha de ciudad, la de criatura y los diálogos (rasgos, linajes, edición) conservan su diseño antiguo con los colores nuevos; la ficha de una ciudad grande tapa parte de la barra de poderes. Sin probar en ventanas estrechas ni jugando |
+| 17-12 | Sociedad | HUD nuevo y fichas | Los demás diálogos (linajes, edición, crónicas, leyes) conservan su diseño antiguo con los colores nuevos. Las fichas de barco, caravana y ruina no llevan pestañas. Sin probar en ventanas estrechas ni jugando |
 | Idiomas y libros | `a2ba619` |
 | 17-12 | Pueblos | Nívalos y mareños | `f853be0` |
 | 17-12 | Mundo | Formas, tamaños y ajustes de mapa con vista previa | `f52cce0` |
@@ -61,6 +61,7 @@ subió sin terminar de comprobar.
 | 17-12 | Mapa | Muros, empalizadas y fosos a mano, copiar terreno, seis borradores selectivos y mover fronteras | `ba90c8c` |
 | 17-12 | Ecología | Agua que se hiela y se pisa, y biomas que se ganan terreno según el clima | `ba90c8c` |
 | 18-12 | Interfaz | HUD nuevo (propuesta A de `docs/hud`): fecha y fichas flotantes, menú, pestañas con icono y barra de poderes con descripción y minimapa | `023788f` |
+| 18-12 | Interfaz | Fichas con retrato, pestañas y pie fijo; ventana de genes que edita cada copia (A y B) y muta al azar | sin subir |
 
 ## Pendiente
 

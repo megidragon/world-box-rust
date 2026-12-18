@@ -1167,7 +1167,20 @@ impl Game {
             Bar(&'static str, f32, Color),
             Chips(Vec<Chip>),
             Gap,
+            /// What follows goes on the tab of this name.
+            Tab(&'static str),
+            /// A heading within a tab.
+            Head(&'static str),
         }
+        enum Portrait {
+            Unit(u8, Color),
+            Banner(Color),
+        }
+        if self.inspect_for != self.selection {
+            self.inspect_for = self.selection;
+            self.inspect_tab = self.opts.tab.take().unwrap_or(0);
+        }
+        let mut portrait: Option<Portrait> = None;
         let mut lines: Vec<Line> = Vec::new();
         let mut follow_button = false;
         let w = &self.world;
@@ -1200,6 +1213,8 @@ impl Game {
                 }
                 lines.push(Line::Text(role, col(ui::DIM)));
                 lines.push(Line::Gap);
+                portrait = Some(Portrait::Unit(u.species, team_color(w, u.kingdom)));
+                lines.push(Line::Tab("Vida"));
                 lines.push(Line::Pair("Edad", format!("{} años", u.age_years()), col(ui::TEXT)));
                 lines.push(Line::Bar("Salud", u.hp.max(0) as f32 / u.max_hp as f32, col(ui::GREEN)));
                 let hunger = (u.hunger as f32 / (u.eat_every() as f32 * 2.0)).min(1.0);
@@ -1310,7 +1325,7 @@ impl Game {
                         lines.push(Line::Pair("Reino", k.name.clone(), crate::palette::kingdom(k.color)));
                     }
                 }
-                lines.push(Line::Gap);
+                lines.push(Line::Tab("Sangre"));
                 if let Some(l) = w.lineages.get(u.lineage as usize) {
                     lines.push(Line::Pair("Linaje", l.name.clone(), col(LIFE)));
                 }
@@ -1327,6 +1342,9 @@ impl Game {
                 }
                 if u.children > 0 {
                     lines.push(Line::Pair("Hijos", u.children.to_string(), col(ui::TEXT)));
+                }
+                if sapient {
+                    lines.push(Line::Tab("Lazos"));
                 }
                 if let Some(m) = w.hearts.mind(u.id).filter(|_| sapient) {
                     let name = |id| w.units.get(id).map(|o: &orbis_sim::unit::Unit| o.name.clone());
@@ -1359,6 +1377,8 @@ impl Game {
                 for b in books::by(w, u.id).collect::<Vec<_>>().iter().rev().take(2) {
                     lines.push(Line::Text(format!("Escribió «{}»", b.title), col(LETTERS)));
                 }
+                lines.push(Line::Tab("Sangre"));
+                lines.push(Line::Head("Rasgos"));
                 let shown: Vec<Trait> = traits::iter(u.traits).collect();
                 if shown.is_empty() {
                     lines.push(Line::Text("Sin rasgos destacables".to_string(), col(ui::DIM)));
@@ -1389,6 +1409,8 @@ impl Game {
                     lines.push(Line::Text(format!("{}{capital}", k.name), crate::palette::kingdom(k.color)));
                 }
                 lines.push(Line::Gap);
+                portrait = Some(Portrait::Banner(team_color(w, Some(c.kingdom))));
+                lines.push(Line::Tab("Ciudad"));
                 lines.push(Line::Pair("Habitantes", format!("{} ({} adultos)", c.pop, c.adults), col(ui::TEXT)));
                 let sick = w.census.city_members.get(cid as usize).map_or(0, |m| {
                     m.iter().filter(|&&i| w.units.get_idx(i).is_some_and(|u| u.city == Some(cid) && u.illness > 0)).count()
@@ -1402,14 +1424,17 @@ impl Game {
                     lines.push(Line::Pair("Ánimo", format!("{}{party}", heart::mood_name(mood)), col(mood_color(mood))));
                 }
                 if let Some(k) = w.cultures.get(c.culture as usize) {
+                    lines.push(Line::Tab("Gentes"));
                     lines.push(Line::Pair("Cultura", format!("de {}", k.name), col(0xb8a0e8)));
                     lines.push(Line::Chips(society::customs_of(k.customs).map(custom_chip).collect()));
                 }
                 if let Some(r) = c.religion.and_then(|r| w.religions.get(r as usize)) {
+                    lines.push(Line::Tab("Gentes"));
                     lines.push(Line::Pair("Religión", r.name.clone(), col(r.color)));
                     lines.push(Line::Chips(religion::tenets_of(r.tenets).map(tenet_chip).collect()));
                 }
                 if let Some(t) = tongue::of_city(w, cid) {
+                    lines.push(Line::Tab("Gentes"));
                     lines.push(Line::Pair("Idioma", t.name.clone(), col(LETTERS)));
                     if let Some(m) = tongue::meaning(w, cid) {
                         lines.push(Line::Text(format!("{} significa «{m}»", c.name), col(ui::DIM)));
@@ -1418,9 +1443,11 @@ impl Game {
                 let held = books::shelf(w, cid).len();
                 if held > 0 || books::library_of(w, cid).is_some() {
                     let place = if books::library_of(w, cid).is_some() { " en la biblioteca" } else { "" };
+                    lines.push(Line::Tab("Gentes"));
                     lines.push(Line::Pair("Libros", format!("{held}{place}"), col(LETTERS)));
                 }
                 for r in w.relics.kept_in(cid) {
+                    lines.push(Line::Tab("Ciudad"));
                     lines.push(Line::Text(format!("Guarda {}", r.the()), col(GOLD)));
                 }
                 let mut kin: Vec<(u32, u32)> = Vec::new();
@@ -1434,9 +1461,12 @@ impl Game {
                 let total: u32 = kin.iter().map(|k| k.1).sum();
                 if let Some(l) = kin.iter().max_by_key(|k| k.1).and_then(|k| w.lineages.get(k.0 as usize).map(|l| (l, k.1))) {
                     let name = if l.1 < total { format!("{} y otros", l.0.name) } else { l.0.name.clone() };
+                    lines.push(Line::Tab("Gentes"));
                     lines.push(Line::Pair("Linaje", name, col(LIFE)));
                 }
+                lines.push(Line::Tab("Ciudad"));
                 lines.push(Line::Pair("Viviendas", format!("{} plazas", c.housing), col(ui::TEXT)));
+                lines.push(Line::Tab("Bienes"));
                 let cap = orbis_sim::crafts::food_cap_in(w, c);
                 lines.push(Line::Pair("Comida", format!("{} de {cap}", c.food), col(if c.food < c.pop as i32 { ui::RED } else { ui::TEXT })));
                 if c.granaries > 0 {
@@ -1477,6 +1507,7 @@ impl Game {
                 if !lodes.is_empty() {
                     lines.push(Line::Pair("Vetas", lodes.join(", "), col(0xd0a872)));
                 }
+                lines.push(Line::Tab("Ciudad"));
                 lines.push(Line::Pair("Territorio", format!("{} casillas", c.tiles), col(ui::TEXT)));
                 if let Some(r) = w.roadworks.get(cid as usize).filter(|r| !r.tiles.is_empty()) {
                     let to = w.city(r.to).map_or("", |c| c.name.as_str());
@@ -1500,6 +1531,7 @@ impl Game {
                     };
                     lines.push(Line::Pair("Puerto", v, col(ui::BLUE)));
                 }
+                lines.push(Line::Tab("Bienes"));
                 // the market and its trade
                 let market = c.buildings.iter().filter_map(|&b| w.building(b)).find(|b| b.kind == BuildingKind::Market);
                 if market.is_some() || c.gold > 0 {
@@ -1522,14 +1554,15 @@ impl Game {
                         lines.push(Line::Text(format!("Comercia con {}", listed(&partners.iter().map(|p| p.as_str()).collect::<Vec<_>>())), col(GOLD)));
                     }
                 }
-                lines.push(Line::Gap);
+                lines.push(Line::Tab("Ciudad"));
+                lines.push(Line::Head("Oficios"));
                 let jobs = [Job::Farmer, Job::Gatherer, Job::Woodcutter, Job::Miner, Job::Builder, Job::Warrior];
                 let busy: Vec<Job> = jobs.into_iter().filter(|&j| c.jobs[j as usize] > 0).collect();
                 for two in busy.chunks(2) {
                     lines.push(Line::Duo(two.iter().map(|&j| (j.name(), c.jobs[j as usize].to_string(), col(ui::DIM))).collect()));
                 }
                 if let Some(k) = w.kingdom(c.kingdom) {
-                    lines.push(Line::Gap);
+                    lines.push(Line::Tab("Reino"));
                     if let Some(king) = k.king.and_then(|id| w.units.get(id)) {
                         let name = match civ::epithet(king.traits) {
                             Some(e) => format!("{} el {e}", king.name),
@@ -1600,6 +1633,7 @@ impl Game {
                         lines.push(Line::Text(format!("Perdió su estandarte a manos de {}", h.name), col(0xd8a8a0)));
                     }
                 }
+                lines.push(Line::Tab("Ciudad"));
                 if c.siege > 0 {
                     lines.push(Line::Bar("Asedio", c.siege_progress(), col(ui::RED)));
                 }
@@ -1722,36 +1756,159 @@ impl Game {
 
         let s = cx.s;
         let art = &self.art;
-        let pw = 172.0 * s;
+        let pw = 176.0 * s;
         let content_w = pw - 12.0 * s;
-        let height = |line_h: f32, gap: f32| -> f32 {
-            let rows = lines.iter().map(|l| match l {
-                Line::Title(..) => 12.0 * s,
-                Line::Gap => gap,
-                Line::Text(t, _) => text::wrap(art, t, s, content_w).len().max(1) as f32 * line_h,
-                Line::Chips(ts) => chip_layout(art, ts, s, content_w).last().map_or(0, |c| c.2 + 1) as f32 * CHIP_ROW * s,
-                _ => line_h,
-            });
-            let buttons = follow_button || matches!(self.selection, Selection::City(_));
-            8.0 * s + rows.sum::<f32>() + if buttons { 16.0 * s } else { 0.0 }
+        // the head is the name and what it is, up to the first gap; the
+        // rest goes to its tabs, in the order they first turn up
+        let cut = lines.iter().position(|l| matches!(l, Line::Gap)).map_or(lines.len(), |i| i + 1);
+        let body = lines.split_off(cut);
+        let head = lines;
+        let mut tabs: Vec<(&'static str, Vec<Line>)> = Vec::new();
+        let mut at = 0;
+        for l in body {
+            if let Line::Tab(name) = l {
+                at = tabs.iter().position(|t| t.0 == name).unwrap_or_else(|| {
+                    tabs.push((name, Vec::new()));
+                    tabs.len() - 1
+                });
+            } else {
+                if tabs.is_empty() {
+                    tabs.push(("", Vec::new()));
+                }
+                tabs[at].1.push(l);
+            }
+        }
+        for t in tabs.iter_mut() {
+            while matches!(t.1.first(), Some(Line::Gap)) {
+                t.1.remove(0);
+            }
+            while matches!(t.1.last(), Some(Line::Gap | Line::Head(_))) {
+                t.1.pop();
+            }
+        }
+        tabs.retain(|t| !t.1.is_empty());
+        if tabs.is_empty() {
+            tabs.push(("", Vec::new()));
+        }
+        let tabbed = tabs.len() > 1;
+        let tab = self.inspect_tab.min(tabs.len() - 1);
+        let rows_h = |ls: &[Line], line_h: f32, gap: f32| -> f32 {
+            ls.iter()
+                .map(|l| match l {
+                    Line::Title(..) => 12.0 * s,
+                    Line::Gap => gap,
+                    Line::Head(_) => line_h + 5.0 * s,
+                    Line::Text(t, _) => text::wrap(art, t, s, content_w).len().max(1) as f32 * line_h,
+                    Line::Chips(ts) => chip_layout(art, ts, s, content_w).last().map_or(0, |c| c.2 + 1) as f32 * CHIP_ROW * s,
+                    _ => line_h,
+                })
+                .sum()
         };
-        // a great city has a lot to tell: close up the lines to fit above
-        // the toolbar
-        let room = screen_height() - self.bottom_h(s) - (TOP_RIGHT + 6.0) * s;
+        let mut buttons: Vec<(&str, bool, u8)> = Vec::new();
+        if matches!(self.selection, Selection::City(_)) {
+            buttons.extend([("Saberes (B)", self.show_lore, 1), ("Libros (I)", self.show_letters, 2), ("Editar", self.show_edit, 4)]);
+        }
+        if follow_button {
+            buttons.push((if self.follow { "No seguir" } else { "Seguir (F)" }, self.follow, 0));
+            if matches!(self.selection, Selection::Unit(_)) {
+                buttons.extend([("Rasgos", self.show_traits, 3), ("Linaje", self.show_edit, 4)]);
+            }
+        }
+        // the head: a portrait, the name as large as it fits, and its lines
+        let title = head.iter().find_map(|l| if let Line::Title(t, c) = l { Some((t.as_str(), *c)) } else { None }).unwrap_or(("", WHITE));
+        let subs: Vec<(String, Color)> = head.iter().filter_map(|l| if let Line::Text(t, c) = l { Some((t.clone(), *c)) } else { None }).collect();
+        let inset = if portrait.is_some() { 28.0 * s } else { 0.0 };
+        let name_w = content_w - inset - 13.0 * s;
+        let big = text::width(art, title.0, 2.0 * s) <= name_w;
+        let title_h = if big { 16.0 * s } else { 10.0 * s };
+        let head_h = (5.0 * s + title_h + subs.len() as f32 * 9.0 * s + 2.0 * s).max(if portrait.is_some() { 30.0 * s } else { 0.0 });
+        let tabs_h = if tabbed { 13.0 * s } else { 0.0 };
+        let foot_h = if buttons.is_empty() { 0.0 } else { 18.0 * s };
+        // every tab is as tall as the longest, so the sheet does not jump;
+        // when that is too much for the window, the lines close up
+        let room = screen_height() - self.bottom_h(s) - (TOP_RIGHT + 6.0) * s - head_h - tabs_h - foot_h;
+        let tallest = |line_h: f32, gap: f32| tabs.iter().map(|t| rows_h(&t.1, line_h, gap)).fold(0.0, f32::max) + 9.0 * s;
         let spacing = [(10.0 * s, 4.0 * s), (9.0 * s, 3.0 * s), (8.0 * s, 2.0 * s)];
-        let (line_h, gap) = spacing.into_iter().find(|&(l, g)| height(l, g) <= room).unwrap_or(spacing[2]);
-        let h = height(line_h, gap);
+        let (line_h, gap) = spacing.into_iter().find(|&(l, g)| tallest(l, g) <= room).unwrap_or(spacing[2]);
+        let h = head_h + tabs_h + tallest(line_h, gap) + foot_h;
         let r = Rect::new(screen_width() - pw - 4.0 * s, TOP_RIGHT * s, pw, h);
         cx.claim(r);
         panel(r, s);
-        let close = Rect::new(r.x + r.w - 12.0 * s, r.y + 3.0 * s, 9.0 * s, 9.0 * s);
-        let (_, close_click) = button(cx, close, false);
-        text::draw(art, "x", close.x + 2.0 * s, close.y + s, s, col(ui::TEXT));
-
-        let mut y = r.y + 5.0 * s;
         let x = r.x + 6.0 * s;
+        if let Some(p) = &portrait {
+            let tile = Rect::new(r.x + 5.0 * s, r.y + 5.0 * s, 22.0 * s, 22.0 * s);
+            draw_rectangle(tile.x, tile.y, tile.w, tile.h, col(ui::WELL));
+            outline(tile, s, col(ui::EDGE));
+            match *p {
+                Portrait::Unit(sp, team) => {
+                    let ua = art.unit(sp);
+                    let (uw, uh) = art.size(ua.frames[0]);
+                    let k = if uw * 3.0 <= 20.0 && uh * 3.0 <= 20.0 { 3.0 * s } else { 2.0 * s };
+                    let (px, py) = (tile.x + ((tile.w - uw * k) / 2.0).floor(), tile.y + ((tile.h - uh * k) / 2.0).floor());
+                    art.draw(ua.frames[0], px, py, k, false, WHITE);
+                    if let Some(m) = ua.masks[0] {
+                        art.draw(m, px, py, k, false, team);
+                    }
+                }
+                Portrait::Banner(c) => {
+                    draw_rectangle(tile.x + 5.0 * s, tile.y + 3.0 * s, s, 16.0 * s, col(0x8a7a60));
+                    draw_rectangle(tile.x + 6.0 * s, tile.y + 4.0 * s, 11.0 * s, 9.0 * s, c);
+                    draw_rectangle(tile.x + 6.0 * s, tile.y + 4.0 * s, 11.0 * s, s, col_a(0xffffff, 0.35));
+                    draw_rectangle(tile.x + 6.0 * s, tile.y + 11.0 * s, 11.0 * s, 2.0 * s, col_a(0x000000, 0.3));
+                }
+            }
+        }
+        let tx = x + inset;
+        let mut y = r.y + 5.0 * s;
+        if big {
+            text::draw(art, title.0, tx, y, 2.0 * s, title.1);
+        } else {
+            text::draw(art, &text::fit(art, title.0, s, name_w), tx, y + s, s, title.1);
+        }
+        y += title_h;
+        for (t, c) in &subs {
+            text::draw(art, &text::fit(art, t, s, content_w - inset), tx, y, s, *c);
+            y += 9.0 * s;
+        }
+        let close = Rect::new(r.x + r.w - 14.0 * s, r.y + 3.0 * s, 11.0 * s, 11.0 * s);
+        let (_, close_click) = button(cx, close, false);
+        text::draw(art, "x", close.x + 3.0 * s, close.y + 2.0 * s, s, col(ui::TEXT));
+
+        // the tabs
+        let mut tab_click = None;
+        if tabbed {
+            let ty = r.y + head_h;
+            let tw = ((pw - 2.0 * s) / tabs.len() as f32).floor();
+            draw_rectangle(r.x + s, ty, pw - 2.0 * s, tabs_h, col(ui::DOCK));
+            for (i, t) in tabs.iter().enumerate() {
+                let last = i + 1 == tabs.len();
+                let tr = Rect::new(r.x + s + i as f32 * tw, ty, if last { pw - 2.0 * s - i as f32 * tw } else { tw }, tabs_h);
+                let (on, hov) = (i == tab, cx.hit(tr));
+                if on {
+                    draw_rectangle(tr.x, tr.y, tr.w, tr.h, col(ui::BG));
+                    draw_rectangle(tr.x, tr.y + s, tr.w, 2.0 * s, col(ui::ACCENT));
+                } else if hov {
+                    draw_rectangle(tr.x, tr.y, tr.w, tr.h, col(ui::BG2));
+                }
+                if !last {
+                    draw_rectangle(tr.x + tr.w - s, tr.y, s, tr.h, col(ui::EDGE));
+                }
+                if !on {
+                    draw_rectangle(tr.x, tr.y + tr.h - s, tr.w, s, col(ui::EDGE));
+                }
+                let lw = text::width(art, t.0, s);
+                text::draw(art, t.0, tr.x + ((tr.w - lw) / 2.0).floor(), tr.y + 4.0 * s, s, col(if on { ui::ACCENT } else { ui::TEXT }));
+                if hov && cx.pressed && !on {
+                    cx.clicked.set(true);
+                    tab_click = Some(i);
+                }
+            }
+            draw_rectangle(r.x + s, ty, pw - 2.0 * s, s, col(ui::EDGE));
+        }
+
+        let mut y = r.y + head_h + tabs_h + 5.0 * s;
         let mut hovered: Option<(Chip, Rect)> = None;
-        for l in &lines {
+        for l in &tabs[tab].1 {
             match l {
                 Line::Chips(chips) => {
                     let layout = chip_layout(art, chips, s, content_w);
@@ -1769,6 +1926,11 @@ impl Game {
                 Line::Title(t, c) => {
                     text::draw(art, &text::fit(art, t, s, content_w - 12.0 * s), x, y, s, *c);
                     y += 12.0 * s;
+                }
+                Line::Head(t) => {
+                    text::draw(art, t, x, y + 2.0 * s, s, col(ui::HILITE));
+                    draw_rectangle(x, y + line_h + 2.0 * s, content_w, s, col(ui::SHADE));
+                    y += line_h + 5.0 * s;
                 }
                 Line::Text(t, c) => {
                     for part in text::wrap(art, t, s, content_w) {
@@ -1797,11 +1959,13 @@ impl Game {
                     text::draw(art, k, x, y, s, col(ui::DIM));
                     let bw = content_w * 0.55;
                     let bx = r.x + r.w - 6.0 * s - bw;
-                    draw_rectangle(bx, y + s, bw, 5.0 * s, col(ui::SHADOW));
+                    draw_rectangle(bx - s, y, bw + 2.0 * s, 7.0 * s, col(ui::EDGE));
+                    draw_rectangle(bx, y + s, bw, 5.0 * s, col(ui::WELL));
                     draw_rectangle(bx, y + s, bw * f.clamp(0.0, 1.0), 5.0 * s, *c);
                     y += line_h;
                 }
                 Line::Gap => y += gap,
+                Line::Tab(_) => {}
             }
         }
         if let Some((chip, cr)) = hovered {
@@ -1818,26 +1982,27 @@ impl Game {
                 text::draw(art, l, tr.x + 5.0 * s, tr.y + 7.0 * s + (k as f32 + 1.0) * 9.0 * s, s, col(ui::TEXT));
             }
         }
-        let (mut follow_click, mut traits_click, mut lore_click, mut letters_click) = (false, false, false, false);
-        let mut edit_click = false;
-        if matches!(self.selection, Selection::City(_)) {
-            let (b, c) = text_button(cx, art, "Saberes (B)", x, y + 2.0 * s, 12.0 * s, self.show_lore);
-            lore_click = c;
-            let (b, c) = text_button(cx, art, "Libros (I)", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_letters);
-            letters_click = c;
-            let (_, c) = text_button(cx, art, "Editar", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_edit);
-            edit_click = c;
-        }
-        if follow_button {
-            let label = if self.follow { "No seguir" } else { "Seguir (F)" };
-            let (b, c) = text_button(cx, art, label, x, y + 2.0 * s, 12.0 * s, self.follow);
-            follow_click = c;
-            if matches!(self.selection, Selection::Unit(_)) {
-                let (b, c) = text_button(cx, art, "Rasgos", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_traits);
-                traits_click = c;
-                let (_, c) = text_button(cx, art, "Linaje", b.x + b.w + 3.0 * s, y + 2.0 * s, 12.0 * s, self.show_edit);
-                edit_click = c;
+        // the foot: what can be done with it, always in the same place
+        let mut pressed_button = None;
+        if !buttons.is_empty() {
+            let fy = r.y + h - foot_h;
+            draw_rectangle(r.x + s, fy, pw - 2.0 * s, foot_h - s, col(ui::DOCK));
+            draw_rectangle(r.x + s, fy, pw - 2.0 * s, s, col(ui::EDGE));
+            let bw = ((pw - 6.0 * s - (buttons.len() as f32 - 1.0) * 2.0 * s) / buttons.len() as f32).floor();
+            for (i, &(label, active, what)) in buttons.iter().enumerate() {
+                let b = Rect::new(r.x + 3.0 * s + i as f32 * (bw + 2.0 * s), fy + 3.0 * s, bw, 12.0 * s);
+                let (_, c) = button(cx, b, active);
+                let lw = text::width(art, label, s);
+                text::draw(art, label, b.x + ((bw - lw) / 2.0).floor(), b.y + 2.0 * s, s, col(if active { ui::ACCENT } else { ui::TEXT }));
+                if c {
+                    pressed_button = Some(what);
+                }
             }
+        }
+        let (follow_click, lore_click, letters_click, traits_click, edit_click) =
+            (pressed_button == Some(0), pressed_button == Some(1), pressed_button == Some(2), pressed_button == Some(3), pressed_button == Some(4));
+        if let Some(i) = tab_click {
+            self.inspect_tab = i;
         }
         if close_click {
             self.selection = Selection::None;
@@ -2537,6 +2702,8 @@ impl Game {
     }
 
     /// Every trait the selected creature can have, to give or take away.
+    /// The blood and the character of a creature: its genes, copy by copy,
+    /// and the traits it was not born with.
     fn traits_dialog(&mut self, cx: &mut Ctx) {
         let s = cx.s;
         let art = &self.art;
@@ -2549,19 +2716,31 @@ impl Game {
         };
         let def = species::def(u.species);
         let sapient = def.kind == Kind::Sapient;
-        let w = 284.0 * s;
-        let room = w - 16.0 * s;
-        // lay the traits out in rows, group by group
+        let wide = screen_width() / s;
+        let cols = if wide >= 540.0 {
+            4
+        } else if wide >= 410.0 {
+            3
+        } else {
+            2
+        };
+        let (cw, ch) = (128.0 * s, 22.0 * s);
+        let w = 12.0 * s + cols as f32 * cw + (cols as f32 - 1.0) * 2.0 * s;
+        let room = w - 12.0 * s;
+        let genes: Vec<Trait> = Trait::ALL.into_iter().filter(|t| t.info().group == Group::Hereditary).collect();
+        let head_h = 32.0 * s;
+        let genes_y = head_h + 12.0 * s;
+        let mut y = genes_y + genes.len().div_ceil(cols) as f32 * (ch + 2.0 * s) + 2.0 * s;
+        // the traits that are not in the blood, in rows, group by group
         let mut spots: Vec<(Trait, f32, f32)> = Vec::new();
         let mut heads: Vec<(Group, f32)> = Vec::new();
-        let mut y = 20.0 * s;
-        for group in [Group::Hereditary, Group::Character, Group::Acquired] {
+        for group in [Group::Character, Group::Acquired] {
             // beasts have instincts, not character
             if group == Group::Character && !sapient {
                 continue;
             }
             heads.push((group, y));
-            y += 10.0 * s;
+            y += 12.0 * s;
             let mut x = 0.0;
             for t in Trait::ALL.into_iter().filter(|t| t.info().group == group && (sapient || *t != Trait::Mage)) {
                 let bw = text::width(art, t.info().name, s) + 8.0 * s;
@@ -2570,24 +2749,100 @@ impl Game {
                     y += 14.0 * s;
                 }
                 spots.push((t, x, y));
-                x += bw + 3.0 * s;
+                x += bw + 2.0 * s;
             }
-            y += 18.0 * s;
+            y += 16.0 * s;
         }
-        y += 4.0 * s;
-        let h = y + 38.0 * s;
-        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round(), w, h);
+        let hint_y = y + 2.0 * s;
+        let h = hint_y + 30.0 * s + 6.0 * s;
+        let r = Rect::new(((screen_width() - w) / 2.0).round(), ((screen_height() - h) / 2.0).round().max(2.0 * s), w, h);
         cx.over = true;
+        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), col_a(ui::EDGE, 0.45));
         panel(r, s);
-        let who = if sapient { u.name.clone() } else { def.name.to_lowercase() };
-        text::draw(art, &format!("Rasgos de {who}"), r.x + 8.0 * s, r.y + 6.0 * s, s, col(ui::ACCENT));
-        for (g, y) in heads {
-            text::draw(art, g.name(), r.x + 8.0 * s, r.y + y, s, col(ui::DIM));
+        let left = r.x + 6.0 * s;
+
+        // the head: who it is
+        let tile = Rect::new(left, r.y + 5.0 * s, 22.0 * s, 22.0 * s);
+        draw_rectangle(tile.x, tile.y, tile.w, tile.h, col(ui::WELL));
+        outline(tile, s, col(ui::EDGE));
+        let ua = art.unit(u.species);
+        let (uw, uh) = art.size(ua.frames[0]);
+        let k = if uw * 3.0 <= 20.0 && uh * 3.0 <= 20.0 { 3.0 * s } else { 2.0 * s };
+        let (px, py) = (tile.x + ((tile.w - uw * k) / 2.0).floor(), tile.y + ((tile.h - uh * k) / 2.0).floor());
+        art.draw(ua.frames[0], px, py, k, false, WHITE);
+        if let Some(m) = ua.masks[0] {
+            art.draw(m, px, py, k, false, team_color(&self.world, u.kingdom));
         }
-        let (mut toggle, mut hint) = (None, None);
+        let who = if sapient { u.name.clone() } else { def.name.to_lowercase() };
+        let title = format!("Rasgos de {who}");
+        let tx = left + 28.0 * s;
+        if text::width(art, &title, 2.0 * s) <= room - 44.0 * s {
+            text::draw(art, &title, tx, r.y + 5.0 * s, 2.0 * s, col(ui::ACCENT));
+        } else {
+            text::draw(art, &title, tx, r.y + 8.0 * s, s, col(ui::ACCENT));
+        }
+        let mut sub = def.name.to_string();
+        if let Some(l) = self.world.lineages.get(u.lineage as usize) {
+            sub.push_str(&format!(" · linaje {}", l.name));
+        }
+        sub.push_str(&format!(" · generación {}", u.generation));
+        text::draw(art, &text::fit(art, &sub, s, room - 30.0 * s), tx, r.y + 21.0 * s, s, col(ui::DIM));
+        let xr = Rect::new(r.x + w - 14.0 * s, r.y + 3.0 * s, 11.0 * s, 11.0 * s);
+        let (_, x_click) = button(cx, xr, false);
+        text::draw(art, "x", xr.x + 3.0 * s, xr.y + 2.0 * s, s, col(ui::TEXT));
+
+        // the genes: two copies each
+        let gy = r.y + genes_y;
+        text::draw(art, "Genes: pasan a sus crías", left, gy - 10.0 * s, s, col(ui::HILITE));
+        let how = "Dos copias, A y B. Al dominante le basta una; el recesivo pide las dos.";
+        let hw = text::width(art, how, s);
+        if hw + 110.0 * s <= room {
+            text::draw(art, how, r.x + w - 6.0 * s - hw, gy - 10.0 * s, s, col(ui::DIM));
+        }
+        let (mut hint, mut gene_click, mut toggle) = (None, None, None);
+        for (i, &t) in genes.iter().enumerate() {
+            let info = t.info();
+            let c = Rect::new(left + (i % cols) as f32 * (cw + 2.0 * s), gy + (i / cols) as f32 * (ch + 2.0 * s), cw, ch);
+            let bit = t.bit() as u32;
+            let copies = [u.genes[0] & bit != 0, u.genes[1] & bit != 0];
+            let has = u.has(t);
+            let (state, sc) = match (has, copies) {
+                (true, _) => ("se muestra", ui::GREEN),
+                (false, [false, false]) => ("no lo lleva", ui::DIM),
+                // a dominant gene, or both copies of a recessive one, that
+                // its opposite cancels out
+                (false, [a, b]) if info.dominant || (a && b) => ("anulado", 0xe0a040),
+                _ => ("lo porta", 0xe0a040),
+            };
+            draw_rectangle(c.x, c.y, c.w, c.h, col(if has { ui::GOLD_BG } else { ui::BG2 }));
+            outline(c, s, col(if has { ui::ACCENT } else { ui::EDGE }));
+            let pips = [Rect::new(c.x + cw - 27.0 * s, c.y + 5.0 * s, 12.0 * s, 12.0 * s), Rect::new(c.x + cw - 14.0 * s, c.y + 5.0 * s, 12.0 * s, 12.0 * s)];
+            let kind = if info.dominant { "dom" } else { "rec" };
+            let kx = pips[0].x - 3.0 * s - text::width(art, kind, s);
+            text::draw(art, kind, kx, c.y + 8.0 * s, s, col(ui::DIM));
+            text::draw(art, &text::fit(art, info.name, s, kx - c.x - 6.0 * s), c.x + 4.0 * s, c.y + 3.0 * s, s, col(ui::TEXT));
+            text::draw(art, state, c.x + 4.0 * s, c.y + 12.0 * s, s, col(sc));
+            for (copy, p) in pips.into_iter().enumerate() {
+                let on = copies[copy];
+                let hov = cx.hit(p);
+                draw_rectangle(p.x, p.y, p.w, p.h, col(if on { ui::ACCENT } else { ui::WELL }));
+                outline(p, s, col(if hov { ui::HILITE } else { ui::EDGE }));
+                text::draw(art, if copy == 0 { "A" } else { "B" }, p.x + 4.0 * s, p.y + 3.0 * s, s, col(if on { ui::EDGE } else { ui::DIM }));
+                if hov && cx.pressed {
+                    cx.clicked.set(true);
+                    gene_click = Some((t, copy, !on));
+                }
+            }
+            if cx.hit(c) {
+                hint = Some(t);
+            }
+        }
+        for (g, y) in heads {
+            text::draw(art, g.name(), left, r.y + y, s, col(ui::HILITE));
+        }
         for (t, x, y) in spots {
             let has = u.has(t);
-            let (b, hit) = text_button(cx, art, t.info().name, r.x + 8.0 * s + x, r.y + y, 12.0 * s, has);
+            let (b, hit) = text_button(cx, art, t.info().name, left + x, r.y + y, 12.0 * s, has);
             if cx.hit(b) {
                 hint = Some(t);
             }
@@ -2595,24 +2850,50 @@ impl Game {
                 toggle = Some((t, !has));
             }
         }
-        let hy = r.y + y - 4.0 * s;
-        draw_rectangle(r.x + 6.0 * s, hy - 2.0 * s, w - 12.0 * s, s, col(ui::BORDER));
-        let (line, c) = match hint {
-            Some(t) => (t.info().desc, col(tone_color(t.info().tone))),
-            None => ("Haz clic en un rasgo para darlo o quitarlo. Los hereditarios pasan a sus crías.", col(ui::DIM)),
+
+        // what the trait under the mouse does, and the way out
+        let well = Rect::new(left, r.y + hint_y, room, 30.0 * s);
+        draw_rectangle(well.x, well.y, well.w, well.h, col(ui::WELL));
+        outline(well, s, col(ui::EDGE));
+        let close_w = text::width(art, "Cerrar", s) + 12.0 * s;
+        let mutate_w = text::width(art, "Mutar al azar", s) + 12.0 * s;
+        let by = well.y + 9.0 * s;
+        let (_, close) = padded_button(cx, art, "Cerrar", well.x + well.w - close_w - 5.0 * s, by, 12.0 * s, false, 6.0);
+        let (_, mutate) = padded_button(cx, art, "Mutar al azar", well.x + well.w - close_w - mutate_w - 8.0 * s, by, 12.0 * s, false, 6.0);
+        let text_w = well.w - close_w - mutate_w - 20.0 * s;
+        let (name, line, c) = match hint {
+            Some(t) => {
+                let i = t.info();
+                let name = match i.group {
+                    Group::Hereditary => format!("{} · {}", i.name, if i.dominant { "dominante" } else { "recesivo" }),
+                    g => format!("{} · {}", i.name, g.name().to_lowercase()),
+                };
+                (name, i.desc, col(tone_color(i.tone)))
+            }
+            None => ("Rasgos".to_string(), "Haz clic en una copia, A o B, para ponerla o quitarla, o en un rasgo para darlo o quitarlo.", col(ui::ACCENT)),
         };
-        for (k, l) in text::wrap(art, line, s, room).iter().take(2).enumerate() {
-            text::draw(art, l, r.x + 8.0 * s, hy + 3.0 * s + k as f32 * 9.0 * s, s, c);
+        text::draw(art, &name, well.x + 5.0 * s, well.y + 3.0 * s, s, c);
+        for (k, l) in text::wrap(art, line, s, text_w).iter().take(2).enumerate() {
+            text::draw(art, l, well.x + 5.0 * s, well.y + 12.0 * s + k as f32 * 9.0 * s, s, col(ui::TEXT));
         }
-        let (_, close) = text_button(cx, art, "Cerrar", r.x + 8.0 * s, r.y + h - 16.0 * s, 12.0 * s, false);
-        if let Some((t, on)) = toggle {
-            if let Some(u) = self.world.units.get_mut(id) {
-                orbis_sim::powers::give_trait(u, t, on);
+
+        if gene_click.is_some() || toggle.is_some() || mutate {
+            let world = &mut self.world;
+            if let Some(u) = world.units.get_mut(id) {
+                if let Some((t, copy, on)) = gene_click {
+                    orbis_sim::powers::set_gene(u, t, copy, on);
+                }
+                if let Some((t, on)) = toggle {
+                    orbis_sim::powers::give_trait(u, t, on);
+                }
+                if mutate {
+                    orbis_sim::powers::mutate(&mut world.rng, u);
+                }
             }
             magic::muster(&mut self.world);
             self.touch_world();
         }
-        if close || cx.outside(r) {
+        if close || x_click || cx.outside(r) {
             self.show_traits = false;
         }
     }

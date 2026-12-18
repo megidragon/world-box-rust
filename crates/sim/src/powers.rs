@@ -438,6 +438,18 @@ pub fn give_trait(u: &mut crate::unit::Unit, t: Trait, on: bool) {
     u.set_traits(rest | genetics::express(u.genes));
 }
 
+/// Writes or wipes one of the two copies of a hereditary trait, and lets the
+/// creature show whatever its genes now say. Anything else is left alone.
+pub fn set_gene(u: &mut crate::unit::Unit, t: Trait, copy: usize, on: bool) {
+    let bit = t.bit() as u32;
+    if bit & GENE_MASK == 0 || copy > 1 {
+        return;
+    }
+    u.genes[copy] = if on { u.genes[copy] | bit } else { u.genes[copy] & !bit };
+    let rest = u.traits & !(GENE_MASK as u64);
+    u.set_traits(rest | genetics::express(u.genes));
+}
+
 /// Copies every creature in the brush, beside the original.
 fn clone_near(w: &mut World, cx: i32, cy: i32, r: i32) {
     let (x, y) = (cx as f32 + 0.5, cy as f32 + 0.5);
@@ -790,6 +802,28 @@ mod tests {
         let before = w.grid.height[w.grid.idx(x, y)];
         apply(&mut w, Power::Meteor, x, y, 4);
         assert!(w.grid.height[w.grid.idx(x, y)] < before);
+    }
+
+    #[test]
+    fn one_copy_of_a_gene_shows_only_when_it_is_dominant() {
+        let mut w = World::new(&GenParams::wild(96, 64, 6));
+        let id = w.units.iter().map(|u| u.id).next().unwrap();
+        let u = w.units.get_mut(id).unwrap();
+        for t in [Trait::Giant, Trait::Small, Trait::Robust, Trait::Frail] {
+            give_trait(u, t, false);
+        }
+        set_gene(u, Trait::Giant, 0, true);
+        assert!(!u.has(Trait::Giant), "one copy of a recessive gene stays hidden");
+        assert!(genetics::carried(u.genes) & Trait::Giant.bit() != 0, "but it is carried");
+        set_gene(u, Trait::Giant, 1, true);
+        assert!(u.has(Trait::Giant), "two copies show");
+        set_gene(u, Trait::Giant, 0, false);
+        assert!(!u.has(Trait::Giant));
+        set_gene(u, Trait::Robust, 1, true);
+        assert!(u.has(Trait::Robust), "one copy of a dominant gene is enough");
+        let before = (u.genes, u.traits);
+        set_gene(u, Trait::Blessed, 0, true);
+        assert_eq!((u.genes, u.traits), before, "what is not in the blood has no copies");
     }
 
     #[test]

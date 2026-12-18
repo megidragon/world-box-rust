@@ -71,6 +71,8 @@ pub struct Options {
     pub select_city: bool,
     pub kingdoms: bool,
     pub tool: Option<String>,
+    /// The tab of the sheet to open with.
+    pub tab: Option<usize>,
     pub ui_scale: Option<f32>,
     pub speed: usize,
     /// Powers applied at start-up, for testing: (power, x, y, radius).
@@ -138,6 +140,7 @@ impl Default for Options {
             select_city: false,
             kingdoms: false,
             tool: None,
+            tab: None,
             ui_scale: None,
             speed: 0,
             apply: Vec::new(),
@@ -218,6 +221,7 @@ impl Options {
                 "--select-city" => o.select_city = true,
                 "--kingdoms" => o.kingdoms = true,
                 "--tool" => o.tool = Some(val("--tool")?),
+                "--tab" => o.tab = Some(val("--tab")?.parse().map_err(|_| "pestaña inválida")?),
                 "--ui-scale" => o.ui_scale = Some(val("--ui-scale")?.parse().map_err(|_| "escala inválida")?),
                 "--speed" => o.speed = val("--speed")?.parse::<usize>().map_err(|_| "velocidad inválida")?.min(SPEEDS.len() - 1),
                 "--era" => {
@@ -547,6 +551,9 @@ pub struct Game {
     pub show_layers: bool,
     /// The menu that hangs from the top bar.
     pub show_menu: bool,
+    /// The open tab of the sheet, and what it was opened for.
+    pub inspect_tab: usize,
+    pub inspect_for: Selection,
     pub layers_anchor: f32,
     /// Plots, beasts, forges and blights: the dialog and its tab.
     pub show_tales: bool,
@@ -674,6 +681,8 @@ impl Game {
             map_layer: opts.layer.unwrap_or_default(),
             show_layers: false,
             show_menu: false,
+            inspect_tab: 0,
+            inspect_for: Selection::None,
             layers_anchor: 0.0,
             show_tales: opts.tales_tab.is_some(),
             tales_tab: opts.tales_tab.unwrap_or(0),
